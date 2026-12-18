@@ -829,9 +829,10 @@ and they are linked with `-pthread`.
   either before the check, which then sees it, or after the waiters
   are queued, where it finds them. No wakeup is lost.
 - **Poller.** A thread started on first use sleeps in `epoll_wait` on
-  Linux (`poll(2)` on other systems, such as macOS) until a waited-for
+  Linux, in `kevent` on macOS (`poll(2)` elsewhere), until a waited-for
   file descriptor is readable or writable or the next timer is due,
-  and wakes those tasks. Timers live in a binary heap. The poller
+  and wakes those tasks. A device that `kqueue` does not take, such as
+  `/dev/tty`, is watched with `select`. Timers live in a binary heap. The poller
   serves stdin for `read_int`/`read_byte` and stdout for `print`, and
   is stopped and joined when the program ends.
 - **Output.** stdout is never made non-blocking (that would change it

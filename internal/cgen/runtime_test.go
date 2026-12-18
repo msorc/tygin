@@ -32,10 +32,13 @@ func runRuntime(t *testing.T, source string, wantCode int, want string) {
 func TestStdinRegistration(t *testing.T) {
 	// Supply data at registration, checking that another reader cannot
 	// take the buffer lock between the empty check and this point.
-	src := strings.Replace(runtimeC, "short old = tlrt_fd_mask(fd);", `
+	const hook = "/* register: runtime_test.go puts its check here */"
+	if !strings.Contains(runtimeC, hook) {
+		t.Fatal("no hook in the runtime")
+	}
+	src := strings.Replace(runtimeC, hook, `
  if (!atomic_load(input_lock)) abort();
- if (write(writer, "7 ", 2) != 2) abort();
- short old = tlrt_fd_mask(fd);`, 1)
+ if (write(writer, "7 ", 2) != 2) abort();`, 1)
 	runRuntime(t, `
 #include <stdatomic.h>
 static atomic_int *input_lock;

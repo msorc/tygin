@@ -624,13 +624,12 @@ See [Concurrency](language/concurrency.md),
   other processes), so a pipe filled by another process can still block
   a worker. Buffered file bytes are lost on runtime error exits, and
   output being written when the program stops on an error may be cut.
-  macOS uses poll(2) (no kqueue).
 - Child processes: no pseudo-terminals, process groups, sessions,
   resource limits or user changes; stdin/stdout/stderr only (no other
   descriptors passed on, no stderr merged into stdout); the program is
   looked up in this program's `PATH`; an environment replaces this
-  program's whole (no adding one variable to it). Without a pidfd
-  (macOS, Linux before 5.3) a task's `wait_process` polls every few
+  program's whole (no adding one variable to it). On Linux
+  before 5.3 (no pidfd) a task's `wait_process` polls every few
   milliseconds. Sockets are made close-on-exec just after they are
   created, so a child started by another thread at that instant may
   inherit one.

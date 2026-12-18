@@ -1,0 +1,39 @@
+// A task waits for a line from /dev/tty, a device that macOS's kqueue
+// and poll do not take, while another task prints (manual.sh).
+
+fn reader(done: sender[int]) {
+  match open_read("/dev/tty") {
+    OpenFailed(code) => println(f"cannot open /dev/tty ({code})"),
+    Opened(f) => {
+      match read_line_from(f) {
+        Eof => println("end of input"),
+        Line(t) => {
+          println(f"got {t}");
+          free(t);
+        }
+      }
+      close_file(f);
+    }
+  }
+  send(done, 1);
+  close(done);
+}
+
+fn ticker(done: sender[int]) {
+  for i in 0..5 {
+    sleep_ms(20);
+    println("tick");
+  }
+  send(done, 2);
+  close(done);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](2);
+  spawn reader(clone(tx));
+  spawn ticker(tx);
+  let a = recv(rx);
+  let b = recv(rx);
+  close(rx);
+  println(if a == 2 && b == 1 { "done" } else { "input came before the ticks" });
+}

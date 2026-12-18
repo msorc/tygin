@@ -60,7 +60,7 @@ with a second script, run in a terminal:
 tests/macos/manual.sh --push
 ```
 
-For each of seven checks it says what it runs, what you have to do and
+For each of eight checks it says what it runs, what you have to do and
 what you should see, waits for Enter, and asks for the result where it
 cannot tell itself. It writes `tests/macos/manual.txt` (replacing the
 last one); `--push` commits and pushes that file.
@@ -74,6 +74,7 @@ last one); `--push` commits and pushes that file.
 | 5 | signals | the script |
 | 6 | TCP, TLS, UDP and Unix sockets | the script; you report dialogs |
 | 7 | debug build (`run -g`) | the script |
+| 8 | reading `/dev/tty` in a task, without spinning | you |
 
 If a check hangs, note how long you waited, and while it hangs run
 `sample PID` in another terminal (`pgrep -lf 'tygin|io_poll'` finds the

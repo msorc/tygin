@@ -8,7 +8,8 @@ import (
 )
 
 // Child processes and signals. A process is a tl_file of kind
-// TL_PROCESS: its fd is a pidfd (Linux, with tasks) or -1, and pid is
+// TL_PROCESS: its fd is a pidfd (Linux) or a kqueue watching the child
+// (macOS), with tasks, or -1, and pid is
 // the child's. Its pipes are tl_files of kind TL_PIPE: file reads and
 // writes work on them, and writes are not buffered and never raise
 // SIGPIPE. With tasks a wait parks the task on the poller (pidfd) or
@@ -195,7 +196,21 @@ static int tl_spawn(const char **argv, const char **envp, const char *dir, const
 	}
 	if (e) return e;
 	int pfd = -1;
-#if defined(__linux__) && defined(SYS_pidfd_open)
+#ifdef TLRT_KQUEUE
+	/* A kqueue of the child's own, readable once it has exited: the wait
+	   parks on it as on a pidfd. A child that has exited already is not
+	   taken (ESRCH), and waitpid finds that at once. */
+	if ((pfd = kqueue()) >= 0) {
+		struct kevent ev;
+		EV_SET(&ev, pid, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, NULL);
+		if (kevent(pfd, &ev, 1, NULL, 0, NULL) != 0) {
+			close(pfd);
+			pfd = -1;
+		} else {
+			fcntl(pfd, F_SETFD, FD_CLOEXEC);
+		}
+	}
+#elif defined(__linux__) && defined(SYS_pidfd_open)
 	/* With tasks a wait parks on the poller until the pidfd is readable
 	   (Linux 5.3 and later; ENOSYS before: then it polls). */
 	if (TL_OPEN_NONBLOCK) pfd = (int)syscall(SYS_pidfd_open, pid, 0);

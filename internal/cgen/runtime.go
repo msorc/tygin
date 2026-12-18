@@ -53,7 +53,7 @@ package cgen
 // waiter is queued, which the close then wakes: no wakeup is lost.
 //
 // The poller is a thread started on first use. It sleeps in epoll_wait
-// (poll(2) elsewhere) until a waited-for fd is readable or writable, or
+// (kevent on macOS, poll(2) elsewhere) until a waited-for fd is readable or writable, or
 // the earliest timer is due, and wakes those tasks. Tasks waiting on
 // I/O or timers are not counted as blocked, so the deadlock check (every
 // live task is blocked on a channel, read from one atomic word) does
@@ -74,9 +74,16 @@ const runtimeC = `
 #include <fcntl.h>
 #include <poll.h>
 #include <limits.h>
-#if defined(__linux__) && !defined(TLRT_POLL_FALLBACK)
+#ifndef TLRT_POLL_FALLBACK
+#if defined(__APPLE__)
+#include <sys/types.h>
+#include <sys/event.h>
+#include <sys/select.h>
+#define TLRT_KQUEUE 1
+#elif defined(__linux__)
 #include <sys/epoll.h>
 #define TLRT_EPOLL 1
+#endif
 #endif
 
 /* Under -fsanitize=thread, tell TSan about each switch between stacks.
@@ -464,11 +471,16 @@ typedef struct tlrt_fdwait {
 	tlrt_task *task;
 	struct tlrt_fdwait *next;
 	tlrt_sel *sel; /* with a deadline: the wait is one select of the fd (idx 0) and the timer (idx 1) */
+#ifdef TLRT_KQUEUE
+	int selected; /* kqueue refused fd: the poller watches it with select */
+#endif
 } tlrt_fdwait;
 
 /* Guarded by mu: the timer heap and the tasks waiting on fds. Lock order:
    channel locks (by address), then mu. With epoll, an fd's registered
-   events are always the union of its waiters' events. */
+   events are always the union of its waiters' events. With kqueue a
+   registration is for one event (EV_ONESHOT), one per direction, and
+   every wait adds it again. */
 static struct {
 	tlrt_lock mu;
 	tlrt_timer **heap;
@@ -479,6 +491,8 @@ static struct {
 	int pipe[2]; /* a byte on it interrupts the poller's wait */
 #ifdef TLRT_EPOLL
 	int ep;
+#elif defined(TLRT_KQUEUE)
+	int kq;
 #endif
 } tlrt_io;
 
@@ -586,9 +600,31 @@ static int tlrt_ep_set(int fd, short old, short m) {
 }
 #endif
 
+#ifdef TLRT_KQUEUE
+/* Registers fd for one report of events. 1: done. 0: take fd as ready,
+   and let the read or write say why (a pipe without a reader). -1:
+   kqueue does not take this kind of fd (a device such as /dev/tty), so
+   the poller selects on it instead. */
+static int tlrt_kq_add(int fd, short events) {
+	struct kevent ev[2];
+	int n = 0;
+	if (events & POLLIN) {
+		EV_SET(&ev[n], fd, EVFILT_READ, EV_ADD | EV_ONESHOT, 0, 0, NULL); /* a statement, not an expression */
+		n++;
+	}
+	if (events & POLLOUT) {
+		EV_SET(&ev[n], fd, EVFILT_WRITE, EV_ADD | EV_ONESHOT, 0, 0, NULL); /* a statement, not an expression */
+		n++;
+	}
+	if (kevent(tlrt_io.kq, ev, n, NULL, 0, NULL) == 0) return 1;
+	int refused = errno == EINVAL || errno == ENOTSUP || errno == ENODEV;
+	return refused && fd < FD_SETSIZE && tlrt_io.kq < FD_SETSIZE ? -1 : 0;
+}
+#endif
+
 static void *tlrt_poller(void *arg) {
 	(void)arg;
-#ifndef TLRT_EPOLL
+#if !defined(TLRT_EPOLL) && !defined(TLRT_KQUEUE)
 	struct pollfd *pfd = NULL;
 	long cap = 0;
 #endif
@@ -634,6 +670,49 @@ static void *tlrt_poller(void *arg) {
 			tlrt_fd_wake_all(woken);
 		}
 		tlrt_lock_give(&tlrt_io.mu);
+#elif defined(TLRT_KQUEUE)
+		fd_set rd, wr;
+		FD_ZERO(&rd);
+		FD_ZERO(&wr);
+		int nsel = 0;
+		for (tlrt_fdwait *w = tlrt_io.fds; w; w = w->next) {
+			if (!w->selected) continue;
+			if (w->events & POLLIN) FD_SET(w->fd, &rd);
+			if (w->events & POLLOUT) FD_SET(w->fd, &wr);
+			if (w->fd >= nsel) nsel = w->fd + 1;
+		}
+		tlrt_lock_give(&tlrt_io.mu);
+		struct timespec ts = { timeout / 1000, (long)(timeout % 1000) * 1000000 };
+		int nfds = nsel;
+		if (nfds) { /* sleep in select, on those and on the kqueue itself */
+			struct timeval tv = { timeout / 1000, (timeout % 1000) * 1000 };
+			FD_SET(tlrt_io.kq, &rd);
+			if (tlrt_io.kq >= nfds) nfds = tlrt_io.kq + 1;
+			if (select(nfds, &rd, &wr, NULL, timeout < 0 ? NULL : &tv) < 0) {
+				FD_ZERO(&rd); /* a given-up wait's fd was closed: build the sets again */
+				FD_ZERO(&wr);
+			}
+			ts.tv_sec = 0, ts.tv_nsec = 0;
+		}
+		struct kevent ev[64];
+		int k = kevent(tlrt_io.kq, NULL, 0, ev, 64, timeout < 0 && !nsel ? NULL : &ts);
+		tlrt_lock_take(&tlrt_io.mu);
+		for (int fd = 0; fd < nsel; fd++) {
+			short rev = (short)((FD_ISSET(fd, &rd) ? POLLIN : 0) | (FD_ISSET(fd, &wr) ? POLLOUT : 0));
+			if (rev) tlrt_fd_wake_all(tlrt_fd_take(fd, rev));
+		}
+		for (int i = 0; i < k; i++) {
+			int fd = (int)ev[i].ident;
+			if (fd == tlrt_io.pipe[0]) {
+				char buf[64];
+				while (read(fd, buf, sizeof buf) > 0) {}
+				continue;
+			}
+			/* An event left from a wait that gave up finds nobody, or
+			   wakes a later waiter early, which checks again. */
+			tlrt_fd_wake_all(tlrt_fd_take(fd, ev[i].filter == EVFILT_READ ? POLLIN : POLLOUT));
+		}
+		tlrt_lock_give(&tlrt_io.mu);
 #else
 		long n = 1;
 		for (tlrt_fdwait *w = tlrt_io.fds; w; w = w->next) n++;
@@ -657,7 +736,7 @@ static void *tlrt_poller(void *arg) {
 		tlrt_lock_give(&tlrt_io.mu);
 #endif
 	}
-#ifndef TLRT_EPOLL
+#if !defined(TLRT_EPOLL) && !defined(TLRT_KQUEUE)
 	free(pfd);
 #endif
 	return NULL;
@@ -676,6 +755,13 @@ static void tlrt_io_start(void) { /* with mu held */
 	if (tlrt_io.ep < 0) tl_oom();
 	struct epoll_event ev = { .events = EPOLLIN, .data.fd = tlrt_io.pipe[0] };
 	epoll_ctl(tlrt_io.ep, EPOLL_CTL_ADD, tlrt_io.pipe[0], &ev);
+#elif defined(TLRT_KQUEUE)
+	tlrt_io.kq = kqueue();
+	if (tlrt_io.kq < 0) tl_oom();
+	fcntl(tlrt_io.kq, F_SETFD, FD_CLOEXEC);
+	struct kevent ev;
+	EV_SET(&ev, tlrt_io.pipe[0], EVFILT_READ, EV_ADD, 0, 0, NULL);
+	kevent(tlrt_io.kq, &ev, 1, NULL, 0, NULL);
 #endif
 	if (pthread_create(&tlrt_io.th, NULL, tlrt_poller, NULL) != 0) tl_oom();
 }
@@ -687,6 +773,16 @@ static void tlrt_io_start(void) { /* with mu held */
 static void tlrt_wait_fd_unlock(int fd, short events, tlrt_lock *held) {
 	tlrt_lock_take(&tlrt_io.mu);
 	tlrt_io_start();
+	/* register: runtime_test.go puts its check here */
+#ifdef TLRT_KQUEUE
+	int how = tlrt_kq_add(fd, events);
+	if (!how) {
+		tlrt_lock_give(&tlrt_io.mu);
+		if (held) tlrt_lock_give(held);
+		return;
+	}
+	if (how < 0) tlrt_poke(); /* the poller rebuilds its sets */
+#else
 	short old = tlrt_fd_mask(fd);
 	if ((old | events) != old) {
 #ifdef TLRT_EPOLL
@@ -699,7 +795,11 @@ static void tlrt_wait_fd_unlock(int fd, short events, tlrt_lock *held) {
 		tlrt_poke(); /* the poller rebuilds its set */
 #endif
 	}
+#endif
 	tlrt_fdwait me = { fd, events, tlrt_me()->cur, tlrt_io.fds };
+#ifdef TLRT_KQUEUE
+	me.selected = how < 0;
+#endif
 	tlrt_io.fds = &me;
 	/* Keep the input buffer locked from the empty check through
 	   registration. Otherwise another reader can drain the fd before
@@ -722,6 +822,14 @@ static int tlrt_wait_fd_until(int fd, short events, int64_t at) {
 	if (tlrt_now() >= at) return 1;
 	tlrt_lock_take(&tlrt_io.mu);
 	tlrt_io_start();
+#ifdef TLRT_KQUEUE
+	int how = tlrt_kq_add(fd, events);
+	if (!how) {
+		tlrt_lock_give(&tlrt_io.mu);
+		return tlrt_now() >= at;
+	}
+	if (how < 0) tlrt_poke();
+#else
 	short old = tlrt_fd_mask(fd);
 	if ((old | events) != old) {
 #ifdef TLRT_EPOLL
@@ -733,10 +841,14 @@ static int tlrt_wait_fd_until(int fd, short events, int64_t at) {
 		tlrt_poke();
 #endif
 	}
+#endif
 	tlrt_sel sel;
 	atomic_init(&sel.fired, -1);
 	sel.task = tlrt_me()->cur;
 	tlrt_fdwait me = { fd, events, sel.task, tlrt_io.fds, &sel };
+#ifdef TLRT_KQUEUE
+	me.selected = how < 0;
+#endif
 	tlrt_io.fds = &me;
 	tlrt_timer tm = { .at = at, .sel = &sel, .idx = 1 };
 	tlrt_heap_add(&tm);
@@ -765,6 +877,16 @@ static int tlrt_ready(int fd, short events) {
 	struct pollfd p = { fd, events, 0 };
 	int r;
 	while ((r = poll(&p, 1, 0)) < 0 && errno == EINTR) {}
+#ifdef TLRT_KQUEUE
+	/* macOS's poll does not take devices; select does. */
+	if (r > 0 && (p.revents & POLLNVAL) && fd < FD_SETSIZE) {
+		fd_set set;
+		FD_ZERO(&set);
+		FD_SET(fd, &set);
+		struct timeval now = { 0, 0 };
+		r = select(fd + 1, events & POLLIN ? &set : NULL, events & POLLOUT ? &set : NULL, NULL, &now);
+	}
+#endif
 	return r != 0;
 }
 

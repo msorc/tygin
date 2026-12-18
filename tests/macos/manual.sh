@@ -33,13 +33,16 @@ go build -o "$tygin" ./cmd/tygin || exit 1
 prog=$work/io_poll
 "$tygin" emit-c tests/stress/io_poll.tgn >"$prog.c" || exit 1
 ${CC:-cc} -std=gnu11 -w -O2 -pthread "$prog.c" -o "$prog" || exit 1
+tty=$work/tty
+"$tygin" emit-c tests/macos/tty.tgn >"$tty.c" || exit 1
+${CC:-cc} -std=gnu11 -w -O2 -pthread "$tty.c" -o "$tty" || exit 1
 
 {
   echo "tygin manual checks: $(date -u '+%Y-%m-%d %H:%M UTC'), commit $(git rev-parse --short HEAD)"
   uname -srm
 } >"$result"
 
-total=7; n=0; bad=0; skipped=0
+total=8; n=0; bad=0; skipped=0
 
 # intro TITLE LINE...: explains the next check and waits for Enter.
 intro() {
@@ -166,6 +169,16 @@ intro "debug build" \
   "Expected: 10! = 3628800, and no compiler errors."
 capture "tygin run -g examples/hello.tgn" "$tygin" run -g examples/hello.tgn
 [ "$(cat "$work/out")" = "10! = 3628800" ]; judge $?
+
+intro "reading /dev/tty" \
+  "A task reads a line from /dev/tty, which kqueue does not take, while" \
+  "another prints five ticks. After it ends, the CPU time it used is shown." \
+  "Do: wait about 5 seconds, type hello, press Enter." \
+  "Expected: five 'tick' lines BEFORE you type, then 'got hello' and 'done';" \
+  "in the last line shown, both times are well under one second (a" \
+  "program that waits by spinning would show about 5 seconds)."
+interactive env TYGIN_WORKERS=1 sh -c '"$0"; times' "$tty"
+ask "Ticks first, then 'got hello' and 'done', and CPU times near zero?"
 
 printf '\n%s of %s checks failed, %s skipped. Results are in %s\n' "$bad" "$total" "$skipped" "$result" | tee -a "$result"
 if [ $push -eq 1 ]; then

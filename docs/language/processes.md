@@ -103,8 +103,9 @@ be in `-128..255`; -128 means the status was lost (the program was
 started with SIGCHLD ignored, so the system reaped the child itself).
 
 In a task the wait parks the task, not its worker: on Linux the runtime
-waits for the child's pidfd on the poller, elsewhere (macOS, or Linux
-before 5.3) it looks again after 1, 2, 4, ... up to 32 milliseconds.
+waits for the child's pidfd on the poller, on macOS for a kqueue that
+watches the child, and elsewhere (Linux before 5.3) it looks again
+after 1, 2, 4, ... up to 32 milliseconds.
 Without tasks the wait blocks.
 
 `kill_process(p, sig)` sends a signal. Because a child that has ended
@@ -186,4 +187,4 @@ the runtime opens, so a child inherits only its three streams. The program is
 looked up in this program's `PATH`, even when `env` gives another one.
 The signal numbers (SIGUSR1 is 10 on Linux and 30 on macOS) are the
 system's; programs name signals by the enum. On macOS pipes get
-`F_SETNOSIGPIPE`, and a task's wait polls.
+`F_SETNOSIGPIPE`.

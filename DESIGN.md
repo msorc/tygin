@@ -1859,9 +1859,15 @@ Every wait is a `select` (plain send/recv are one-arm selects). Each arm
 queues a waiter; whoever completes an operation claims the select with
 one CAS and hands the message over before waking the task, so wakeups
 are never retried or lost. The scan starts at a random arm for fairness.
-Timers and fd readiness go through one poller thread (epoll, else
-poll(2)), so `read_int`, `print` and `sleep_ms` park the task, not its
+Timers and fd readiness go through one poller thread (epoll, kqueue on
+macOS, else poll(2)), so `read_int`, `print` and `sleep_ms` park the task, not its
 worker. A global deadlock is detected exactly at run time.
+
+On macOS a kqueue registration is for one report (`EV_ONESHOT`), made
+again by every wait, so a given-up wait or a closed fd needs no removal.
+kqueue refuses some devices (`/dev/tty`, `/dev/null`), and macOS's
+`poll` does too; while a task waits on one, the poller sleeps in `select`
+on it and on the kqueue instead.
 
 Main's task is pinned to the process's first thread, because C libraries
 tie windows and GL contexts to it. That thread runs no other task: a task
@@ -2104,7 +2110,9 @@ out first, so the child's output on an inherited stdout follows it.
 
 `wait_process` in a task parks: on Linux the task waits on the child's
 pidfd through the poller like any fd, which needs no SIGCHLD handler
-(one would be process-wide and fight a C library's own); elsewhere it
+(one would be process-wide and fight a C library's own); on macOS on a
+kqueue per child with `NOTE_EXIT`, itself an fd the poller takes;
+elsewhere it
 polls `waitpid(WNOHANG)` with a timer backing off to 32 ms, which is
 portable and costs nothing while it sleeps. Without tasks it blocks.
 

@@ -63,7 +63,7 @@ proved unreachable and a `match` needs no arm for them.
 A `conn` moves into a task like any linear value (`spawn serve(c)`), and
 the task closes it. In a program with tasks every socket is
 non-blocking: an `accept`, `connect`, read or write that would wait
-parks its task on the runtime's poller (epoll, or poll(2)) and the
+parks its task on the runtime's poller (epoll, or kqueue on macOS) and the
 worker runs other tasks meanwhile, so one server handles many
 connections on a few threads.
 
@@ -497,5 +497,5 @@ forty clients with and without certificates at once.
 
 `connect`ed UDP sockets, broadcast and multicast options, Unix
 datagram sockets, abstract (Linux `@name`) Unix socket names, passing
-file descriptors, socket options beyond `set_nodelay`/`set_keepalive`,
-and kqueue (macOS uses poll(2)).
+file descriptors, and socket options beyond
+`set_nodelay`/`set_keepalive`.
