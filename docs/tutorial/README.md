@@ -17,9 +17,9 @@ know anything about dependent types, theorem provers or formal
 verification: the tutorial explains proofs intuitively, as "facts the
 checker knows" and "goals it must show".
 
-**What you need installed.** Go 1.22 or newer (to build the compiler),
-a C compiler (`gcc` or `clang`), and the `z3` solver on your `PATH`
-(`pip install z3-solver`). [Chapter 1](01-first-program.md) walks
+**What you need installed.** a C compiler (`gcc` or `clang`) and the `z3` solver (a release archive
+ships it beside `tygin`; from source, put `z3` on your `PATH` with
+`pip install z3-solver`, and build with Go 1.24.7 or newer). [Chapter 1](01-first-program.md) walks
 through the setup. Build the compiler from the repository root with
 `go build -o tygin ./cmd/tygin`.
 

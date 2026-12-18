@@ -594,7 +594,7 @@ overflows are warnings in every file; by default they are errors),
 `-fvect-cost-model=dynamic`), `--ldflags "..."`, `-g` (debug build
 with `#line` to the `.tgn` source), `--no-color`.
 
-Environment: `TYGIN_SMT` (solver binary, default `z3`), `CC` (default
+Environment: `TYGIN_SMT` (solver binary; default: `z3` beside the `tygin` executable, symlinks resolved, else `z3` on `PATH`), `CC` (default
 `cc`), `TYGIN_CACHE` (proof cache directory, `off` to disable),
 `TYGIN_SMT_ONESHOT` (a solver per query), `TYGIN_STD` (standard library
 directory), `TYGIN_PKG` (module cache of [packages](packages.md), default

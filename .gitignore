@@ -17,3 +17,4 @@ coverage.out
 .claude/scheduled_tasks.lock
 /site/dist/
 tmp
+/dist/

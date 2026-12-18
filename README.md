@@ -33,9 +33,21 @@ fn search(a: &arr(int, n), key: int, lo: nat, hi: int) -> (r: int)
 
 ## Quick start
 
-Requirements: Go 1.22+, a C compiler (gcc or clang) and `z3` on PATH
-(`pip install z3-solver` installs the binary). Linux and macOS (Apple
+Requirements: a C compiler (gcc or clang) and `z3`; to build from source
+also Go 1.24.7 or newer (the version in `go.mod`). Linux and macOS (Apple
 Silicon; [how it is tested](tests/macos/README.md)).
+
+A release archive (`tygin-VERSION-OS-ARCH.tar.gz` for linux/amd64,
+linux/arm64 and darwin/arm64) holds `tygin` and a pinned `z3` beside it,
+which `tygin` finds by itself; no Go needed:
+
+```sh
+scripts/install.sh -s DIR_OR_URL [-v VERSION] [-p PREFIX]   # checks SHA256SUMS, unpacks to ~/.tygin
+export PATH="$HOME/.tygin:$PATH"
+```
+
+From source (needs `z3` on PATH: `pip install z3-solver` installs the
+binary, or `scripts/get-z3.sh DIR` fetches the pinned one):
 
 ```sh
 go build -o tygin ./cmd/tygin

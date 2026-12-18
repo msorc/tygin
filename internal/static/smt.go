@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -157,6 +158,32 @@ func (s *Solver) store(key [sha256.Size]byte, c cached, size int) {
 	s.cacheBytes += size
 }
 
+// FindSolver locates the SMT solver: $TYGIN_SMT (a name looked up on PATH,
+// or a path), else a z3 beside the running executable (symlinks resolved,
+// so a release archive works from a link on PATH), else z3 on PATH.
+func FindSolver() (string, error) {
+	if path := os.Getenv("TYGIN_SMT"); path != "" {
+		full, err := exec.LookPath(path)
+		if err != nil {
+			return "", fmt.Errorf("SMT solver %q (from TYGIN_SMT) not found: %v", path, err)
+		}
+		return full, nil
+	}
+	if exe, err := os.Executable(); err == nil {
+		if exe, err = filepath.EvalSymlinks(exe); err == nil {
+			beside := filepath.Join(filepath.Dir(exe), "z3")
+			if fi, err := os.Stat(beside); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+				return beside, nil
+			}
+		}
+	}
+	if full, err := exec.LookPath("z3"); err == nil {
+		return full, nil
+	}
+	return "", errors.New("SMT solver z3 not found: it is looked for in $TYGIN_SMT, next to the tygin binary, and on PATH. " +
+		"Use a tygin release archive (it ships z3), or install Z3 (pip install z3-solver, apt install z3, brew install z3) and put it on PATH, or set TYGIN_SMT to its path")
+}
+
 func NewSolver() (*Solver, error) {
 	return NewSolverContext(context.Background())
 }
@@ -164,13 +191,9 @@ func NewSolver() (*Solver, error) {
 // NewSolverContext cancels running queries when ctx is done. Call Close
 // after all users have returned to release idle processes.
 func NewSolverContext(ctx context.Context) (*Solver, error) {
-	path := os.Getenv("TYGIN_SMT")
-	if path == "" {
-		path = "z3"
-	}
-	full, err := exec.LookPath(path)
+	full, err := FindSolver()
 	if err != nil {
-		return nil, fmt.Errorf("SMT solver %q not found on PATH (install Z3, or set TYGIN_SMT)", path)
+		return nil, err
 	}
 	s := &Solver{ctx: ctx, Path: full, TimeoutMs: 5000, cache: make(map[[sha256.Size]byte]cached), slack: 10 * time.Second}
 	s.OneShot = os.Getenv("TYGIN_SMT_ONESHOT") != ""

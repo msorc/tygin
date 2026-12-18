@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BIN := tygin
 
-.PHONY: bench-check help build test test-go vet fmt fmt-check lint check run install site site-serve clean
+.PHONY: bench-check help build test test-go vet fmt fmt-check lint check run install site site-serve clean release
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  \033[36m%-10s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -39,6 +39,9 @@ site: ## Generate the web site from docs/ into site/dist
 
 site-serve: ## Generate the site and serve it: make site-serve ADDR=:8080
 	go run ./site -out site/dist -serve $(or $(ADDR),:8080)
+
+release: ## Build release archives into dist/ (linux amd64/arm64, darwin arm64; needs network the first time)
+	scripts/release.sh
 
 clean: ## Remove the built binary and the generated site
 	rm -rf ./$(BIN) site/dist

@@ -29,10 +29,15 @@ const (
 	slowRatio = 5
 )
 
+// version is stamped by the release build (-ldflags "-X main.version=...").
+var version string
+
 // runVersion prints tygin's version and its solver's ('tygin version').
 func runVersion(w io.Writer) int {
 	rev := "devel"
-	if bi, ok := debug.ReadBuildInfo(); ok {
+	if version != "" {
+		rev = version
+	} else if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range bi.Settings {
 			if s.Key == "vcs.revision" && len(s.Value) >= 12 {
 				rev = "devel " + s.Value[:12]

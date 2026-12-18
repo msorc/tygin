@@ -45,7 +45,7 @@ usage:
   tygin version                    tygin's version, the solver's, and the solver version tested
 
 environment:
-  TYGIN_SMT   SMT solver binary (default: z3)
+  TYGIN_SMT   SMT solver binary (default: z3 next to tygin, else on PATH)
   CC         C compiler (default: cc)
   TYGIN_PKG  module cache of packages (default: ~/.cache/tygin/pkg)
 
@@ -415,6 +415,9 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 		args = append(args, "-lssl", "-lcrypto") // TLS through the system's OpenSSL (cgen/tls.go)
 	}
 	args = append(args, strings.Fields(ldflags)...)
+	if _, err := exec.LookPath(cCompiler()); err != nil {
+		return fmt.Errorf("C compiler %q not found: install gcc or clang (Linux: apt install build-essential, dnf install gcc, pacman -S gcc; macOS: xcode-select --install) or set CC", cCompiler())
+	}
 	c := exec.Command(cCompiler(), args...)
 	var out bytes.Buffer
 	c.Stdout, c.Stderr = os.Stderr, io.MultiWriter(os.Stderr, &out)

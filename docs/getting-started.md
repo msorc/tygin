@@ -2,11 +2,34 @@
 
 ## Requirements
 
-- Go 1.22 or newer, to build the compiler.
 - A C compiler: `gcc` or `clang`. The output uses GNU statement expressions.
-- `z3` on `PATH`. `pip install z3-solver` installs the binary.
+  Debian/Ubuntu: `apt install build-essential`; Fedora: `dnf install gcc`;
+  macOS: `xcode-select --install`.
+- `z3`: a release archive ships it next to `tygin`. Otherwise `z3` on `PATH`
+  (`pip install z3-solver` installs the binary) or `TYGIN_SMT=/path/to/z3`.
+  `tygin` looks at `TYGIN_SMT`, then beside its own executable (symbolic
+  links resolved), then `PATH`.
+- Go 1.24.7 or newer (the version in `go.mod`), only to build from source.
 
-## Building
+## Installing from a release archive
+
+A release has `tygin-VERSION-OS-ARCH.tar.gz` for `linux-amd64`,
+`linux-arm64` and `darwin-arm64`, and a `SHA256SUMS` file. Each archive holds
+`tygin`, the `z3` it was tested with, their licenses and a short README.
+`scripts/install.sh` picks the archive for your machine from a directory or
+a base URL, checks its checksum, unpacks it (no `sudo`, no changes to your
+shell profile) and prints the `PATH` line to add:
+
+```sh
+scripts/install.sh -s https://example.org/releases -v v0.1.0 -p ~/.tygin
+export PATH="$HOME/.tygin:$PATH"
+tygin version
+```
+
+`make release` builds the archives into `dist/` (the same commit gives the
+same bytes).
+
+## Building from source
 
 ```sh
 go build -o tygin ./cmd/tygin

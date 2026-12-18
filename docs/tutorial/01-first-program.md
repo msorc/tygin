@@ -13,9 +13,9 @@ tools:
 
 | Tool | Why | How to get it |
 |---|---|---|
-| Go 1.22 or newer | builds the `tygin` compiler | [go.dev/dl](https://go.dev/dl) or your package manager |
+| Go 1.24.7 or newer | builds the `tygin` compiler (not needed with a release archive) | [go.dev/dl](https://go.dev/dl) or your package manager |
 | `gcc` or `clang` | compiles the generated C | your package manager (`build-essential`, Xcode tools) |
-| `z3` on `PATH` | proves what your program claims | `pip install z3-solver`, or your package manager |
+| `z3` | proves what your program claims | in a release archive; else `pip install z3-solver` or your package manager, on `PATH` |
 
 From the root of the repository:
 
