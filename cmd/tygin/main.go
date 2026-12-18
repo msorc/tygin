@@ -35,6 +35,8 @@ usage:
                                    each in its own process
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
+  tygin doc    [MODULE] [NAME]     std and package APIs: signatures, contracts, docs
+                                   ('tygin doc -search WORDS' searches all std)
   tygin lsp                        language server on stdin/stdout
   tygin pkg    init|get|tidy|verify  versioned packages (tygin.pkg, tygin.lock;
                                    'tygin pkg' for details)
@@ -70,6 +72,8 @@ func main() {
 			os.Exit(runFmt(os.Args[2:]))
 		case "pkg":
 			os.Exit(runPkg(os.Args[2:]))
+		case "doc":
+			os.Exit(runDoc(os.Args[2:], os.Stdout, os.Stderr)) // doc.go
 		case "version", "-version", "--version":
 			os.Exit(runVersion(os.Stdout)) // stability.go
 		case "lsp":

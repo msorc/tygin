@@ -2899,6 +2899,15 @@ compiler we target. Debug builds (`-g`) put `#line` directives into the C at
 each statement, so gdb and lldb step through `.tgn` lines without a
 Tygin-specific debugger.
 
+Finding the library is part of the tooling, because the likeliest
+mistake in new code is a name that exists but is not imported. The
+loader adds the note to an "unknown ..." error when it renders it (the
+checker stays unaware of std), from an index of the pub names of std that
+is built on the first unknown name, so a program that checks pays
+nothing. `tygin doc` prints the same pub declarations from the parsed
+std source with the formatter's signature printer, in source order, so
+saved output diffs as a change of contract.
+
 ### Visibility
 
 A top-level declaration is private to its file unless it is `pub`, and a

@@ -129,6 +129,48 @@ error: unknown standard library module "vecs"
   = available: bvh, bvhf, bytes, default, deque, files, geom, ... vec3, vec3f
 ```
 
+A name used without its import is repaired where it is made: the error
+names the module that declares it, or the closest name when it is a typo.
+
+```
+error: unknown function 'vec_new'
+  = 'vec_new' is in std/vec: add import "std/vec"
+error: unknown function 'vc_push'
+  = did you mean 'vec_push'? it is in std/vec: add import "std/vec"
+```
+
+The note covers functions, types, constants, enum variants, traits, spec
+fns and lemmas that a std module declares `pub`; a name that several
+modules declare lists each. A name close to one the file sees, or one
+std declares, gets a `did you mean` (names of up to three letters get
+none). A module imported `as m` already gets `write 'm.name'`.
+
+#### Looking up the library: `tygin doc`
+
+`tygin doc` prints what a module offers without opening its source. It
+needs no solver and no checkout: it reads the embedded std (or
+`$TYGIN_STD`).
+
+```
+tygin doc                    # every std module, one line each
+tygin doc std/vec            # the pub declarations of a module, in source order
+tygin doc std/vec vec_push   # one declaration
+tygin doc vec_push           # find a std declaration by name
+tygin doc -search sort array # names and doc comments of all std, best match first
+tygin doc lib/stock.tgn      # a file of your own, or a package import path
+```
+
+Each declaration prints its doc comment, its signature and its `requires`
+and `ensures` on lines of their own; types and enums print their fields
+and variants, traits their methods, and trait impls their method
+signatures. A bare word that is a std module name (`vec`) means the
+module; any other bare word is looked up as a declaration, a variant or
+a trait method. The output is plain text in a fixed order (source order
+in a module; best match, then module, then source order in a search), so
+`tygin doc std/vec > vec.api` committed at two revisions shows with
+`git diff` which contracts changed. An unknown module or name exits 1
+with a close suggestion.
+
 `TYGIN_STD=/path/to/dir` replaces the embedded library by a directory of
 `.tgn` files (to try a modified library). The language server then
 links definitions into that directory; with the embedded copy it has no

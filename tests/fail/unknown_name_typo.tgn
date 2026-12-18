@@ -1,0 +1,8 @@
+// expect: unknown function 'total_lne'
+fn total_len(a: &arr(int, n)) -> int = n
+
+fn main() {
+  let a = arr_new(3, 0);
+  let k = total_lne(a);
+  free(a);
+}

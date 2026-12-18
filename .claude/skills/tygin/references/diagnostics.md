@@ -277,6 +277,7 @@ error: array index may be out of bounds
 | `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | `?` returns early from the function, so the function must return the same kind | Change the result type to `result[..]`/`option[..]`, or `match` the value |
 | `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Declare `convert fn low_to_high(e: low) -> high = Wrap(e)`, which `?` applies; or convert first with a `match` |
 | `'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button' that holds a function value` | `x.f(..)` is a field call when a record has a function-typed field `f`, else `f(x, ..)`; both exist | Call `on(b, ..)`, or `let g = b.on; g(..)`, or rename one |
+| `unknown function 'f'` + note `'f' is in std/vec: add import "std/vec"` | `f` is a pub std name | add that import; `tygin doc -search WORDS` finds names; a `did you mean` note is a typo |
 | `unknown function 'f' in the method call '.f(...)'` | `x.f(a)` means `f(x, a)` and no `f` exists | Fix the name; a plain field is read without `(...)`; a qualified import's function is called `m.f(x)` |
 | `no 'get' for type 'int'` | `get` is shared by several types or traits, none of them this argument's | Pass a value of one of them |
 | `'size' is a method of both 'A' and 'B' for type 'int'` | The type implements both traits | Name one: `A.size(x)` |

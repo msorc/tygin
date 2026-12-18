@@ -698,6 +698,7 @@ func (r *Result) File(name string) *File {
 
 // Render formats a diagnostic against the file it points into.
 func (r *Result) Render(e *diag.Error, color bool) string {
+	e = r.Hinted(e)
 	f := r.File(e.Pos.File)
 	return diag.Render(f.Path, f.Src, e, color)
 }

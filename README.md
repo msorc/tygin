@@ -49,6 +49,8 @@ go build -o tygin ./cmd/tygin
 ./tygin bench examples/kernels.tgn   # time the file's `bench fn`s (ns/op)
 ./tygin run apps/mesh_stl.tgn -- ring.stl  # a torus as a binary STL file, sizes and offsets proved
 ./tygin fmt -check apps/scores.tgn    # canonical formatting (tygin fmt FILE rewrites)
+./tygin doc std/vec vec_push            # signature, contracts and docs of a std function
+./tygin doc -search sort array          # find std names and doc comments by word
 ./tygin lsp                             # language server for your editor
 tests/run.sh                            # examples + rejection tests
 go test ./...
@@ -144,7 +146,7 @@ go test ./...
 | Files | `import "lib/ints"` at the top of a file brings in the `pub` declarations of `lib/ints.tgn` (relative to the importing file); everything else is private to its file (`pub fn max(..)`, `fn helper(..)`, and record fields: `pub id: int` beside a private `balance`, [`apps/accounts.tgn`](apps/accounts.tgn)), imports are not transitive (`pub import "x"` passes a file's names on), files are loaded once, and cycles are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` ([docs/tooling.md](docs/tooling.md#visibility-pub)) |
 | Packages | `tygin pkg init`, `tygin pkg get github.com/you/geom` (the latest `vX.Y.Z` tag), then `import "github.com/you/geom/shapes" as geom`: git repositories fetched into a read-only module cache, versions chosen by minimal version selection over every package's `tygin.pkg`, pinned in `tygin.lock` with the commit and a content hash checked on every load; `replace PATH => ../dir` for local work, no network outside `tygin pkg get` ([docs/packages.md](docs/packages.md)) |
 
-Tools: `tygin test` runs `test fn`s (`expect`, `expect_eq`), `tygin run -g` builds for gdb/lldb with `.tgn` line numbers, `tygin fmt` formats code and `tygin lsp` is a language server with
+Tools: `tygin test` runs `test fn`s (`expect`, `expect_eq`), `tygin run -g` builds for gdb/lldb with `.tgn` line numbers, `tygin fmt` formats code, `tygin doc` prints the signatures and contracts of std and package modules, and `tygin lsp` is a language server with
 diagnostics, formatting, hover (showing inferred index types such as
 `k: int(n + 1)`), go-to-definition, completion, references, rename,
 outline and quick fixes. See

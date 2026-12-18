@@ -572,3 +572,22 @@ func TestExitDuringProof(t *testing.T) {
 		t.Fatal("shutdown did not interrupt the solver")
 	}
 }
+
+// An unknown name gets the import hint in the diagnostic's message.
+func TestServerImportHint(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.notify("initialized", map[string]any{})
+	uri := pathToURI(filepath.Join(t.TempDir(), "main.tgn"))
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1,
+		"text": "fn main() { let v = vec_new(0); free(v); }\n",
+	}})
+	ds := c.diagnostics(uri)
+	if len(ds) == 0 || !strings.Contains(get(ds[0], "message").(string), `'vec_new' is in std/vec: add import "std/vec"`) {
+		t.Fatalf("got %v", ds)
+	}
+}

@@ -569,6 +569,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | `tygin emit-c FILE.tgn` | print the generated C |
 | `tygin test FILE.tgn [-run RE] [-v] [-timeout D]` | run the `test fn`s, each in its own process |
 | `tygin bench FILE.tgn [-run RE] [-time D] [-v]` | time the `bench fn`s (ns/op), each in its own process; `make bench-check` times `tygin check` over the repository |
+| `tygin doc [MODULE] [NAME]` | std modules, or the pub declarations (signatures, contracts, doc comments) of `std/vec`, a `.tgn` file or a package path; `tygin doc NAME` finds a std declaration; `-search WORDS` searches all std; exit 1 with a suggestion on an unknown name ([Tooling](tooling.md#looking-up-the-library-tygin-doc)) |
 | `tygin fmt [-check] [--no-color] FILE...` | format in place, or list files that would change |
 | `tygin lsp [--check-overflow \| --warn-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
 | `tygin pkg init [NAME]` | write a `tygin.pkg` manifest here ([Packages](packages.md)) |

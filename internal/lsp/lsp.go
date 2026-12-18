@@ -484,6 +484,7 @@ func message(e *diag.Error) string {
 // toDiag places e in document d. An error in an imported file is shown
 // on the import that brought the file in, with a link to the real place.
 func (s *Server) toDiag(d *document, res *load.Result, e *diag.Error) diagnostic {
+	e = res.Hinted(e)
 	if e.Pos.File == "" {
 		return diagnostic{Range: wordRange(d.text, e.Pos), Severity: severity(e), Source: "tygin", Message: message(e)}
 	}

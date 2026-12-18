@@ -33,7 +33,11 @@ the program.
    `tygin emit-c` shows the C; `-g` (`run -g`, `build -g`)
    builds for gdb/lldb with breakpoints on `.tgn` lines.
 5. `tygin fmt prog.tgn` formats in place (`fmt -check` lists files
-   that would change). Keep code fmt-clean.
+   that would change). Keep code fmt-clean. **Look APIs up, do not guess
+   them**: `tygin doc -search WORDS` finds std names, `tygin doc std/vec`
+   lists a module's signatures and contracts (`tygin doc std/vec vec_push`
+   one of them, `tygin doc NAME` by name, `tygin doc lib/x.tgn` your own
+   files). An "unknown function" error says which `std/` module to import.
 6. `tygin test prog.tgn [-run RE] [-v]` verifies the file, then runs each
    `test fn name() { ... }` in its own process (`ok name` / `FAIL name`,
    exit 1 on a failure). **Write `test fn`s for the code you write**, next

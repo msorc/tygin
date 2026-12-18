@@ -132,6 +132,14 @@ func Signature(d *syntax.FnDecl) string {
 	return strings.Join(append([]string{head}, clauses...), " ")
 }
 
+// SignatureLines is Signature with the head and each clause on a line of
+// its own.
+func SignatureLines(d *syntax.FnDecl) []string {
+	p := newPrinter(nil, nil)
+	head, clauses := p.fnHead(d)
+	return append([]string{head}, clauses...)
+}
+
 // Decl prints a type or enum declaration without comments.
 func Decl(td *syntax.TypeDecl, ed *syntax.EnumDecl) string {
 	p := newPrinter(nil, nil)

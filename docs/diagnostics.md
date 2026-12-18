@@ -506,6 +506,8 @@ See [Parallel loops](language/parallel.md).
 | `the pub fn 'f' names the private type 't' in its signature` | Mark the type `pub`, or keep the function private (`visibility_private_type.tgn`) |
 | `an impl takes no 'pub'` / `a trait's methods take no 'pub'` | Impls and trait methods are visible with their trait and type; write `pub` before each fn of `impl T { .. }` (`pub_impl.tgn`) |
 | `'balance' is a private field of 'account'` | Fields without `pub` are used only in their record's file and `impl` blocks: call the type's functions, or mark the field `pub` (`field_private_read.tgn`) |
+| `unknown function 'f'` with `'f' is in std/vec: add import "std/vec"` | The name is a pub declaration of a std module: add the import the note gives (`unknown_std_import.tgn`). `tygin doc -search WORDS` finds names |
+| `unknown function 'f'` with `did you mean 'g'?` | A typo of a visible or std name; the note says which module to import when `g` is in std (`unknown_name_typo.tgn`, `unknown_std_typo.tgn`) |
 | `'pub import' takes no 'as'` | A re-export is unqualified; import with `as` without `pub` (`pub_import_as.tgn`) |
 
 ## Runtime messages

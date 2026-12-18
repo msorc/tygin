@@ -1,0 +1,4 @@
+// expect: unknown function 'vc_push'
+fn main() {
+  let v = vc_push(1, 2);
+}
