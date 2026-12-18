@@ -1,0 +1,368 @@
+// Base64 (RFC 4648): bytes as letters, digits and two more characters,
+// four for every three bytes.
+//
+//   base64_encode(t)        "hello" gives "aGVsbG8="
+//   base64_decode(t)        and back, or says what is wrong
+//   base64_url_encode(t)    "aGVsbG8": no padding, and '-' and '_' in the
+//   base64_url_decode(t)    place of '+' and '/' (URLs, file names, JWTs)
+//
+// The other combinations are base64_encode_with(t, url, pad) and
+// base64_decode_with(t, url, pad): url is the alphabet with '-' and '_',
+// pad asks for '=' up to a multiple of four characters.
+//
+// Decoding is strict: one text of bytes has one encoding. Line breaks,
+// spaces, characters of the other alphabet, missing or unexpected '=' and
+// bits that are left over but not zero are errors. Decoding what one of the
+// encoders wrote is Ok with the same bytes: that is proved, by the
+// contracts together.
+
+pub enum base64_error {
+  Base64BadLength,         // characters are missing, or padding is
+  Base64BadByte(at: int),  // t[at] is not in the alphabet, or '=' too early
+  Base64BadEnd(at: int),   // t[at] has bits that no byte uses
+}
+
+// The value of the character b, or -1 if it is not in the alphabet.
+pub opaque spec fn base64_value(b: int, url: bool) -> int =
+  if 65 <= b && b <= 90 {
+    b - 65
+  } else if 97 <= b && b <= 122 {
+    b - 71
+  } else if 48 <= b && b <= 57 {
+    b + 4
+  } else if b == (if url { 45 } else { 43 }) {
+    62
+  } else if b == (if url { 95 } else { 47 }) {
+    63
+  } else {
+    -1
+  }
+
+// The number of characters for n bytes.
+pub spec fn base64_size(n: int, pad: bool) -> int =
+  if pad {
+    (n + 2) / 3 * 4
+  } else {
+    n / 3 * 4 + (if n % 3 == 0 { 0 } else { n % 3 + 1 })
+  }
+
+// The characters s encode the bytes of t: those of group g are the bits of
+// t[3 * g], t[3 * g + 1] and t[3 * g + 2], six at a time.
+pub opaque spec fn base64_of(s: seq(int), t: seq(int), url: bool) -> bool =
+  (forall g :: 0 <= g && 3 * g < len(t) ==> t[3 * g] == base64_value(s[4 * g], url) * 4 + base64_value(s[4 * g + 1], url) / 16)
+    && (forall g :: 0 <= g && 3 * g + 1 < len(t) ==> t[3 * g + 1] == base64_value(s[4 * g + 1], url) % 16 * 16 + base64_value(s[4 * g + 2], url) / 4)
+    && (forall g :: 0 <= g && 3 * g + 2 < len(t) ==> t[3 * g + 2] == base64_value(s[4 * g + 2], url) % 4 * 64 + base64_value(s[4 * g + 3], url))
+
+// s is the one encoding of some n bytes: characters of the alphabet, the
+// bits after the last byte zero, then '=' where padding is asked for.
+pub opaque spec fn base64_strict(s: seq(int), n: int, url: bool, pad: bool) -> bool =
+  len(s) == base64_size(n, pad)
+    && (forall k :: 0 <= k && k < base64_size(n, false) ==> base64_value(s[k], url) >= 0)
+    && (forall k :: base64_size(n, false) <= k && k < len(s) ==> s[k] == 61)
+    && (n % 3 == 1 ==> base64_value(s[base64_size(n, false) - 1], url) % 16 == 0)
+    && (n % 3 == 2 ==> base64_value(s[base64_size(n, false) - 1], url) % 4 == 0)
+
+fn digit(x: int, url: bool) -> (r: u8)
+  requires 0 <= x && x < 64
+  ensures base64_value(r, url) == x
+{
+  reveal base64_value;
+  if x < 26 {
+    x + 65
+  } else if x < 52 {
+    x + 71
+  } else if x < 62 {
+    x - 4
+  } else if x == 62 {
+    if url { 45 } else { 43 }
+  } else {
+    if url { 95 } else { 47 }
+  }
+}
+
+fn value(b: int, url: bool) -> (r: int)
+  ensures r == base64_value(b, url) && -1 <= r && r < 64
+{
+  reveal base64_value;
+  if 65 <= b && b <= 90 {
+    b - 65
+  } else if 97 <= b && b <= 122 {
+    b - 71
+  } else if 48 <= b && b <= 57 {
+    b + 4
+  } else if b == (if url { 45 } else { 43 }) {
+    62
+  } else if b == (if url { 95 } else { 47 }) {
+    63
+  } else {
+    -1
+  }
+}
+
+// The first n bytes that s encodes are the same in a and b.
+lemma same_bytes(s: seq(int), a: seq(int), b: seq(int), url: bool, n: int)
+  requires 0 <= n && n <= len(a) && n <= len(b)
+  requires base64_of(s, a, url) && base64_of(s, b, url)
+  ensures forall k :: 0 <= k && k < n ==> a[k] == b[k]
+  decreases n
+{
+  if n > 0 {
+    same_bytes(s, a, b, url, n - 1);
+    ghost let g = (n - 1) / 3;
+    reveal base64_of;
+    assert a[3 * g] == b[3 * g];
+    assert 3 * g + 1 < n ==> a[3 * g + 1] == b[3 * g + 1];
+    assert 3 * g + 2 < n ==> a[3 * g + 2] == b[3 * g + 2];
+  }
+}
+
+// base64_unique: what encodes both a and b shows that they are the same.
+// With the contracts below it proves that decoding undoes encoding.
+pub lemma base64_unique(s: seq(int), a: seq(int), b: seq(int), url: bool, pad: bool)
+  requires base64_of(s, a, url) && base64_strict(s, len(a), url, pad)
+  requires base64_of(s, b, url) && base64_strict(s, len(b), url, pad)
+  ensures len(a) == len(b)
+  ensures forall k :: 0 <= k && k < len(a) ==> a[k] == b[k]
+{
+  assert len(a) == len(b) by {
+    reveal base64_strict;
+    reveal base64_value;
+    ghost let x = base64_size(len(a), false);
+    ghost let y = base64_size(len(b), false);
+    assert x < y ==> s[x] == 61 && base64_value(s[x], url) >= 0;
+    assert y < x ==> s[y] == 61 && base64_value(s[y], url) >= 0;
+    assert x == y;
+  }
+  same_bytes(s, a, b, url, len(a));
+}
+
+// ---- Encoding ----
+
+// base64_encode: the standard alphabet with padding.
+pub fn base64_encode(t: &text(n)) -> (r: text)
+  ensures len(r) == base64_size(n, true)
+  ensures base64_of(r, t, false) && base64_strict(r, n, false, true)
+= base64_encode_with(t, false, true)
+
+// base64_url_encode: the alphabet for URLs, without padding.
+pub fn base64_url_encode(t: &text(n)) -> (r: text)
+  ensures len(r) == base64_size(n, false)
+  ensures base64_of(r, t, true) && base64_strict(r, n, true, false)
+= base64_encode_with(t, true, false)
+
+pub fn base64_encode_with(t: &text(n), url: bool, pad: bool) -> (r: text)
+  ensures len(r) == base64_size(n, pad)
+  ensures base64_of(r, t, url) && base64_strict(r, n, url, pad)
+{
+  reveal base64_of;
+  reveal base64_strict;
+  var r = unpadded_encode(t, url);
+  if pad && len(t) % 3 == 1 {
+    r = append_byte(append_byte(r, 61), 61);
+  } else if pad && len(t) % 3 == 2 {
+    r = append_byte(r, 61);
+  }
+  r
+}
+
+// The characters without padding.
+fn unpadded_encode(t: &text(n), url: bool) -> (r: text)
+  ensures len(r) == base64_size(n, false)
+  ensures base64_of(r, t, url) && base64_strict(r, n, url, false)
+{
+  reveal base64_of;
+  reveal base64_strict;
+  var r = text_of("");
+  var i = 0;
+  ghost var g = 0;  // groups written
+  while len(t) - i >= 3
+    invariant 0 <= i && i <= n && i == 3 * g && len(r) == 4 * g
+    invariant base64_of(r, t[0..i], url)
+    invariant forall k :: 0 <= k && k < len(r) ==> base64_value(r[k], url) >= 0
+    decreases n - i
+  {
+    let a = t[i];
+    let b = t[i + 1];
+    let c = t[i + 2];
+    r = append_byte(r, digit(a >> 2, url));
+    r = append_byte(r, digit((a & 3) * 16 + (b >> 4), url));
+    r = append_byte(r, digit((b & 15) * 4 + (c >> 6), url));
+    r = append_byte(r, digit(c & 63, url));
+    assert a == base64_value(r[4 * g], url) * 4 + base64_value(r[4 * g + 1], url) / 16;
+    assert b == base64_value(r[4 * g + 1], url) % 16 * 16 + base64_value(r[4 * g + 2], url) / 4;
+    assert c == base64_value(r[4 * g + 2], url) % 4 * 64 + base64_value(r[4 * g + 3], url);
+    i = i + 3;
+    ghost g = g + 1;
+  }
+  let left = len(t) - i;
+  if left == 1 {
+    r = append_byte(r, digit(t[i] >> 2, url));
+    r = append_byte(r, digit((t[i] & 3) * 16, url));
+    assert base64_size(n, false) == 4 * g + 2 && n % 3 == 1;
+    assert base64_of(r, t, url);
+    assert base64_strict(r, n, url, false);
+  } else if left == 2 {
+    r = append_byte(r, digit(t[i] >> 2, url));
+    r = append_byte(r, digit((t[i] & 3) * 16 + (t[i + 1] >> 4), url));
+    r = append_byte(r, digit((t[i + 1] & 15) * 4, url));
+    assert base64_size(n, false) == 4 * g + 3 && n % 3 == 2;
+    assert base64_of(r, t, url);
+    assert base64_strict(r, n, url, false);
+  } else {
+    assert base64_size(n, false) == 4 * g && n % 3 == 0;
+    assert base64_strict(r, n, url, false);
+  }
+  r
+}
+
+// ---- Decoding ----
+
+// base64_decode reads the standard alphabet with padding.
+pub fn base64_decode(t: &text(n)) -> (r: result[text, base64_error])
+  ensures r == Ok ==> n == base64_size(len(r.value), true)
+  ensures r == Ok ==> base64_of(t, r.value, false) && base64_strict(t, len(r.value), false, true)
+  ensures r == Ok || base64_no_encoding(t, false, true)
+= base64_decode_with(t, false, true)
+
+// base64_url_decode reads the alphabet for URLs, without padding.
+pub fn base64_url_decode(t: &text(n)) -> (r: result[text, base64_error])
+  ensures r == Ok ==> n == base64_size(len(r.value), false)
+  ensures r == Ok ==> base64_of(t, r.value, true) && base64_strict(t, len(r.value), true, false)
+  ensures r == Ok || base64_no_encoding(t, true, false)
+= base64_decode_with(t, true, false)
+
+pub fn base64_decode_with(t: &text(n), url: bool, pad: bool) -> (r: result[text, base64_error])
+  ensures r == Ok ==> n == base64_size(len(r.value), pad)
+  ensures r == Ok ==> base64_of(t, r.value, url) && base64_strict(t, len(r.value), url, pad)
+  ensures r == Ok || base64_no_encoding(t, url, pad)
+{
+  reveal base64_of;
+  let last = len(t) % 4;
+  if last == 1 || pad && last != 0 {
+    assert base64_no_encoding(t, url, pad) by {
+      reveal base64_strict;
+    }
+    Err(Base64BadLength)
+  } else {
+    let stop = if pad { unpadded(t) } else { len(t) };
+    var r = text_of("");
+    var bad: option[base64_error] = None;
+    var i = 0;
+    ghost var g = 0;  // groups read
+    while stop - i >= 4
+      invariant 0 <= i && i <= stop && i == 4 * g && len(r) == 3 * g && bad == None
+      invariant base64_of(t[0..i], r, url)
+      invariant forall k :: 0 <= k && k < i ==> base64_value(t[k], url) >= 0
+      decreases stop - i
+    {
+      let a = value(t[i], url);
+      let b = value(t[i + 1], url);
+      let c = value(t[i + 2], url);
+      let d = value(t[i + 3], url);
+      if a < 0 || b < 0 || c < 0 || d < 0 {
+        let at = outside(t, i, i + 4, url);
+        rejected(t, at, stop, url, pad);
+        bad = Some(Base64BadByte(at));
+        break;
+      }
+      r = append_byte(r, a * 4 + (b >> 4));
+      r = append_byte(r, (b & 15) * 16 + (c >> 2));
+      r = append_byte(r, (c & 3) * 64 + d);
+      i = i + 4;
+      ghost g = g + 1;
+    }
+    if bad == None && i < stop {
+      let a = value(t[i], url);
+      let b = value(t[i + 1], url);
+      let c = if stop - i == 3 { value(t[i + 2], url) } else { 0 };
+      if a < 0 || b < 0 || c < 0 {
+        let at = outside(t, i, stop, url);
+        rejected(t, at, stop, url, pad);
+        bad = Some(Base64BadByte(at));
+      } else if stop - i == 2 {
+        if b & 15 != 0 {
+          rejected(t, i + 1, stop, url, pad);
+          bad = Some(Base64BadEnd(i + 1));
+        } else {
+          r = append_byte(r, a * 4 + (b >> 4));
+        }
+      } else if c & 3 != 0 {
+        rejected(t, i + 2, stop, url, pad);
+        bad = Some(Base64BadEnd(i + 2));
+      } else {
+        r = append_byte(r, a * 4 + (b >> 4));
+        r = append_byte(r, (b & 15) * 16 + (c >> 2));
+      }
+    }
+    assert bad == None ==> base64_strict(t, len(r), url, pad) by {
+      reveal base64_strict;
+    }
+    match bad {
+      Some(e) => {
+        free(r);
+        Err(e)
+      }
+      None => Ok(r),
+    }
+  }
+}
+
+// The n characters of t encode no number of bytes strictly.
+pub spec fn base64_no_encoding(t: seq(int), url: bool, pad: bool) -> bool =
+  forall m {base64_strict(t, m, url, pad)} :: 0 <= m ==> !base64_strict(t, m, url, pad)
+
+// stop is where the padding of t starts, if t has one.
+spec fn ends_at(t: seq(int), stop: int, pad: bool) -> bool =
+  0 <= stop && stop <= len(t) && (pad || stop == len(t))
+    && (forall k :: stop <= k && k < len(t) ==> t[k] == 61)
+    && (pad ==> len(t) % 4 == 0 && len(t) - 2 <= stop)
+    && (pad && stop > len(t) - 2 && stop > 0 ==> t[stop - 1] != 61)
+
+// Why decoding may give up at p: no encoding has such a character there.
+lemma rejected(t: seq(int), p: int, stop: int, url: bool, pad: bool)
+  requires ends_at(t, stop, pad) && 0 <= p && p < stop
+  requires base64_value(t[p], url) < 0 || (p == stop - 1 && (stop % 4 == 2 && base64_value(t[p], url) % 16 != 0 || stop % 4 == 3 && base64_value(t[p], url) % 4 != 0))
+  ensures base64_no_encoding(t, url, pad)
+{
+  reveal base64_strict;
+  reveal base64_value;
+}
+
+// Where the padding of t starts: at most two '='.
+fn unpadded(t: &text(n)) -> (r: int)
+  requires n % 4 == 0
+  ensures 0 <= r && n - 2 <= r && r <= n
+  ensures forall k :: r <= k && k < n ==> t[k] == 61
+  ensures r > n - 2 && r > 0 ==> t[r - 1] != 61
+= if len(t) == 0 || t[len(t) - 1] != 61 {
+  len(t)
+} else if t[len(t) - 2] != 61 {
+  len(t) - 1
+} else {
+  len(t) - 2
+}
+
+// The first place in t[i..j] whose character is not in the alphabet.
+fn outside(t: &text(n), i: int, j: int, url: bool) -> (r: int)
+  requires 0 <= i && i < j && j <= n
+  requires exists k :: i <= k && k < j && base64_value(t[k], url) < 0
+  ensures i <= r && r < j && base64_value(t[r], url) < 0
+{
+  var r = i;
+  while value(t[r], url) >= 0
+    invariant i <= r && r < j
+    invariant forall k :: i <= k && k < r ==> base64_value(t[k], url) >= 0
+    decreases j - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// base64_error_text says what was wrong.
+pub fn base64_error_text(e: base64_error) -> text =
+  match e {
+    Base64BadLength => text_of("base64 data is cut off or lacks its padding"),
+    Base64BadByte(at) => f"not a base64 character at byte {at}",
+    Base64BadEnd(at) => f"base64 data ends in unused bits at byte {at}",
+  }

@@ -1,0 +1,11 @@
+// expect: may break the invariant of 'r' (csv_reader)
+// A quote cannot separate fields.
+import "std/csv"
+
+fn main() {
+  let t = text_of("a,b,c\n");
+  let r = csv_text(t);
+  r.sep = 34;
+  free(r);
+  free(t);
+}

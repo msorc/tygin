@@ -19,6 +19,7 @@ proof needs and where it comes from.
     and [iterators](#iterators-stditer-and-for-x-in-it)
 11. [Parsing and printing JSON](#parsing-and-printing-json)
 12. [Text tools: words, lines, options](#text-tools-words-lines-options)
+    and [services: signatures, URLs, tables, logs](#services-signatures-urls-tables-logs)
 13. [UTF-8: code points of a text](#utf-8-code-points-of-a-text)
 14. [Geometry: vectors and matrices](#geometry-vectors-and-matrices)
 15. [Parallel loops over shared arrays](#parallel-loops-over-shared-arrays)
@@ -1017,6 +1018,94 @@ fn main() {
 Edge cases: `text_split` keeps empty pieces (an empty text is one),
 `text_words` has none; `text_lines` drops `\n` and `\r\n` and a newline
 at the end starts no further line; an empty needle is found at once.
+
+## Services: signatures, URLs, tables, logs
+
+`std/sha256`, `std/hex`, `std/url`, `std/csv` and `std/log`
+(`docs/language/service-libraries.md`). Everything from outside is a
+`result` to match; `r.width` makes the columns of a table proved.
+
+```tygin
+import "std/csv"
+import "std/hex"
+import "std/log"
+import "std/sha256"
+import "std/url"
+
+// Is sig (64 hex digits) the HMAC of body? Never compare it with ==.
+fn signed(key: &text(n), body: &text(m), sig: &text(k)) -> bool =
+  match hex_decode(sig) {
+    Err(_) => false,
+    Ok(given) => {
+      let want = sha256_hmac(key, body);
+      let r = sha256_equal(given, want);
+      free(want);
+      free(given);
+      r
+    }
+  }
+
+// The parameter 'name' of a request target such as "/find?name=x".
+fn param(target: &text(n), name: str) -> option[text] =
+  match url_parse_ref(target) {
+    Err(_) => None,
+    Ok(u) => {
+      let r: option[text] = match u.query {
+        None => None,
+        Some(q) => match url_query_parse(q) {
+          Err(_) => None,
+          Ok(v) => {
+            let found = url_query_value(v, name);
+            free(v);
+            found
+          }
+        }
+      };
+      free(u);
+      r
+    }
+  }
+
+fn load(out: log_handle, table: &text(n)) {
+  let r = csv_text(table);
+  r.width = 2;
+  var more = true;
+  while more invariant r.width == 2 {
+    match csv_next(r) {
+      CsvEnd => {
+        more = false;
+      }
+      CsvFailed(e) => {
+        let why = csv_error_text(e);
+        out.log_warn("bad row").log_text("why", why).log_end();
+        free(why);
+      }
+      CsvRow(row) => {
+        println(f"{row.data[0]} = {row.data[1]}");  // both proved to be there
+        free(row);
+      }
+    }
+  }
+  free(r);
+}
+
+fn main() {
+  let out = log_new(LogInfo);
+  let target = text_of("/find?q=a%20b");
+  match param(target, "q") {
+    Some(q) => {
+      out.log_info("request").log_text("q", q).log_int("status", 200).log_end();
+      println(signed(target, q, q));  // false
+      free(q);
+    }
+    None => {}
+  }
+  free(target);
+  let table = text_of("x,1\ny\nz,\"2, 3\"\n");
+  load(out, table);
+  free(table);
+}
+```
 
 ## UTF-8: code points of a text
 

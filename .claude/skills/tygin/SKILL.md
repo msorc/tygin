@@ -644,6 +644,29 @@ the file's line). See
   `args_value_or(a, "out", "-")`, positionals `a.rest[i]` for `i <
   len(a.rest)`, `args_usage(a)`; tests use `args_parse_from(a, argv)`.
   See [references/patterns.md](references/patterns.md#text-tools-words-lines-options).
+- **Service tools: import them, do not hand-roll them.** Arguments are
+  borrowed, results owned, errors are values with an `_error_text(e)`.
+  `import "std/base64"`: `base64_encode(t)`, `base64_decode(t)` ->
+  `result[text, base64_error]` (strict), `base64_url_encode`/`_decode`
+  (`-_`, no padding); `import "std/hex"`: `hex_encode(t)`, `hex_decode(t)`.
+  `import "std/sha256"`: `sha256(t)`, `sha256_hmac(key, t)` (a `text(32)` of
+  raw bytes: `hex_encode` it), in pieces `let s = sha256_new();
+  sha256_update(s, part); let d = sha256_final(s);`; check a signature with
+  `sha256_equal(a, b)`, never `==`. `import "std/url"`: `url_parse(t)` /
+  `url_parse_ref(t)` (`/a?b` too) -> `u.scheme`, `u.host` (texts),
+  `u.port` (`-1`: none), `u.path`, `u.query` (`option[text]`),
+  `url_host_name(u)`, `url_text(u)`, `url_encode(t)`, `url_decode(t)`,
+  `url_query_parse(q)` -> `vec[url_param]` (`v.data[i].name`, `.value`),
+  `url_query_value(v, "q")`, `vec_push(v, url_param_new(name, value))`,
+  `url_query_text(v)`. `import "std/csv"`: `let r = csv_file(f);` (owns
+  `f`) or `csv_text(t)`, `r.width = 3;`, then `while more invariant r.width
+  == 3 { match csv_next(r) { CsvRow(row) => { .. row.data[2] ..
+  free(row); } CsvFailed(e) => .., CsvEnd => { more = false; } } }`,
+  `write_text(f, csv_row_text(row))`. `import "std/log"`: `let out =
+  log_new(LogInfo);` (copied: pass it to tasks and functions),
+  `out.log_info("request").log_text("path", p).log_int("status",
+  200).log_end();` (stderr; `log_end` is required). See
+  [references/patterns.md](references/patterns.md#services-signatures-urls-tables-logs).
 - **UTF-8**: texts are bytes; `import "std/utf8"` reads them as code
   points. `match utf8_decode(t, i) { Char(c) => ..., Invalid => ... }`
   (any `i`; `c` is proved a scalar value) and `i = utf8_next(t, i)`

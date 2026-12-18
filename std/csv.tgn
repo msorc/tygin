@@ -1,0 +1,376 @@
+// CSV (RFC 4180): tables as text, one row to a line, with '"' around the
+// fields that need it.
+//
+//   let r = csv_file(f);              or csv_text(t)
+//   var more = true;
+//   while more {
+//     match csv_next(r) {
+//       CsvRow(row) => { println(row.data[0]); free(row); }
+//       CsvFailed(e) => { println(csv_error_text(e)); more = false; }
+//       CsvEnd => { more = false; }
+//     }
+//   }
+//   free(r);                          closes the file too
+//
+// A row is a vec[text] of at least one field. The reader holds one buffer
+// and one row at a time, so the size of the file does not matter.
+//
+// Every row must have as many fields as the first one; r.width is that
+// number. Set it before the first row (r.width = 3) to ask for it, and the
+// contract of csv_next proves that row.data[2] is there; -1 takes rows of
+// any length. r.sep is the separator, a comma unless you set it (59 is
+// ';', 9 a tab).
+//
+// What is read: rows end in "\r\n" or "\n", the last one also without.
+// A field in quotes may hold separators, line ends and, doubled, quotes;
+// its bytes are kept as they are, and so are spaces everywhere. Lines with
+// nothing at all are skipped. A quote inside a field without quotes, text
+// after a closing quote, a quote that is never closed, and a '\r' that ends
+// no line are errors, which end the reading; after a row of the wrong
+// width it can go on.
+import "std/vec"
+
+pub enum csv_error {
+  CsvStrayQuote(line: int),                  // a '"' in a field that did not start with one
+  CsvAfterQuote(line: int),                  // more text after the closing '"'
+  CsvOpenQuote(line: int),                   // the '"' opened here is never closed
+  CsvStrayReturn(line: int),                 // a '\r' without a '\n' after it
+  CsvWidth(line: int, got: int, want: int),  // a row of got fields, not want
+  CsvNotRead(code: int),                     // reading the file failed, with this errno
+}
+
+pub enum csv_step {
+  CsvEnd,
+  CsvRow(row: vec[text]),
+  CsvFailed(error: csv_error),
+}
+
+enum csv_source { CsvFromText, CsvFromFile(f: file) }
+
+// The bytes read and not used yet are buf[at..stop]. line counts from 1, at
+// the next byte; code is the errno of a failed read, or 0.
+pub type csv_reader
+  requires 0 <= at && at <= stop && stop <= len(buf) && len(buf) > 0
+  requires csv_separator(sep)
+{
+  from: csv_source,
+  buf: arr(u8),
+  at: int,
+  stop: int,
+  line: int,
+  over: bool,
+  code: int,
+  pub sep: u8,
+  pub width: int,
+}
+
+// What can separate fields: any byte but a quote and the line ends.
+pub spec fn csv_separator(b: int) -> bool = b != 34 && b != 10 && b != 13
+
+impl csv_reader {
+  fn reader_new(from: csv_source, buf: arr(u8, n), stop: int) -> (r: csv_reader)
+    requires 0 <= stop && stop <= n && n > 0
+    ensures r.width == 0 && r.sep == 44
+  = csv_reader { from: from, buf: buf, at: 0, stop: stop, line: 1, over: false, code: 0, sep: 44, width: 0 }
+}
+
+// ---- Reading ----
+
+// csv_file reads the rows of f from where it is, and owns it: free the
+// reader to close it.
+pub fn csv_file(f: file) -> (r: csv_reader)
+  ensures r.width == 0 && r.sep == 44
+= reader_new(CsvFromFile(f), arr_new(65536, 0), 0)
+
+// csv_text reads the rows of t, of which it keeps a copy.
+pub fn csv_text(t: &text(n)) -> (r: csv_reader)
+  ensures r.width == 0 && r.sep == 44
+{
+  if len(t) == 0 {
+    reader_new(CsvFromText, arr_new(1, 0), 0)
+  } else {
+    reader_new(CsvFromText, text_to_bytes(t), len(t))
+  }
+}
+
+// The next byte, or -1 at the end.
+fn peek(r: &csv_reader) -> (b: int)
+  ensures -1 <= b && b <= 255
+  ensures r.sep == old(r.sep) && r.width == old(r.width)
+{
+  if r.at == r.stop && r.code == 0 {
+    match r.from {
+      CsvFromText => {}
+      CsvFromFile(f) => match read_bytes(f, r.buf, 0, len(r.buf)) {
+        ReadSome(k) => {
+          r.at = 0;
+          r.stop = k;
+        }
+        ReadEnd => {}
+        ReadFailed(code) => {
+          r.code = code;
+        }
+      }
+    }
+  }
+  if r.at < r.stop { r.buf[r.at] } else { -1 }
+}
+
+// Steps over the byte that peek gave.
+fn skip(r: &csv_reader)
+  ensures r.sep == old(r.sep) && r.width == old(r.width)
+{
+  if r.at < r.stop {
+    if r.buf[r.at] == 10 && r.line < 0x7fff_ffff_ffff_ffff {
+      r.line = r.line + 1;
+    }
+    r.at = r.at + 1;
+  }
+}
+
+// Steps over a line end, if one is next: was there one?
+fn line_end(r: &csv_reader) -> (o: result[bool, csv_error])
+  ensures r.sep == old(r.sep) && r.width == old(r.width)
+{
+  let b = peek(r);
+  if b == 13 {
+    skip(r);
+    if peek(r) == 10 {
+      skip(r);
+      Ok(true)
+    } else {
+      Err(CsvStrayReturn(r.line))
+    }
+  } else if b == 10 {
+    skip(r);
+    Ok(true)
+  } else {
+    Ok(false)
+  }
+}
+
+// Reads one field, up to the separator, line end or end after it.
+fn field(r: &csv_reader) -> (o: result[text, csv_error])
+  ensures r.sep == old(r.sep) && r.width == old(r.width)
+{
+  var t = text_of("");
+  var bad: option[csv_error] = None;
+  let sep: int = r.sep;
+  ghost let width = r.width;
+  if peek(r) == 34 {
+    let opened = r.line;
+    skip(r);
+    var b = peek(r);
+    while b >= 0
+      invariant b <= 255 && r.sep == sep && r.width == width
+    {
+      skip(r);
+      if b == 34 {
+        if peek(r) != 34 {
+          break;
+        }
+        skip(r);
+      }
+      t = append_byte(t, b);
+      b = peek(r);
+    }
+    let after = peek(r);
+    if b < 0 {
+      bad = Some(CsvOpenQuote(opened));
+    } else if after >= 0 && after != sep && after != 10 && after != 13 {
+      bad = Some(CsvAfterQuote(r.line));
+    }
+  } else {
+    var b = peek(r);
+    while b >= 0 && b != sep && b != 10 && b != 13 && b != 34
+      invariant b <= 255 && r.sep == sep && r.width == width
+    {
+      t = append_byte(t, b);
+      skip(r);
+      b = peek(r);
+    }
+    if b == 34 {
+      bad = Some(CsvStrayQuote(r.line));
+    }
+  }
+  match bad {
+    Some(e) => {
+      free(t);
+      Err(e)
+    }
+    None => Ok(t),
+  }
+}
+
+// Reads the fields of a row and the line end after it.
+fn fields(r: &csv_reader) -> (o: result[vec[text], csv_error])
+  ensures r.sep == old(r.sep) && r.width == old(r.width)
+  ensures o == Ok ==> o.value.n > 0
+{
+  var row = vec_empty[T = text]();
+  var bad: option[csv_error] = None;
+  var more = true;
+  ghost let sep = r.sep;
+  ghost let width = r.width;
+  while more
+    invariant r.sep == sep && r.width == width && bad == None
+    invariant more || row.n > 0
+  {
+    match field(r) {
+      Ok(t) => {
+        row = vec_push(row, t);
+      }
+      Err(e) => {
+        bad = Some(e);
+        break;
+      }
+    }
+    more = peek(r) == r.sep;
+    if more {
+      skip(r);
+    }
+  }
+  if bad == None {
+    match line_end(r) {
+      Ok(_) => {}
+      Err(e) => {
+        bad = Some(e);
+      }
+    }
+  }
+  match bad {
+    Some(e) => {
+      free(row);
+      Err(e)
+    }
+    None => Ok(row),
+  }
+}
+
+// Ends the reading with an error: e, or the failed read behind it.
+fn failed(r: &csv_reader, e: csv_error) -> csv_step
+  ensures r.sep == old(r.sep) && r.width == old(r.width)
+  ensures result != CsvRow
+{
+  r.over = true;
+  CsvFailed(if r.code != 0 { CsvNotRead(r.code) } else { e })
+}
+
+// csv_next reads the next row. Once it gave CsvEnd, or a CsvFailed that is
+// not about the width, it gives CsvEnd.
+pub fn csv_next(r: &csv_reader) -> (o: csv_step)
+  ensures r.sep == old(r.sep)
+  ensures old(r.width) != 0 ==> r.width == old(r.width)
+  ensures o == CsvRow ==> o.row.n > 0 && (r.width > 0 ==> o.row.n == r.width)
+{
+  var blank = !r.over;
+  var bad: option[csv_error] = None;
+  ghost let sep = r.sep;
+  ghost let width = r.width;
+  while blank
+    invariant r.sep == sep && r.width == width && bad == None
+  {
+    match line_end(r) {
+      Ok(found) => {
+        blank = found;
+      }
+      Err(e) => {
+        bad = Some(e);
+        break;
+      }
+    }
+  }
+  let b = peek(r);
+  let line = r.line;
+  match bad {
+    Some(e) => failed(r, e),
+    None => if r.over {
+      CsvEnd
+    } else if r.code != 0 {
+      failed(r, CsvNotRead(r.code))
+    } else if b < 0 {
+      r.over = true;
+      CsvEnd
+    } else {
+      match fields(r) {
+        Err(e) => failed(r, e),
+        Ok(row) => if r.code != 0 {
+          free(row);
+          failed(r, CsvNotRead(r.code))
+        } else {
+          let n = vec_len(row);
+          if r.width == 0 {
+            r.width = n;
+          }
+          if r.width > 0 && r.width != n {
+            free(row);
+            CsvFailed(CsvWidth(line, n, r.width))
+          } else {
+            CsvRow(row)
+          }
+        },
+      }
+    },
+  }
+}
+
+// csv_error_text says what was wrong, and where.
+pub fn csv_error_text(e: csv_error) -> text =
+  match e {
+    CsvStrayQuote(line) => f"line {line}: a quote inside a field that does not start with one",
+    CsvAfterQuote(line) => f"line {line}: text after the closing quote of a field",
+    CsvOpenQuote(line) => f"line {line}: the quote of this field is never closed",
+    CsvStrayReturn(line) => f"line {line}: a carriage return that ends no line",
+    CsvWidth(line, got, want) => f"line {line}: {want} fields expected, {got} found",
+    CsvNotRead(code) => f"reading failed (errno {code})",
+  }
+
+// ---- Writing ----
+
+// csv_row_text is a row as a line of CSV, with the "\r\n" at its end:
+// write_text(f, csv_row_text(row)). Reading it gives the row back.
+pub fn csv_row_text(row: &vec[text](n, c)) -> text = csv_row_text_with(row, 44)
+
+// csv_row_text_with is csv_row_text with another separator than a comma.
+pub fn csv_row_text_with(row: &vec[text](n, c), sep: u8) -> text
+  requires csv_separator(sep)
+{
+  var r = text_of("");
+  for i in 0..vec_len(row) {
+    if i > 0 {
+      r = append_byte(r, sep);
+    }
+    // One empty field alone would be a blank line.
+    if needs_quotes(row.data[i], sep) || vec_len(row) == 1 && length(row.data[i]) == 0 {
+      r = quoted_onto(r, row.data[i]);
+    } else {
+      r = append_text(r, row.data[i]);
+    }
+  }
+  append_byte(append_byte(r, 13), 10)
+}
+
+fn length(t: &text(n)) -> int(n) = len(t)
+
+fn needs_quotes(t: &text(n), sep: u8) -> bool {
+  var r = false;
+  for b in t {
+    if b == sep || b == 34 || b == 10 || b == 13 {
+      r = true;
+      break;
+    }
+  }
+  r
+}
+
+// r followed by t in quotes, the quotes in t doubled.
+fn quoted_onto(r: text, t: &text(n)) -> text {
+  var r = append_byte(r, 34);
+  for b in t {
+    if b == 34 {
+      r = append_byte(r, 34);
+    }
+    r = append_byte(r, b);
+  }
+  append_byte(r, 34)
+}

@@ -1,0 +1,202 @@
+// SHA-256 and HMAC-SHA256 with std/sha256: the digest of a text, of a file
+// read in pieces, and the signature of a webhook. Run the tests with:
+//   tygin test examples/hashing.tgn
+import "std/hex"
+import "std/sha256"
+import "std/text"
+
+// The digest as 64 digits. Uses it up.
+fn digits(digest: text(32)) -> text(64) {
+  let r = hex_encode(digest);
+  free(digest);
+  r
+}
+
+// What sha256sum prints for a file, or None if it cannot be read.
+fn file_digest(path: &text(n)) -> option[text] {
+  match open_read(path) {
+    OpenFailed(_) => None,
+    Opened(f) => {
+      let s = sha256_new();
+      var more = true;
+      while more {
+        match read_text(f, 65536) {
+          Data(part) => {
+            sha256_update(s, part);
+            free(part);
+          }
+          Closed => {
+            more = false;
+          }
+        }
+      }
+      close_file(f);
+      Some(digits(sha256_final(s)))
+    }
+  }
+}
+
+// Is the signature in a webhook's header, "sha256=<64 digits>", the one for
+// this body? The comparison takes the same time for every wrong one.
+fn signed(secret: &text(n), body: &text(m), header: &text(k)) -> bool {
+  let prefix = text_of("sha256=");
+  defer free(prefix);
+  if !text_starts_with(header, prefix) {
+    false
+  } else {
+    let hex = slice(header, len(prefix), len(header));
+    defer free(hex);
+    match hex_decode(hex) {
+      Err(_) => false,
+      Ok(given) => {
+        let want = sha256_hmac(secret, body);
+        let r = sha256_equal(given, want);
+        free(want);
+        free(given);
+        r
+      }
+    }
+  }
+}
+
+fn main() {
+  let t = text_of("abc");
+  println(digits(sha256(t)));
+  free(t);
+  let path = f"/tmp/tygin_hashing_{process_id()}";
+  match open_write(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      write_text(f, "hello\n");
+      close_file(f);
+    }
+  }
+  match file_digest(path) {
+    Some(d) => {
+      println(d);  // 5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+      free(d);
+    }
+    None => println("cannot read the file"),
+  }
+  remove_file(path);
+  free(path);
+  let secret = text_of("It's a Secret to Everybody");
+  let body = text_of("Hello, World!");
+  let good = text_of("sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17");
+  let wrong = text_of("sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e18");
+  println(signed(secret, body, good));   // true
+  println(signed(secret, body, wrong));  // false
+  free(wrong);
+  free(good);
+  free(body);
+  free(secret);
+}
+
+// ---- Tests ----
+
+// Is t exactly want? Uses t up.
+fn is(t: text, want: str) {
+  let r = text_is(t, want);
+  if !r {
+    println(f"got '{t}', want '{want}'");
+  }
+  free(t);
+  expect(r);
+}
+
+fn digest_is(s: str, want: str) {
+  let t = text_of(s);
+  is(digits(sha256(t)), want);
+  free(t);
+}
+
+// The examples of FIPS 180-4, and the empty text.
+test fn fips_vectors() {
+  digest_is("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  digest_is("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  digest_is("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+  digest_is("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu", "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1");
+}
+
+// A million times 'a', in pieces that do not fit the blocks.
+test fn fips_million() {
+  let a = text_of("a");
+  let part = text_repeat(a, 1000);
+  let s = sha256_new();
+  for i in 0..1000 {
+    sha256_update(s, part);
+  }
+  is(digits(sha256_final(s)), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+  free(part);
+  free(a);
+}
+
+// A text of 'times' bytes b.
+fn bytes(b: u8, times: nat) -> text {
+  var r = text_of("");
+  for i in 0..times {
+    r = append_byte(r, b);
+  }
+  r
+}
+
+// Uses both up.
+fn hmac_is(key: text, msg: text, want: str) {
+  is(digits(sha256_hmac(key, msg)), want);
+  free(key);
+  free(msg);
+}
+
+// RFC 4231, the cases 1 to 4 and 6 and 7 (5 cuts the code short).
+test fn hmac_vectors() {
+  hmac_is(bytes(0x0b, 20), text_of("Hi There"), "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+  hmac_is(text_of("Jefe"), text_of("what do ya want for nothing?"), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+  hmac_is(bytes(0xaa, 20), bytes(0xdd, 50), "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe");
+  var key = text_of("");
+  for i in 1..26 {
+    key = append_byte(key, i);
+  }
+  hmac_is(key, bytes(0xcd, 50), "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b");
+}
+
+test fn hmac_long_keys() {
+  hmac_is(bytes(0xaa, 131), text_of("Test Using Larger Than Block-Size Key - Hash Key First"), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+  hmac_is(bytes(0xaa, 131), text_of("This is a test using a larger than block-size key and a larger than block-size data. The key needs to be hashed before being used by the HMAC algorithm."), "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2");
+}
+
+test fn hmac_in_pieces() {
+  let key = text_of("Jefe");
+  let m = sha256_hmac_new(key);
+  let a = text_of("what do ya want ");
+  let b = text_of("for nothing?");
+  sha256_hmac_update(m, a);
+  sha256_hmac_update(m, b);
+  is(digits(sha256_hmac_final(m)), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+  free(b);
+  free(a);
+  free(key);
+}
+
+test fn equal() {
+  let a = text_of("secret");
+  let b = text_of("secreT");
+  let c = text_of("secre");
+  expect(sha256_equal(a, a));
+  expect(!sha256_equal(a, b));
+  expect(!sha256_equal(a, c));
+  free(c);
+  free(b);
+  free(a);
+}
+
+bench fn sha256_1_mib() {
+  let part = bytes(97, 4096);
+  let s = sha256_new();
+  for i in 0..256 {
+    sha256_update(s, part);
+  }
+  let d = sha256_final(s);
+  black_box(d[0]);
+  free(d);
+  free(part);
+}

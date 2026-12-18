@@ -1,0 +1,185 @@
+// Bytes as text: std/hex and std/base64. Decoding is strict, and that it
+// undoes encoding is proved. Run the tests with:
+//   tygin test examples/encodings.tgn
+import "std/base64"
+import "std/hex"
+import "std/text"
+
+// Through base64 and back. The contract says that the result is t, and the
+// Err arm is proved to be unreachable.
+fn there_and_back(t: &text(n)) -> (r: text(n))
+  ensures forall k :: 0 <= k && k < n ==> r[k] == t[k]
+{
+  let coded = base64_encode(t);
+  defer free(coded);
+  match base64_decode(coded) {
+    Ok(back) => {
+      base64_unique(coded, t, back, false, true);
+      back
+    }
+    Err(_) => {
+      assert false;
+      abort("unreachable");
+      text_of("")
+    }
+  }
+}
+
+// The same for hex, where the two contracts are enough.
+fn hex_there_and_back(t: &text(n)) -> (r: text(n))
+  ensures forall k :: 0 <= k && k < n ==> r[k] == t[k]
+{
+  let digits = hex_encode(t);
+  defer free(digits);
+  match hex_decode(digits) {
+    Ok(back) => back,
+    Err(_) => {
+      assert false;
+      abort("unreachable");
+      text_of("")
+    }
+  }
+}
+
+// The value of an "Authorization: Basic" header.
+fn basic_auth(user: str, password: str) -> text {
+  let pair = f"{user}:{password}";
+  let coded = base64_encode(pair);
+  let r = f"Basic {coded}";
+  free(coded);
+  free(pair);
+  r
+}
+
+fn show_decoded(s: str) {
+  let t = text_of(s);
+  match base64_decode(t) {
+    Ok(v) => {
+      println(f"{s} -> {v}");
+      free(v);
+    }
+    Err(e) => {
+      let why = base64_error_text(e);
+      println(f"{s}: {why}");
+      free(why);
+    }
+  }
+  free(t);
+}
+
+fn main() {
+  println(basic_auth("Aladdin", "open sesame"));  // Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==
+  show_decoded("aGVsbG8=");
+  show_decoded("aGVsbG8");   // no padding
+  show_decoded("aGVsbG9=");  // bits that no byte uses
+  show_decoded("aGVs bG8=");
+  let t = text_of("a text");
+  println(hex_encode(t));  // 612074657874
+  let u = there_and_back(t);
+  println(u);
+  free(u);
+  let w = hex_there_and_back(t);
+  println(w);
+  free(w);
+  free(t);
+}
+
+// ---- Tests ----
+
+// Is t exactly want? Uses t up.
+fn is(t: text, want: str) {
+  let r = text_is(t, want);
+  if !r {
+    println(f"got '{t}', want '{want}'");
+  }
+  free(t);
+  expect(r);
+}
+
+fn both_ways(plain: str, coded: str, url: str) {
+  let t = text_of(plain);
+  is(base64_encode(t), coded);
+  is(base64_url_encode(t), url);
+  let c = text_of(coded);
+  match base64_decode(c) {
+    Ok(v) => is(v, plain),
+    Err(_) => expect(false),
+  }
+  let u = text_of(url);
+  match base64_url_decode(u) {
+    Ok(v) => is(v, plain),
+    Err(_) => expect(false),
+  }
+  free(u);
+  free(c);
+  free(t);
+}
+
+// RFC 4648, section 10.
+test fn base64_vectors() {
+  both_ways("", "", "");
+  both_ways("f", "Zg==", "Zg");
+  both_ways("fo", "Zm8=", "Zm8");
+  both_ways("foo", "Zm9v", "Zm9v");
+  both_ways("foob", "Zm9vYg==", "Zm9vYg");
+  both_ways("fooba", "Zm9vYmE=", "Zm9vYmE");
+  both_ways("foobar", "Zm9vYmFy", "Zm9vYmFy");
+  both_ways("~~~???", "fn5+Pz8/", "fn5-Pz8_");
+}
+
+fn refused(s: str, want: base64_error) {
+  let t = text_of(s);
+  match base64_decode(t) {
+    Ok(v) => {
+      free(v);
+      expect(false);
+    }
+    Err(e) => expect_eq(e, want),
+  }
+  free(t);
+}
+
+test fn base64_errors() {
+  refused("Zg", Base64BadLength);
+  refused("Zg=", Base64BadLength);
+  refused("Zm9vY", Base64BadLength);
+  refused("Zh==", Base64BadEnd(1));
+  refused("Zm9=", Base64BadEnd(2));
+  refused("Z===", Base64BadByte(1));
+  refused("Zg==Zg==", Base64BadByte(2));
+  refused("Zm9-", Base64BadByte(3));
+  refused("Zm\n9v===", Base64BadByte(2));
+}
+
+test fn hex_vectors() {
+  let t = text_of("foobar");
+  is(hex_encode(t), "666f6f626172");
+  free(t);
+  let u = text_of("666F6f62");
+  match hex_decode(u) {
+    Ok(v) => is(v, "foob"),
+    Err(_) => expect(false),
+  }
+  free(u);
+}
+
+test fn hex_errors() {
+  let odd = text_of("666");
+  match hex_decode(odd) {
+    Ok(v) => {
+      free(v);
+      expect(false);
+    }
+    Err(e) => expect_eq(e, HexOddLength),
+  }
+  free(odd);
+  let bad = text_of("666g");
+  match hex_decode(bad) {
+    Ok(v) => {
+      free(v);
+      expect(false);
+    }
+    Err(e) => expect_eq(e, HexBadDigit(3)),
+  }
+  free(bad);
+}

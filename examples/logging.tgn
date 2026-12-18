@@ -1,0 +1,107 @@
+// Structured logs with std/log, from several tasks at once. The lines go
+// to standard error, the output of the program to standard output. Run the
+// tests with:
+//   tygin test examples/logging.tgn
+import "std/log"
+import "std/text"
+
+// A logger is a small value: each task gets a copy.
+fn worker(out: log_handle, id: int, path: text) -> bool {
+  let started = now_ms();
+  out.log_debug("started").log_int("worker", id).log_end();  // below the level
+  sleep_ms(1);
+  let ok = len(path) < 20;
+  let line = if ok {
+    out.log_info("request")
+  } else {
+    out.log_warn("request refused")
+  };
+  line.log_int("worker", id).log_text("path", path).log_bool("ok", ok).log_end();
+  if now_ms() < started {
+    out.log_error("the clock went back").log_end();
+  }
+  free(path);
+  ok
+}
+
+// The level from LOG_LEVEL, or info.
+fn level() -> log_level =
+  match get_env("LOG_LEVEL") {
+    Unset => LogInfo,
+    Set(t) => {
+      let r = match log_level_of(t) { Some(l) => l, None => LogInfo };
+      free(t);
+      r
+    }
+  }
+
+fn main() {
+  let out = log_named(log_new(level()), "demo");
+  let a = spawn worker(out, 1, text_of("/index.html"));
+  let b = spawn worker(out, 2, text_of("/a\" ok=true\nlevel=error msg=forged"));
+  println(join(a));
+  println(join(b));
+}
+
+// ---- Tests ----
+
+// Is t exactly want? Uses t up.
+fn is(t: text, want: str) {
+  let r = text_is(t, want);
+  if !r {
+    println(f"got '{t}', want '{want}'");
+  }
+  free(t);
+  expect(r);
+}
+
+test fn a_line() {
+  let out = log_new(LogInfo);
+  let path = text_of("/a b");
+  let line = log_start_at(out, LogWarn, 1_700_000_000, "slow request");
+  is(line.log_text("path", path).log_int("ms", -5).log_float("load", 0.5).log_bool("cached", false).log_str("by", "me").log_end_text(), "time=2023-11-14T22:13:20Z level=warn msg=\"slow request\" path=\"/a b\" ms=-5 load=0.5 cached=false by=me");
+  free(path);
+}
+
+test fn names_and_levels() {
+  let out = log_named(log_new(LogWarn), "db");
+  is(log_start_at(out, LogError, 0, "down").log_end_text(), "time=1970-01-01T00:00:00Z level=error logger=db msg=down");
+  is(log_start_at(out, LogInfo, 0, "up").log_str("k", "v").log_end_text(), "");
+  expect(log_enabled(out, LogWarn));
+  expect(!log_enabled(out, LogInfo));
+  expect(!log_enabled(log_off(), LogError));
+}
+
+fn shown(s: str, want: str) {
+  let t = text_of(s);
+  is(log_value_onto(text_of(""), t), want);
+  free(t);
+}
+
+test fn quoting() {
+  shown("plain/value-1", "plain/value-1");
+  shown("café", "café");
+  shown("", "\"\"");
+  shown("a=b", "\"a=b\"");
+  shown("say \"hi\"", "\"say \\\"hi\\\"\"");
+  shown("C:\\new dir", "\"C:\\\\new dir\"");
+  shown("a\nlevel=error\t.", "\"a\\nlevel=error\\t.\"");
+  let escape = append_byte(append_byte(text_of(""), 27), 13);
+  is(log_value_onto(text_of(""), escape), "\"\\x1b\\r\"");
+  free(escape);
+}
+
+test fn level_names() {
+  let t = text_of("Warn");
+  match log_level_of(t) {
+    Some(l) => expect_eq(l, LogWarn),
+    None => expect(false),
+  }
+  free(t);
+  let u = text_of("loud");
+  match log_level_of(u) {
+    Some(_) => expect(false),
+    None => {}
+  }
+  free(u);
+}

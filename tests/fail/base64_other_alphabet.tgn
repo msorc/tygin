@@ -1,0 +1,17 @@
+// expect: assertion may not hold
+// The URL alphabet without padding is not what base64_decode reads, so the
+// Err arm can be reached.
+import "std/base64"
+
+fn main() {
+  let t = text_of("a?b");
+  let coded = base64_url_encode(t);
+  match base64_decode(coded) {
+    Ok(v) => free(v),
+    Err(_) => {
+      assert false;
+    }
+  }
+  free(coded);
+  free(t);
+}

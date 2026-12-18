@@ -1,0 +1,7 @@
+// expect: log_line 'line' is never used up
+// Without log_end the line would not be written.
+import "std/log"
+
+fn main() {
+  let line = log_info(log_new(LogInfo), "started").log_int("port", 80);
+}

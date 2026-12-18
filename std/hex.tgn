@@ -1,0 +1,101 @@
+// Bytes as hexadecimal digits, two for each byte (RFC 4648, section 8).
+//
+//   hex_encode(t)   "Hi" gives "4869", always in small letters
+//   hex_decode(t)   gives "Hi" back; reads both cases and nothing else
+//
+// Digests, keys and identifiers are printed this way. hex_decode(d) of
+// d = hex_encode(t) is Ok with the bytes of t: that is proved, by the two
+// contracts together.
+
+// The value of the digit b, or -1 if it is none.
+pub spec fn hex_value(b: int) -> int =
+  if 48 <= b && b <= 57 {
+    b - 48
+  } else if 97 <= b && b <= 102 {
+    b - 87
+  } else if 65 <= b && b <= 70 {
+    b - 55
+  } else {
+    -1
+  }
+
+pub enum hex_error {
+  HexOddLength,          // half a byte at the end
+  HexBadDigit(at: int),  // t[at] is no digit
+}
+
+// hex_digit is the digit of x, in small letters.
+pub fn hex_digit(x: int) -> (r: u8)
+  requires 0 <= x && x < 16
+  ensures hex_value(r) == x
+= if x < 10 { 48 + x } else { 87 + x }
+
+// hex_digit_value is the value of the digit b, or -1 if it is none.
+pub fn hex_digit_value(b: int) -> int(hex_value(b)) =
+  if 48 <= b && b <= 57 {
+    b - 48
+  } else if 97 <= b && b <= 102 {
+    b - 87
+  } else if 65 <= b && b <= 70 {
+    b - 55
+  } else {
+    -1
+  }
+
+// hex_encode gives two digits for each byte of t.
+pub fn hex_encode(t: &text(n)) -> (r: text(2 * n))
+  ensures forall k :: 0 <= k && k < 2 * n ==> hex_value(r[k]) >= 0
+  ensures forall k :: 0 <= k && k < n ==> t[k] == 16 * hex_value(r[2 * k]) + hex_value(r[2 * k + 1])
+{
+  var r = text_of("");
+  for i in 0..len(t)
+    invariant len(r) == 2 * i
+    invariant forall k :: 0 <= k && k < 2 * i ==> hex_value(r[k]) >= 0
+    invariant forall k :: 0 <= k && k < i ==> t[k] == 16 * hex_value(r[2 * k]) + hex_value(r[2 * k + 1])
+  {
+    r = append_byte(r, hex_digit(t[i] >> 4));
+    r = append_byte(r, hex_digit(t[i] & 15));
+  }
+  r
+}
+
+// hex_decode gives the bytes of which t holds the digits.
+pub fn hex_decode(t: &text(n)) -> (r: result[text, hex_error])
+  ensures r == Ok ==> n == 2 * len(r.value)
+  ensures r == Ok ==> (forall k :: 0 <= k && k < len(r.value) ==> r.value[k] == 16 * hex_value(t[2 * k]) + hex_value(t[2 * k + 1]))
+  ensures n % 2 == 0 && (forall k :: 0 <= k && k < n ==> hex_value(t[k]) >= 0) ==> r == Ok
+{
+  var r = text_of("");
+  var bad = -1;
+  var i = 0;
+  while i + 1 < len(t)
+    invariant 0 <= i && i <= n && i == 2 * len(r) && bad == -1
+    invariant forall k :: 0 <= k && k < len(r) ==> r[k] == 16 * hex_value(t[2 * k]) + hex_value(t[2 * k + 1])
+    decreases n - i
+  {
+    let a = hex_digit_value(t[i]);
+    let b = hex_digit_value(t[i + 1]);
+    if a < 0 || b < 0 {
+      bad = if a < 0 { i } else { i + 1 };
+      break;
+    }
+    r = append_byte(r, 16 * a + b);
+    i = i + 2;
+  }
+  if bad >= 0 {
+    free(r);
+    Err(HexBadDigit(bad))
+  } else if i < len(t) {
+    free(r);
+    Err(HexOddLength)
+  } else {
+    Ok(r)
+  }
+}
+
+// hex_error_text says what was wrong.
+pub fn hex_error_text(e: hex_error) -> text =
+  match e {
+    HexOddLength => text_of("an odd number of hexadecimal digits"),
+    HexBadDigit(at) => f"not a hexadecimal digit at byte {at}",
+  }

@@ -1,0 +1,6 @@
+// expect: may break the invariant of 'u' (url)
+import "std/url"
+
+fn move_port(u: &url) {
+  u.port = u.port + 10_000;
+}

@@ -1,0 +1,11 @@
+// expect: does not cover 'Err'
+import "std/url"
+
+fn path(t: &text(n)) -> text =
+  match url_parse(t) {
+    Ok(u) => {
+      let r = url_text(u);
+      free(u);
+      r
+    }
+  }

@@ -1,0 +1,295 @@
+// Structured logs on standard error: a line for each event, with a time, a
+// level, a message and fields.
+//
+//   let out = log_new(LogInfo);
+//   out.log_info("request").log_text("path", path).log_int("status", 200).log_end();
+//
+// writes
+//
+//   time=2026-12-19T10:00:00Z level=info msg=request path=/a status=200
+//
+// A logger is a small value that is copied, so give it to every task and
+// every function that logs (Tygin has no global variables). It holds the
+// lowest level to write, and a name if log_named gave it one. A line is
+// linear: the checker asks for the log_end that writes it. Lines below the
+// level are never put together: each field costs a comparison.
+//
+// Values are written bare where that is clear, and otherwise in quotes with
+// \", \\, \n, \t, \r and \xNN inside, so that a value from outside can
+// neither start a line nor look like another field. Field names are strs of
+// the program and are written as they are.
+//
+// log_end writes the line with one write(2), so lines from several tasks,
+// threads or processes do not mix: always in a file opened for appending and
+// on a terminal, and in a pipe for lines up to 4096 bytes (longer ones could
+// be parted when the pipe is full). Nothing is buffered, nothing is lost
+// when the program stops, and an error of the write is ignored.
+import "std/hex"
+import "std/text"
+import "std/time"
+
+pub enum log_level { LogDebug, LogInfo, LogWarn, LogError }
+
+// min is the rank of the lowest level that is written (4: none is).
+pub extern struct log_handle {
+  min: int,
+  name: str,
+}
+
+// A line that is being put together; on says whether it will be written.
+pub type log_line {
+  on: bool,
+  line: text,
+}
+
+impl log_line {
+  fn line_new(on: bool, line: text) -> log_line =
+    log_line { on: on, line: line }
+
+  fn line_parts(l: log_line) -> (bool, text) {
+    let log_line { on, line } = l;
+    (on, line)
+  }
+}
+
+// write(2) as it is: no contract, so nothing about C is assumed.
+extern fn write_fd(fd: i32, t: &text(n)) -> int = "write"
+
+// ---- Loggers ----
+
+fn rank(level: log_level) -> int =
+  match level { LogDebug => 0, LogInfo => 1, LogWarn => 2, LogError => 3 }
+
+// log_new writes the lines of this level and the ones above it.
+pub fn log_new(level: log_level) -> log_handle =
+  log_handle { min: rank(level), name: "" }
+
+// log_off writes nothing.
+pub fn log_off() -> log_handle = log_handle { min: 4, name: "" }
+
+// log_named is the same logger with logger=name in every line.
+pub fn log_named(l: log_handle, name: str) -> log_handle =
+  log_handle { min: l.min, name: name }
+
+// log_enabled: would a line of this level be written? For fields that are
+// costly to work out.
+pub fn log_enabled(l: log_handle, level: log_level) -> bool =
+  rank(level) >= l.min
+
+// log_level_of reads "debug", "info", "warn" or "error", in any case, as
+// from an environment variable.
+pub fn log_level_of(t: &text(n)) -> option[log_level] {
+  let s = text_lower_ascii(t);
+  let r: option[log_level] = if text_is(s, "debug") {
+    Some(LogDebug)
+  } else if text_is(s, "info") {
+    Some(LogInfo)
+  } else if text_is(s, "warn") {
+    Some(LogWarn)
+  } else if text_is(s, "error") {
+    Some(LogError)
+  } else {
+    None
+  };
+  free(s);
+  r
+}
+
+// ---- Lines ----
+
+pub fn log_debug(l: log_handle, msg: str) -> log_line =
+  log_start(l, LogDebug, msg)
+
+pub fn log_info(l: log_handle, msg: str) -> log_line =
+  log_start(l, LogInfo, msg)
+
+pub fn log_warn(l: log_handle, msg: str) -> log_line =
+  log_start(l, LogWarn, msg)
+
+pub fn log_error(l: log_handle, msg: str) -> log_line =
+  log_start(l, LogError, msg)
+
+// log_start starts a line at a level that is known only at run time.
+pub fn log_start(l: log_handle, level: log_level, msg: str) -> log_line =
+  log_start_at(l, level, if log_enabled(l, level) { wall_time_s() } else { 0 }, msg)
+
+// log_start_at takes the time too, in Unix seconds: for tests, or for what
+// happened before.
+pub fn log_start_at(l: log_handle, level: log_level, unix_s: int, msg: str) -> log_line {
+  if log_enabled(l, level) {
+    let time = time_text(unix_s);
+    let name = match level {
+      LogDebug => "debug",
+      LogInfo => "info",
+      LogWarn => "warn",
+      LogError => "error",
+    };
+    let r = line_new(true, f"time={time} level={name}");
+    free(time);
+    log_str(if same_str(l.name, "") { r } else { log_str(r, "logger", l.name) }, "msg", msg)
+  } else {
+    line_new(false, text_of(""))
+  }
+}
+
+// A time that is no date (before the year 1, after 9999) stays a number.
+fn time_text(unix_s: int) -> text =
+  if -62135596800 <= unix_s && unix_s < 253402300800 {
+    let d = date_from_unix(unix_s);
+    let t = date_format(d);
+    free(d);
+    t
+  } else {
+    int_to_text(unix_s)
+  }
+
+fn same_str(a: str, b: str) -> bool {
+  let t = text_of(a);
+  let r = text_is(t, b);
+  free(t);
+  r
+}
+
+// log_text adds key=v.
+pub fn log_text(l: log_line, key: str, v: &text(n)) -> log_line {
+  if l.on {
+    let (_, line) = line_parts(l);
+    let start = f" {key}=";
+    let r = append_text(line, start);
+    free(start);
+    line_new(true, log_value_onto(r, v))
+  } else {
+    l
+  }
+}
+
+// log_str adds key=v for a str.
+pub fn log_str(l: log_line, key: str, v: str) -> log_line =
+  if l.on {
+    let t = text_of(v);
+    let r = log_text(l, key, t);
+    free(t);
+    r
+  } else {
+    l
+  }
+
+pub fn log_int(l: log_line, key: str, v: int) -> log_line =
+  if l.on {
+    let t = int_to_text(v);
+    let r = log_text(l, key, t);
+    free(t);
+    r
+  } else {
+    l
+  }
+
+pub fn log_float(l: log_line, key: str, v: float) -> log_line =
+  if l.on {
+    let t = float_to_text(v);
+    let r = log_text(l, key, t);
+    free(t);
+    r
+  } else {
+    l
+  }
+
+pub fn log_bool(l: log_line, key: str, v: bool) -> log_line =
+  log_str(l, key, if v { "true" } else { "false" })
+
+// log_end writes the line.
+pub fn log_end(l: log_line) {
+  let (on, line) = line_parts(l);
+  let line = append_byte(line, 10);
+  if on {
+    write_all(line);
+  }
+  free(line);
+}
+
+// log_end_text gives the line, without its "\n", instead of writing it: for
+// tests, or to send it elsewhere. It is empty if the level is not written.
+pub fn log_end_text(l: log_line) -> text {
+  let (_, line) = line_parts(l);
+  line
+}
+
+// Writes t to standard error. One write takes all of it but when the disk
+// is full or the reader of a pipe is slow and does not let it wait; then
+// what is left follows, and an error ends it.
+fn write_all(t: &text(n)) {
+  var done = write_fd(2, t);
+  while 0 < done && done < len(t) decreases len(t) - done {
+    let rest = slice(t, done, len(t));
+    let k = write_fd(2, rest);
+    free(rest);
+    if k <= 0 || k > len(t) - done {
+      break;
+    }
+    done = done + k;
+  }
+}
+
+// ---- Values ----
+
+// log_printable: bytes that a line may hold. No line end and no ESC, which
+// starts the sequences that control a terminal.
+pub spec fn log_printable(b: int) -> bool = b >= 32 && b != 127
+
+fn is_bare(t: &text(n)) -> (r: bool)
+  ensures r ==> (forall k :: 0 <= k && k < n ==> log_printable(t[k]))
+{
+  var r = len(t) > 0;
+  for i in 0..len(t)
+    invariant r ==> (forall k :: 0 <= k && k < i ==> log_printable(t[k]))
+  {
+    let b = t[i];
+    if b <= 32 || b == 34 || b == 61 || b == 127 {
+      r = false;
+    }
+  }
+  r
+}
+
+// log_value_onto is s followed by the value v as a line shows it: bare, or
+// in quotes. What it adds has no line end in it, whatever v is.
+pub fn log_value_onto(s: text(m), v: &text(n)) -> (r: text)
+  ensures m + n <= len(r)
+  ensures forall k :: m <= k && k < len(r) ==> log_printable(r[k])
+{
+  var r = s;
+  if is_bare(v) {
+    for i in 0..len(v)
+      invariant len(r) == m + i
+      invariant forall k :: m <= k && k < len(r) ==> log_printable(r[k])
+    {
+      r = append_byte(r, v[i]);
+    }
+  } else {
+    r = append_byte(r, 34);
+    for i in 0..len(v)
+      invariant m + i < len(r)
+      invariant forall k :: m <= k && k < len(r) ==> log_printable(r[k])
+    {
+      let b = v[i];
+      if b == 34 || b == 92 {
+        r = append_byte(append_byte(r, 92), b);
+      } else if b == 10 || b == 9 || b == 13 {
+        r = append_byte(append_byte(r, 92), if b == 10 {
+          110
+        } else if b == 9 {
+          116
+        } else {
+          114
+        });
+      } else if b < 32 || b == 127 {
+        r = append_byte(append_byte(r, 92), 120);
+        r = append_byte(append_byte(r, hex_digit(b >> 4)), hex_digit(b & 15));
+      } else {
+        r = append_byte(r, b);
+      }
+    }
+    r = append_byte(r, 34);
+  }
+  r
+}

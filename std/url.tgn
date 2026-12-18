@@ -1,0 +1,619 @@
+// URLs by RFC 3986: taking one apart, printing it, percent-encoding and
+// query parameters.
+//
+//   url_parse(t)         "https://example.org:8443/a/b?q=x#top" to a url
+//   url_parse_ref(t)     the same, for "/a/b?q=x" and "../c" too
+//   url_text(u)          the text again
+//   url_encode(t)        "a b/c" gives "a%20b%2Fc"; url_decode undoes it
+//   url_query_parse(q)   "q=a+b&lang=en" to a list of names and values
+//   url_query_text(v)    and back, "q=a%20b&lang=en"
+//
+// Parsing is strict. A byte that the RFC does not allow where it stands (a
+// space, a quote, a '%' without two digits, anything outside ASCII) is an
+// error that names the part and the position; nothing is repaired. The
+// parts are kept as they were written: "%2F" in a path is not a '/', so
+// split a path first and url_decode the pieces. Only the scheme, which
+// has no case, is made small.
+import "std/hex"
+import "std/text"
+import "std/vec"
+
+pub enum url_part {
+  UrlScheme,
+  UrlUser,
+  UrlHost,
+  UrlPort,
+  UrlPath,
+  UrlQuery,
+  UrlFragment,
+}
+
+pub enum url_error {
+  UrlNoScheme,                          // url_parse needs one: "//host/path"
+  UrlBadByte(part: url_part, at: int),  // t[at] cannot be there
+  UrlBadEscape(at: int),                // a '%' without two digits, at t[at]
+}
+
+// The parts of a URL. The ones that may be absent and not only empty are
+// options: "/a?" has an empty query and "/a" has none.
+//
+//   scheme     "https"; empty in a relative reference
+//   authority  is there a "//" with a host after it (which may be empty,
+//              as in "file:///etc/hosts")? Without it user, host and port
+//              are None, "" and -1
+//   user       what is before the '@': "name" or "name:password"
+//   host       a name, an IPv4 address, or an IPv6 one in its brackets
+//   port       0 to 65535, or -1 if there is none
+pub type url
+  requires -1 <= port && port <= 65535
+{
+  pub scheme: text,
+  pub authority: bool,
+  pub user: option[text],
+  pub host: text,
+  pub port: int,
+  pub path: text,
+  pub query: option[text],
+  pub fragment: option[text],
+}
+
+// One name and value of a query.
+pub type url_param {
+  pub name: text,
+  pub value: text,
+}
+
+impl url {
+  fn url_new(scheme: text, authority: bool, user: option[text], host: text, port: int, path: text, query: option[text], fragment: option[text]) -> url
+    requires -1 <= port && port <= 65535
+  = url { scheme: scheme, authority: authority, user: user, host: host, port: port, path: path, query: query, fragment: fragment }
+}
+
+impl url_param {
+  pub fn url_param_new(name: text, value: text) -> url_param =
+    url_param { name: name, value: value }
+}
+
+// ---- Bytes ----
+
+spec fn letter(b: int) -> bool = 65 <= b && b <= 90 || 97 <= b && b <= 122
+
+spec fn decimal(b: int) -> bool = 48 <= b && b <= 57
+
+// The bytes that never need encoding: letters, digits, '-', '.', '_', '~'.
+pub spec fn url_unreserved(b: int) -> bool =
+  letter(b) || decimal(b) || b == 45 || b == 46 || b == 95 || b == 126
+
+fn is_letter(b: int) -> bool(letter(b)) =
+  65 <= b && b <= 90 || 97 <= b && b <= 122
+
+fn is_decimal(b: int) -> bool(decimal(b)) = 48 <= b && b <= 57
+
+fn is_unreserved(b: int) -> bool(url_unreserved(b)) =
+  is_letter(b) || is_decimal(b) || b == 45 || b == 46 || b == 95 || b == 126
+
+// The "sub-delims" of the RFC: ! $ & ' ( ) * + , ; =
+fn is_delimiter(b: int) -> bool =
+  b == 33 || b == 36 || 38 <= b && b <= 44 || b == 59 || b == 61
+
+// May b stand in this part as itself?
+fn is_allowed(b: int, part: url_part) -> bool =
+  is_unreserved(b) || is_delimiter(b)
+    || match part {
+      UrlUser => b == 58,
+      UrlPath => b == 58 || b == 64 || b == 47,
+      UrlQuery => b == 58 || b == 64 || b == 47 || b == 63,
+      UrlFragment => b == 58 || b == 64 || b == 47 || b == 63,
+      _ => false,
+    }
+
+// Is t[i] a '%' with two digits after it, before j?
+fn is_escape(t: &text(n), i: int, j: int) -> (r: bool)
+  requires 0 <= i && i < j && j <= n
+  ensures r ==> i <= j - 3 && t[i] == 37 && hex_value(t[i + 1]) >= 0 && hex_value(t[i + 2]) >= 0
+= t[i] == 37 && i <= j - 3 && hex_digit_value(t[i + 1]) >= 0 && hex_digit_value(t[i + 2]) >= 0
+
+// The first place in t[i..j] that this part does not allow, or -1.
+fn first_bad(t: &text(n), i: int, j: int, part: url_part) -> (r: int)
+  requires 0 <= i && i <= j && j <= n
+  ensures r == -1 || i <= r && r < j
+{
+  var r = -1;
+  var k = i;
+  while k < j
+    invariant i <= k && k <= j && r == -1
+    decreases j - k
+  {
+    if is_allowed(t[k], part) {
+      k = k + 1;
+    } else if is_escape(t, k, j) {
+      k = k + 3;
+    } else {
+      r = k;
+      break;
+    }
+  }
+  r
+}
+
+// The first place in t[i..j] with one of three bytes, or j.
+fn first_of(t: &text(n), i: int, j: int, a: int, b: int, c: int) -> (r: int)
+  requires 0 <= i && i <= j && j <= n
+  ensures i <= r && r <= j
+  ensures r < j ==> t[r] == a || t[r] == b || t[r] == c
+{
+  var r = i;
+  while r < j && t[r] != a && t[r] != b && t[r] != c
+    invariant i <= r && r <= j
+    decreases j - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// ---- Hosts ----
+
+// Is t[i..j] an IPv4 address: four numbers up to 255, no zeros in front?
+fn is_ipv4(t: &text(n), i: int, j: int) -> bool
+  requires 0 <= i && i <= j && j <= n
+{
+  var ok = true;
+  var k = i;
+  for part in 0..4
+    invariant i <= k && k <= j
+  {
+    let start = k;
+    var x = 0;
+    while k < j && is_decimal(t[k]) && x <= 255
+      invariant start <= k && k <= j && 0 <= x && x <= 2559
+      decreases j - k
+    {
+      x = x * 10 + (t[k] - 48);
+      k = k + 1;
+    }
+    if k == start || x > 255 || t[start] == 48 && k - start > 1 {
+      ok = false;
+      break;
+    }
+    if part < 3 {
+      if k < j && t[k] == 46 {
+        k = k + 1;
+      } else {
+        ok = false;
+        break;
+      }
+    }
+  }
+  ok && k == j
+}
+
+// Is t[i..j] an IPv6 address: eight groups of one to four digits, of which
+// "::" may leave out one or more, the last two perhaps as an IPv4 address?
+fn is_ipv6(t: &text(n), i: int, j: int) -> bool
+  requires 0 <= i && i <= j && j <= n
+{
+  var k = i;
+  var gap = j - i >= 2 && t[i] == 58 && t[i + 1] == 58;  // "::" was there
+  if gap {
+    k = k + 2;
+  }
+  var groups = 0;
+  var ok = k == j || t[k] != 58;
+  while ok && k < j && groups < 8
+    invariant i <= k && k <= j && 0 <= groups && groups <= 9
+    decreases j - k
+  {
+    let start = k;
+    while k < j && k - start < 4 && hex_digit_value(t[k]) >= 0
+      invariant start <= k && k <= j
+      decreases j - k
+    {
+      k = k + 1;
+    }
+    if k == start {
+      ok = false;
+      break;
+    } else if k < j && t[k] == 46 {
+      ok = is_ipv4(t, start, j);
+      groups = groups + 2;
+      k = j;
+    } else {
+      groups = groups + 1;
+      if k < j {
+        if t[k] != 58 || k + 1 == j {
+          ok = false;
+        } else {
+          k = k + 1;
+          if t[k] == 58 {
+            ok = !gap;
+            gap = true;
+            k = k + 1;
+          }
+        }
+      }
+    }
+  }
+  ok && k == j && (if gap { groups <= 7 } else { groups == 8 })
+}
+
+// Is t[i..j] what the RFC keeps for later versions: "v", hexadecimal
+// digits, a dot, and at least one more byte?
+fn is_ip_future(t: &text(n), i: int, j: int) -> bool
+  requires 0 <= i && i <= j && j <= n
+{
+  let dot = first_of(t, i, j, 46, 46, 46);
+  var ok = j - i >= 4 && t[i] | 32 == 118 && dot - i >= 2 && dot < j - 1;
+  for k in i..j {
+    if i < k && k < dot && hex_digit_value(t[k]) < 0 || k > dot && !is_allowed(t[k], UrlUser) {
+      ok = false;
+      break;
+    }
+  }
+  ok
+}
+
+// ---- Parsing ----
+
+// url_parse reads a URL with its scheme.
+pub fn url_parse(t: &text(n)) -> result[url, url_error] = parse(t, true)
+
+// url_parse_ref reads a reference as well: a URL without its scheme, or
+// without its host too, as in the first line of an HTTP request or in a
+// link. The scheme is then empty.
+pub fn url_parse_ref(t: &text(n)) -> result[url, url_error] = parse(t, false)
+
+fn parse(t: &text(n), absolute: bool) -> result[url, url_error] {
+  let fragment = first_of(t, 0, len(t), 35, 35, 35);
+  let query = first_of(t, 0, fragment, 63, 63, 63);
+  let colon = scheme_end(t, query)?;
+  if absolute && colon < 0 {
+    Err(UrlNoScheme)
+  } else {
+    let start = colon + 1;
+    let authority = query - start >= 2 && t[start] == 47 && t[start + 1] == 47;
+    let host = if authority { start + 2 } else { start };
+    let path = if authority {
+      first_of(t, host, query, 47, 47, 47)
+    } else {
+      start
+    };
+    let at = first_of(t, host, path, 64, 64, 64);
+    let named = if at < path { at + 1 } else { host };  // after the user
+    let (port_at, port) = host_end(t, named, path)?;
+    check_part(t, host, if named > host { named - 1 } else { host }, UrlUser)?;
+    check_part(t, path, query, UrlPath)?;
+    check_part(t, if query < fragment { query + 1 } else { query }, fragment, UrlQuery)?;
+    check_part(t, if fragment < len(t) { fragment + 1 } else { fragment }, len(t), UrlFragment)?;
+    let scheme = slice(t, 0, if colon < 0 { 0 } else { colon });
+    let small = text_lower_ascii(scheme);
+    free(scheme);
+    let user_part = part_after(t, host - 1, if named > host {
+      named - 1
+    } else {
+      host - 1
+    });
+    let query_part = part_after(t, query, fragment);
+    let fragment_part = part_after(t, fragment, len(t));
+    Ok(url_new(small, authority, user_part, slice(t, named, port_at), port, slice(t, path, query), query_part, fragment_part))
+  }
+}
+
+// What stands between the mark at i and j, or None if there is no mark
+// because i is j.
+fn part_after(t: &text(n), i: int, j: int) -> option[text]
+  requires -1 <= i && i <= j && j <= n
+= if i < j { Some(slice(t, i + 1, j)) } else { None }
+
+// Ok(j) if the part allows every byte of t[i..j].
+fn check_part(t: &text(n), i: int, j: int, part: url_part) -> result[int, url_error]
+  requires 0 <= i && i <= j && j <= n
+{
+  let bad = first_bad(t, i, j, part);
+  if bad < 0 { Ok(j) } else { Err(UrlBadByte(part, bad)) }
+}
+
+// The place of the ':' after the scheme, or -1 if t[0..stop] starts with
+// none. A ':' in the first element of a path counts too, as it must.
+fn scheme_end(t: &text(n), stop: int) -> (r: result[int, url_error])
+  requires 0 <= stop && stop <= n
+  ensures r == Ok ==> -1 <= r.value && r.value < stop
+{
+  let colon = first_of(t, 0, stop, 58, 47, 47);
+  if colon == stop || t[colon] != 58 {
+    Ok(-1)
+  } else {
+    var k = 0;
+    while k < colon && (is_letter(t[k]) || k > 0 && (is_decimal(t[k]) || t[k] == 43 || t[k] == 45 || t[k] == 46))
+      invariant 0 <= k && k <= colon
+      decreases colon - k
+    {
+      k = k + 1;
+    }
+    if k == colon && k > 0 {
+      Ok(colon)
+    } else {
+      Err(UrlBadByte(UrlScheme, k))
+    }
+  }
+}
+
+// Reads "host" or "host:port" from t[i..j]: where the host ends, and the
+// port or -1.
+fn host_end(t: &text(n), i: int, j: int) -> (r: result[(int, int), url_error])
+  requires 0 <= i && i <= j && j <= n
+  ensures r == Ok ==> i <= r.value.0 && r.value.0 <= j
+  ensures r == Ok ==> -1 <= r.value.1 && r.value.1 <= 65535
+{
+  if i < j && t[i] == 91 {
+    let close = first_of(t, i, j, 93, 93, 93);
+    if close < j && (is_ipv6(t, i + 1, close) || is_ip_future(t, i + 1, close)) {
+      if close + 1 < j && t[close + 1] != 58 {
+        Err(UrlBadByte(UrlHost, close + 1))
+      } else {
+        let port = port_of(t, close + 1, j)?;
+        Ok((close + 1, port))
+      }
+    } else {
+      Err(UrlBadByte(UrlHost, i))
+    }
+  } else {
+    let stop = first_of(t, i, j, 58, 58, 58);
+    check_part(t, i, stop, UrlHost)?;
+    let port = port_of(t, stop, j)?;
+    Ok((stop, port))
+  }
+}
+
+// The port in t[i..j], which is empty or starts with a ':'. The RFC allows
+// a ':' without a number: no port.
+fn port_of(t: &text(n), i: int, j: int) -> (r: result[int, url_error])
+  requires 0 <= i && i <= j && j <= n
+  ensures r == Ok ==> -1 <= r.value && r.value <= 65535
+{
+  if j - i <= 1 {
+    Ok(-1)
+  } else {
+    var x = 0;
+    var k = i + 1;
+    while k < j && is_decimal(t[k]) && x <= 65535
+      invariant i < k && k <= j && 0 <= x && x <= 655359
+      decreases j - k
+    {
+      x = x * 10 + (t[k] - 48);
+      k = k + 1;
+    }
+    if k < j || x > 65535 {
+      Err(UrlBadByte(UrlPort, if k < j { k } else { j - 1 }))
+    } else {
+      Ok(x)
+    }
+  }
+}
+
+// ---- Printing ----
+
+// url_text is the URL as text. It is the text that was parsed, but for
+// capitals in the scheme, zeros in front of the port, and a ':' without a
+// port.
+pub fn url_text(u: &url) -> text {
+  var r = text_of("");
+  if len(u.scheme) > 0 {
+    r = append_byte(append_text(r, u.scheme), 58);
+  }
+  if u.authority {
+    r = append_byte(append_byte(r, 47), 47);
+    match u.user {
+      Some(t) => {
+        r = append_byte(append_text(r, t), 64);
+      }
+      None => {}
+    }
+    r = append_text(r, u.host);
+    if u.port >= 0 {
+      let port = int_to_text(u.port);
+      r = append_text(append_byte(r, 58), port);
+      free(port);
+    }
+  }
+  r = append_text(r, u.path);
+  match u.query {
+    Some(t) => {
+      r = append_text(append_byte(r, 63), t);
+    }
+    None => {}
+  }
+  match u.fragment {
+    Some(t) => {
+      r = append_text(append_byte(r, 35), t);
+    }
+    None => {}
+  }
+  r
+}
+
+// url_host_name is the host without the brackets of an IPv6 address: what
+// connect_tcp takes.
+pub fn url_host_name(u: &url) -> text = without_brackets(u.host)
+
+fn without_brackets(t: &text(n)) -> text =
+  if len(t) >= 2 && t[0] == 91 { slice(t, 1, len(t) - 1) } else { copy(t) }
+
+fn copy(t: &text(n)) -> text(n) = slice(t, 0, len(t))
+
+// url_error_text says what was wrong.
+pub fn url_error_text(e: url_error) -> text =
+  match e {
+    UrlNoScheme => text_of("the URL has no scheme (as https:)"),
+    UrlBadEscape(at) => f"a '%' without two hexadecimal digits at byte {at}",
+    UrlBadByte(part, at) => match part {
+      UrlScheme => f"not allowed in the scheme of a URL: byte {at}",
+      UrlUser => f"not allowed in the user of a URL: byte {at}",
+      UrlHost => f"not a host in a URL: byte {at}",
+      UrlPort => f"not a port in a URL: byte {at}",
+      UrlPath => f"not allowed in the path of a URL: byte {at}",
+      UrlQuery => f"not allowed in the query of a URL: byte {at}",
+      UrlFragment => f"not allowed in the fragment of a URL: byte {at}",
+    }
+  }
+
+// ---- Percent-encoding ----
+
+// The bytes of an encoded text. None of them has a meaning in a URL, or
+// in an HTTP header: no space, no control byte, nothing above 126.
+pub spec fn url_encoded(b: int) -> bool = url_unreserved(b) || b == 37
+
+// The digit of x in capitals, as the RFC asks for.
+fn digit(x: int) -> (r: int)
+  requires 0 <= x && x < 16
+  ensures 48 <= r && r <= 57 || 65 <= r && r <= 70
+= if x < 10 { 48 + x } else { 55 + x }
+
+// url_encode gives t for use as one element of a path, or one name or
+// value of a query: every byte but the unreserved ones as "%2F".
+pub fn url_encode(t: &text(n)) -> (r: text)
+  ensures n <= len(r) && len(r) <= 3 * n
+  ensures forall k :: 0 <= k && k < len(r) ==> url_encoded(r[k])
+= encode_onto(text_of(""), t)
+
+// s followed by t, encoded.
+fn encode_onto(s: text(m), t: &text(n)) -> (r: text)
+  ensures m + n <= len(r) && len(r) <= m + 3 * n
+  ensures forall k :: 0 <= k && k < m ==> r[k] == s[k]
+  ensures forall k :: m <= k && k < len(r) ==> url_encoded(r[k])
+{
+  ghost let before = s;
+  var r = s;
+  for i in 0..len(t)
+    invariant m + i <= len(r) && len(r) <= m + 3 * i
+    invariant forall k :: 0 <= k && k < m ==> r[k] == before[k]
+    invariant forall k :: m <= k && k < len(r) ==> url_encoded(r[k])
+  {
+    let b = t[i];
+    if is_unreserved(b) {
+      r = append_byte(r, b);
+    } else {
+      r = append_byte(r, 37);
+      r = append_byte(r, digit(b >> 4));
+      r = append_byte(r, digit(b & 15));
+    }
+  }
+  r
+}
+
+// url_decode gives the bytes for which t stands. A '+' stays a '+': only
+// url_query_parse reads it as a space.
+pub fn url_decode(t: &text(n)) -> (r: result[text, url_error])
+  ensures r == Ok ==> len(r.value) <= n
+= decode(t, 0, len(t), false)
+
+fn decode(t: &text(n), i: int, j: int, plus: bool) -> (r: result[text, url_error])
+  requires 0 <= i && i <= j && j <= n
+  ensures r == Ok ==> len(r.value) <= j - i
+{
+  var r = text_of("");
+  var k = i;
+  while k < j
+    invariant i <= k && k <= j && len(r) <= k - i
+    decreases j - k
+  {
+    let b = t[k];
+    if b != 37 {
+      r = append_byte(r, if plus && b == 43 { 32 } else { b });
+      k = k + 1;
+    } else if is_escape(t, k, j) {
+      r = append_byte(r, 16 * hex_digit_value(t[k + 1]) + hex_digit_value(t[k + 2]));
+      k = k + 3;
+    } else {
+      break;
+    }
+  }
+  if k < j {
+    free(r);
+    Err(UrlBadEscape(k))
+  } else {
+    Ok(r)
+  }
+}
+
+// ---- Query parameters ----
+
+// url_query_parse gives the names and values of a query, decoded, in
+// their order, a name as often as it is there. They are separated by '&';
+// nothing between two of them is no parameter, and a name without a '='
+// has an empty value. A '+' is a space, as HTML forms write it.
+pub fn url_query_parse(t: &text(n)) -> result[vec[url_param], url_error] {
+  var v = vec_empty[T = url_param]();
+  var bad: option[url_error] = None;
+  var i = 0;
+  while i < len(t)
+    invariant 0 <= i && i <= n && bad == None
+    decreases n - i
+  {
+    let stop = first_of(t, i, len(t), 38, 38, 38);
+    if i < stop {
+      let eq = first_of(t, i, stop, 61, 61, 61);
+      match decode_pair(t, i, eq, stop) {
+        Ok(p) => {
+          v = vec_push(v, p);
+        }
+        Err(e) => {
+          bad = Some(e);
+          break;
+        }
+      }
+    }
+    i = if stop < len(t) { stop + 1 } else { stop };
+  }
+  match bad {
+    Some(e) => {
+      free(v);
+      Err(e)
+    }
+    None => Ok(v),
+  }
+}
+
+// The parameter t[i..j] with its '=' at eq, or eq == j without one.
+fn decode_pair(t: &text(n), i: int, eq: int, j: int) -> result[url_param, url_error]
+  requires 0 <= i && i <= eq && eq <= j && j <= n
+{
+  let name = decode(t, i, eq, true)?;
+  errdefer free(name);
+  let value = decode(t, if eq < j { eq + 1 } else { j }, j, true)?;
+  Ok(url_param_new(name, value))
+}
+
+// url_query_text writes a query: "name=value" for each parameter, with
+// '&' between them and everything encoded.
+pub fn url_query_text(v: &vec[url_param](n, c)) -> (r: text)
+  ensures forall k :: 0 <= k && k < len(r) ==> url_encoded(r[k]) || r[k] == 38 || r[k] == 61
+{
+  var r = text_of("");
+  for i in 0..vec_len(v)
+    invariant forall k :: 0 <= k && k < len(r) ==> url_encoded(r[k]) || r[k] == 38 || r[k] == 61
+  {
+    if i > 0 {
+      r = append_byte(r, 38);
+    }
+    r = append_byte(encode_onto(r, v.data[i].name), 61);
+    r = encode_onto(r, v.data[i].value);
+  }
+  r
+}
+
+// url_query_value is a copy of the first value with this name, or None.
+pub fn url_query_value(v: &vec[url_param](n, c), name: str) -> option[text] {
+  var at = -1;
+  for i in 0..vec_len(v) invariant at == -1 {
+    if text_is(v.data[i].name, name) {
+      at = i;
+      break;
+    }
+  }
+  if at >= 0 {
+    Some(copy(v.data[at].value))
+  } else {
+    None
+  }
+}

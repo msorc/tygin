@@ -1,0 +1,270 @@
+// URLs with std/url: the parts, percent-encoding, and the parameters of a
+// query. Run the tests with:
+//   tygin test examples/urls.tgn
+import "std/text"
+import "std/url"
+import "std/vec"
+
+// The port to connect to: the one in the URL, or that of its scheme.
+fn port_to_use(u: &url) -> (r: int)
+  ensures 0 <= r && r <= 65535
+{
+  let p = u.port;  // -1 to 65535 is the invariant of url
+  if p >= 0 {
+    p
+  } else if text_is(u.scheme, "https") {
+    443
+  } else {
+    80
+  }
+}
+
+fn show(s: str) {
+  let t = text_of(s);
+  match url_parse_ref(t) {
+    Err(e) => {
+      let why = url_error_text(e);
+      println(f"{s}: {why}");
+      free(why);
+    }
+    Ok(u) => {
+      println(f"{s}: scheme '{u.scheme}' host '{u.host}' port {u.port} path '{u.path}'");
+      free(u);
+    }
+  }
+  free(t);
+}
+
+// The address of a search, with whatever the user typed.
+fn search_url(words: &text(n), page: int) -> text {
+  var v = vec_empty[T = url_param]();
+  v = vec_push(v, url_param_new(text_of("q"), slice(words, 0, len(words))));
+  v = vec_push(v, url_param_new(text_of("page"), int_to_text(page)));
+  let query = url_query_text(v);
+  let r = f"https://example.org/search?{query}";
+  free(query);
+  free(v);
+  r
+}
+
+fn main() {
+  show("https://user@example.org:8443/a/b?q=x#top");
+  show("http://[2001:db8::7]/");
+  show("/index.html?x");
+  show("http://example.org/a b");    // a space
+  show("http://[1:2:3]/");           // half an address
+  show("http://example.org:99999");  // no port
+  let words = text_of("fish & chips + peas");
+  let address = search_url(words, 2);
+  println(address);  // https://example.org/search?q=fish%20%26%20chips%20%2B%20peas&page=2
+  match url_parse(address) {
+    Err(_) => println("not a URL"),
+    Ok(u) => {
+      println(port_to_use(u));  // 443
+      match u.query {
+        None => {}
+        Some(q) => match url_query_parse(q) {
+          Err(_) => println("not a query"),
+          Ok(v) => {
+            for i in 0..vec_len(v) {
+              println(f"{v.data[i].name}: {v.data[i].value}");
+            }
+            free(v);
+          }
+        }
+      }
+      free(u);
+    }
+  }
+  free(address);
+  free(words);
+}
+
+// ---- Tests ----
+
+// Is t exactly want? Uses t up.
+fn is(t: text, want: str) {
+  let r = text_is(t, want);
+  if !r {
+    println(f"got '{t}', want '{want}'");
+  }
+  free(t);
+  expect(r);
+}
+
+// The parts of a URL or a reference, between bars; '-' is an absent one.
+fn parts(s: str) -> text {
+  let t = text_of(s);
+  let r = match url_parse_ref(t) {
+    Err(_) => text_of("error"),
+    Ok(u) => {
+      let user = or_dash(u.user);
+      let query = or_dash(u.query);
+      let fragment = or_dash(u.fragment);
+      let r = f"{u.scheme}|{user}|{u.host}|{u.port}|{u.path}|{query}|{fragment}";
+      free(user);
+      free(query);
+      free(fragment);
+      free(u);
+      r
+    }
+  };
+  free(t);
+  r
+}
+
+fn or_dash(o: &option[text]) -> text =
+  match o { Some(t) => slice(t, 0, len(t)), None => text_of("-") }
+
+// The examples of RFC 3986, section 1.1.2, and the one of section 3.
+test fn rfc_examples() {
+  is(parts("ftp://ftp.is.co.za/rfc/rfc1808.txt"), "ftp|-|ftp.is.co.za|-1|/rfc/rfc1808.txt|-|-");
+  is(parts("http://www.ietf.org/rfc/rfc2396.txt"), "http|-|www.ietf.org|-1|/rfc/rfc2396.txt|-|-");
+  is(parts("ldap://[2001:db8::7]/c=GB?objectClass?one"), "ldap|-|[2001:db8::7]|-1|/c=GB|objectClass?one|-");
+  is(parts("mailto:John.Doe@example.com"), "mailto|-||-1|John.Doe@example.com|-|-");
+  is(parts("news:comp.infosystems.www.servers.unix"), "news|-||-1|comp.infosystems.www.servers.unix|-|-");
+  is(parts("tel:+1-816-555-1212"), "tel|-||-1|+1-816-555-1212|-|-");
+  is(parts("telnet://192.0.2.16:80/"), "telnet|-|192.0.2.16|80|/|-|-");
+  is(parts("urn:oasis:names:specification:docbook:dtd:xml:4.1.2"), "urn|-||-1|oasis:names:specification:docbook:dtd:xml:4.1.2|-|-");
+  is(parts("foo://example.com:8042/over/there?name=ferret#nose"), "foo|-|example.com|8042|/over/there|name=ferret|nose");
+}
+
+// References of section 5.4, and parts that are empty but there.
+test fn references() {
+  is(parts("../../g"), "|-||-1|../../g|-|-");
+  is(parts("//g"), "|-|g|-1||-|-");
+  is(parts("?y"), "|-||-1||y|-");
+  is(parts("g;x=1/../y"), "|-||-1|g;x=1/../y|-|-");
+  is(parts(""), "|-||-1||-|-");
+  is(parts("/a?#"), "|-||-1|/a||");
+  is(parts("HTTP://u:p@H:/"), "http|u:p|H|-1|/|-|-");
+  is(parts("file:///etc/hosts"), "file|-||-1|/etc/hosts|-|-");
+  is(parts("1a:b"), "error");  // neither a scheme nor a path
+}
+
+test fn addresses() {
+  is(parts("x://[::]"), "x|-|[::]|-1||-|-");
+  is(parts("x://[::ffff:192.0.2.1]:1"), "x|-|[::ffff:192.0.2.1]|1||-|-");
+  is(parts("x://[1:2:3:4:5:6:7::]"), "x|-|[1:2:3:4:5:6:7::]|-1||-|-");
+  is(parts("x://[v7.a:b]"), "x|-|[v7.a:b]|-1||-|-");
+  is(parts("x://[1:2:3:4:5:6:7:8:9]"), "error");
+  is(parts("x://[1::2::3]"), "error");
+  is(parts("x://[12345::]"), "error");
+  is(parts("x://[::1.2.3.256]"), "error");
+  is(parts("x://[::1.2.3.04]"), "error");
+  is(parts("x://[fe80::1%25eth0]"), "error");
+  is(parts("x://[::1"), "error");
+  is(parts("x://[::1]a"), "error");
+}
+
+fn fails_at(s: str, part: url_part, at: int) {
+  let t = text_of(s);
+  match url_parse(t) {
+    Ok(u) => {
+      free(u);
+      expect(false);
+    }
+    Err(e) => expect_eq(e, UrlBadByte(part, at)),
+  }
+  free(t);
+}
+
+test fn errors() {
+  fails_at("ht~tp://x", UrlScheme, 2);
+  fails_at("http://a b@x/", UrlUser, 8);
+  fails_at("http://a<b/", UrlHost, 8);
+  fails_at("http://a:8x/", UrlPort, 10);
+  fails_at("http://a:65536/", UrlPort, 13);
+  fails_at("http://a/%4", UrlPath, 9);
+  fails_at("http://a/\"", UrlPath, 9);
+  fails_at("http://a/?\n", UrlQuery, 10);
+  fails_at("http://a/#b#", UrlFragment, 11);
+  let t = text_of("//example.org/");
+  match url_parse(t) {
+    Ok(u) => {
+      free(u);
+      expect(false);
+    }
+    Err(e) => expect_eq(e, UrlNoScheme),
+  }
+  free(t);
+}
+
+// Uses nothing up: printing gives the text that was parsed.
+fn same(s: str) {
+  let t = text_of(s);
+  match url_parse_ref(t) {
+    Ok(u) => {
+      is(url_text(u), s);
+      free(u);
+    }
+    Err(_) => expect(false),
+  }
+  free(t);
+}
+
+test fn printing() {
+  same("https://a:b@example.org:8443/a/b;c?q=%20#top");
+  same("file:///etc/hosts");
+  same("mailto:John.Doe@example.com");
+  same("//h?");
+  same("/a#");
+  let t = text_of("http://[::1]:080/");
+  match url_parse(t) {
+    Ok(u) => {
+      is(url_text(u), "http://[::1]:80/");
+      is(url_host_name(u), "::1");
+      free(u);
+    }
+    Err(_) => expect(false),
+  }
+  free(t);
+}
+
+test fn percent() {
+  let t = text_of("a/b c~é%");
+  let e = url_encode(t);
+  expect(text_is(e, "a%2Fb%20c~%C3%A9%25"));
+  match url_decode(e) {
+    Ok(d) => {
+      expect(d == t);
+      free(d);
+    }
+    Err(_) => expect(false),
+  }
+  free(e);
+  free(t);
+  let bad = text_of("ab%4");
+  match url_decode(bad) {
+    Ok(d) => {
+      free(d);
+      expect(false);
+    }
+    Err(e) => expect_eq(e, UrlBadEscape(2)),
+  }
+  free(bad);
+}
+
+test fn query() {
+  let t = text_of("a=1&b&&a=x+y%2B&=z&c=d=e");
+  match url_query_parse(t) {
+    Ok(v) => {
+      expect_eq(vec_len(v), 5);
+      is(url_query_text(v), "a=1&b=&a=x%20y%2B&=z&c=d%3De");
+      match url_query_value(v, "a") {
+        Some(x) => is(x, "1"),
+        None => expect(false),
+      }
+      match url_query_value(v, "A") {
+        Some(x) => {
+          free(x);
+          expect(false);
+        }
+        None => {}
+      }
+      free(v);
+    }
+    Err(_) => expect(false),
+  }
+  free(t);
+}

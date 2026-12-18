@@ -1,0 +1,11 @@
+// expect: was already used up
+import "std/sha256"
+
+fn main() {
+  let t = text_of("abc");
+  let s = sha256_new();
+  let d = sha256_final(s);
+  sha256_update(s, t);
+  free(d);
+  free(t);
+}

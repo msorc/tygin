@@ -1773,6 +1773,24 @@ declarations and results in one record, because a program then frees one
 value on every path; names are strs, which have no static value, so an
 undeclared name is the one mistake left to an `abort`.
 
+The service modules are Tygin as well. `std/sha256.tgn` is not bound to
+OpenSSL, which `cgen` links only for programs that use TLS: that would put
+`-lssl -lcrypto` on every program that hashes, for a factor that tokens and
+signatures do not feel (200 MB/s as compiled C, 1500 with the processor's
+SHA instructions). `sha256_equal` folds the differences with `|`, and two
+bit-vector lemmas prove that the fold is 0 exactly for equal texts. In
+`std/base64.tgn` the relation between characters and bytes is stated group
+by group (`t[3 * g]`, `s[4 * g + 1]`), never with `k / 3`, behind opaque
+specs; strict decoding makes the encoding unique, so the round trip is a
+lemma over the two contracts. `std/csv.tgn` reads bytes through one buffer,
+which a file refills and a text fills once; the width of the rows is a
+plain field, so that a caller who sets it has `row.n` proved. A logger
+(`std/log.tgn`) is an extern struct because those are copied, and a line is
+a linear record because that makes a forgotten `log_end` an error. A line
+goes out in one `write`, through an `extern fn` without a contract:
+opening `/dev/stderr` as a file fails where standard error is a socket,
+as under systemd.
+
 `ghost let x = e;` binds a name to a static value mid-body: `e` is
 checked as erased code and `x` is bound to its index term (a fresh
 variable equal to it, for contents). Because array writes rebind the

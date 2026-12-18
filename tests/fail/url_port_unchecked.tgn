@@ -1,0 +1,14 @@
+// expect: a TCP port must be in 1..65535
+// u.port is -1 when the URL has none.
+import "std/url"
+
+fn connect(u: &url) {
+  let host = url_host_name(u);
+  match connect_tcp(host, u.port) {
+    ConnectFailed(code) => println(code),
+    Connected(c) => {
+      close_conn(c);
+    }
+  }
+  free(host);
+}

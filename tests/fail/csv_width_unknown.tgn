@@ -1,0 +1,18 @@
+// expect: array index may be out of bounds
+// A row has at least one field; without r.width nothing says it has three.
+import "std/csv"
+
+fn main() {
+  let t = text_of("a,b,c\n");
+  let r = csv_text(t);
+  match csv_next(r) {
+    CsvRow(row) => {
+      println(row.data[2]);
+      free(row);
+    }
+    CsvFailed(_) => {}
+    CsvEnd => {}
+  }
+  free(r);
+  free(t);
+}

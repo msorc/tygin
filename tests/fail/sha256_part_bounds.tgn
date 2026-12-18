@@ -1,0 +1,9 @@
+// expect: precondition of 'sha256_update_part' may not hold
+// The first 64 bytes of a text that may be shorter.
+import "std/sha256"
+
+fn header_digest(t: &text(n)) -> text(32) {
+  let s = sha256_new();
+  sha256_update_part(s, t, 0, 64);
+  sha256_final(s)
+}

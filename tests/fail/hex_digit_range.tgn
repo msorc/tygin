@@ -1,0 +1,7 @@
+// expect: precondition of 'hex_digit' may not hold
+// A byte has two digits: hex_digit(b >> 4) and hex_digit(b & 15).
+import "std/hex"
+
+fn last_digit(t: &text(n)) -> int
+  requires n > 0
+= hex_digit(t[n - 1])
