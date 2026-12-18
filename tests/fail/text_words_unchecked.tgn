@@ -1,0 +1,10 @@
+// expect: array index may be out of bounds
+// A line may hold no word at all: test vec_len(words) first.
+import "std/text"
+
+fn verb_length(line: &text(n)) -> int {
+  let words = text_words(line);
+  let k = len(words.data[0]);
+  free(words);
+  k
+}

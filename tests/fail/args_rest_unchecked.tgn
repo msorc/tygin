@@ -1,0 +1,16 @@
+// expect: array index may be out of bounds
+// The user may give no positional: test len(a.rest) first.
+import "std/args"
+
+fn main() {
+  match args_parse(args_new("show FILE", "Prints a file's name.")) {
+    Ok(a) => {
+      println(a.rest[0]);
+      free(a);
+    }
+    Err(e) => {
+      println(args_error_text(e));
+      free(e);
+    }
+  }
+}

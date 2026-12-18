@@ -1,0 +1,324 @@
+// Command-line arguments: flags, options with a value, positionals and a
+// usage text. Declare what the program takes, parse, read:
+//
+//   var a = args_new("greet [options] NAME..", "Greets people.");
+//   a = args_flag(a, "help", "h", "show this help");
+//   a = args_option(a, "greeting", "g", "WORD", "instead of hello");
+//   match args_parse(a) {
+//     Err(e) => { println(args_error_text(e)); free(e); }
+//     Ok(a) => {
+//       if args_has(a, "help") { println(args_usage(a)); }
+//       let word = args_value_or(a, "greeting", "hello");
+//       for i in 0..len(a.rest) { println(f"{word} {a.rest[i]}"); }
+//       free(word);
+//       free(a);
+//     }
+//   }
+//
+// One linear value goes from args_new to free: the declarations become
+// the result, or the error.
+//
+// The syntax: --name and -n for a flag; --name VALUE, --name=VALUE,
+// -n VALUE and -n=VALUE for an option. Options and positionals mix freely;
+// after "--" everything is a positional, and so is "-" alone. The argument
+// after an option is its value whatever it looks like (--shift -3). When an
+// option is given twice the last one counts. Short names are not combined
+// (-vx is the unknown option "vx").
+import "std/vec"
+import "std/text"
+
+// A declared flag or option, and what the command line gave for it.
+type args_opt {
+  name: str,
+  letter: str,
+  meta: str,
+  help: str,
+  takes: bool,
+  given: bool,
+  value: text,
+}
+
+// The declarations (before args_parse) and the arguments found (after):
+// a.rest is the positionals, a.rest[0] to a.rest[len(a.rest) - 1].
+pub type args {
+  synopsis: str,
+  about: str,
+  opts: arr(args_opt),
+  pub rest: arr(text),
+}
+
+pub enum args_problem {
+  UnknownOption,    // not declared
+  MissingValue,     // an option at the end, without its value
+  UnexpectedValue,  // --flag=VALUE for a flag
+}
+
+// What was wrong: e.arg is the argument as it was typed, e.usage the
+// usage text of the program.
+pub type args_error {
+  pub problem: args_problem,
+  pub arg: text,
+  pub usage: text,
+}
+
+impl args_opt {
+  fn opt_new(name: str, letter: str, meta: str, help: str, takes: bool) -> args_opt =
+    args_opt { name: name, letter: letter, meta: meta, help: help, takes: takes, given: false, value: text_of("") }
+
+  // The same declaration as o, given on the command line with value v.
+  fn opt_given(o: &args_opt, v: text) -> args_opt =
+    args_opt { name: o.name, letter: o.letter, meta: o.meta, help: o.help, takes: o.takes, given: true, value: v }
+}
+
+impl args {
+  // args_new starts the declarations. The synopsis is the first line of
+  // the usage text, after "usage: "; about says what the program does.
+  pub fn args_new(synopsis: str, about: str) -> args =
+    args { synopsis: synopsis, about: about, opts: arr_empty[T = args_opt](8), rest: arr_empty[T = text](0) }
+
+  // args_flag declares --name and -letter, which take no value. A letter of
+  // "" declares none.
+  pub fn args_flag(a: args, name: str, letter: str, help: str) -> args =
+    declare(a, opt_new(name, letter, "", help, false))
+
+  // args_option declares --name VALUE and -letter VALUE. meta names the
+  // value in the usage text ("FILE").
+  pub fn args_option(a: args, name: str, letter: str, meta: str, help: str) -> args =
+    declare(a, opt_new(name, letter, meta, help, true))
+
+  fn declare(a: args, o: args_opt) -> args {
+    let args { synopsis, about, opts, rest } = a;
+    args { synopsis: synopsis, about: about, opts: arr_push(opts, o), rest: rest }
+  }
+
+  // a with 'found' as its positionals.
+  fn with_rest(a: args, found: arr(text, k)) -> args {
+    let args { synopsis, about, opts, rest } = a;
+    free(rest);
+    args { synopsis: synopsis, about: about, opts: opts, rest: found }
+  }
+}
+
+impl args_error {
+  fn error_new(problem: args_problem, arg: text, usage: text) -> args_error =
+    args_error { problem: problem, arg: arg, usage: usage }
+}
+
+// ---- Parsing ----
+
+// args_parse reads the arguments of this process.
+pub fn args_parse(a: args) -> result[args, args_error] {
+  var argv = vec_empty[T = text]();
+  for i in 1..arg_count() {
+    argv = vec_push(argv, arg(i));
+  }
+  let r = args_parse_from(a, argv);
+  free(argv);
+  r
+}
+
+// args_parse_from reads the arguments in argv, which holds no program
+// name: the way to test a command line (text_words makes one).
+pub fn args_parse_from(a: args, argv: &vec[text](n, c)) -> result[args, args_error] {
+  var rest = arr_empty[T = text](0);
+  var problem: option[args_problem] = None;
+  var only_rest = false;  // after "--"
+  var i = 0;
+  while i < vec_len(argv)
+    invariant 0 <= i && i <= n && problem == None
+    decreases n - i
+  {
+    let kind = if only_rest { 0 } else { dashes(argv.data[i]) };
+    if kind == 0 {
+      rest = arr_push(rest, copy(argv.data[i]));
+    } else if kind == 2 && len(argv.data[i]) == 2 {
+      only_rest = true;
+    } else {
+      let eq = equals_sign(argv.data[i]);
+      let k = named_by(a.opts, argv.data[i], kind);
+      if k < 0 {
+        problem = Some(UnknownOption);
+        break;
+      } else if !a.opts[k].takes {
+        if eq >= 0 {
+          problem = Some(UnexpectedValue);
+          break;
+        }
+        a.opts[k].given = true;
+      } else if eq >= 0 {
+        give(a.opts, k, after(argv.data[i], eq));
+      } else if i + 1 < vec_len(argv) {
+        i = i + 1;
+        give(a.opts, k, copy(argv.data[i]));
+      } else {
+        problem = Some(MissingValue);
+        break;
+      }
+    }
+    i = i + 1;
+  }
+  match problem {
+    Some(p) => {
+      let usage = args_usage(a);
+      free(a);
+      free(rest);
+      Err(error_new(p, copy(argv.data[i]), usage))
+    }
+    None => Ok(with_rest(a, rest)),
+  }
+}
+
+// How many dashes make t an option: 1 for -x, 2 for --name and "--", 0
+// for a positional ("-" too).
+fn dashes(t: &text(n)) -> (r: int)
+  ensures 0 <= r && r <= 2 && r <= n
+= if len(t) < 2 || t[0] != 45 {
+  0
+} else if t[1] == 45 {
+  2
+} else {
+  1
+}
+
+// The first '=' of t, or -1.
+fn equals_sign(t: &text(n)) -> (r: int)
+  ensures -1 <= r && r < n
+{
+  let eq = text_of("=");
+  let r = text_find(t, eq);
+  free(eq);
+  r
+}
+
+fn copy(t: &text(n)) -> text(n) = slice(t, 0, len(t))
+
+// What follows the '=' at eq.
+fn after(t: &text(n), eq: int) -> text
+  requires 0 <= eq && eq < n
+= slice(t, eq + 1, len(t))
+
+// The first declaration with this long (or short) name, or -1. No name is
+// empty: "" stands for a short name that was not declared.
+fn lookup(opts: &arr(args_opt, m), name: &text(n), long: bool) -> (r: int)
+  ensures -1 <= r && r < m
+{
+  var r = -1;
+  for k in 0..len(opts) invariant r == -1 {
+    if n > 0 && text_is(name, if long { opts[k].name } else { opts[k].letter }) {
+      r = k;
+      break;
+    }
+  }
+  r
+}
+
+// The declaration that the argument t names: a long name after two
+// dashes, a short one after one, up to a '='. -1 if there is none.
+fn named_by(opts: &arr(args_opt, m), t: &text(n), dashes: int) -> (r: int)
+  requires 1 <= dashes && dashes <= 2 && dashes <= n
+  ensures -1 <= r && r < m
+{
+  let eq = equals_sign(t);
+  let name = slice(t, dashes, if eq < dashes { len(t) } else { eq });
+  let r = lookup(opts, name, dashes == 2);
+  free(name);
+  r
+}
+
+// Marks declaration k as given with the value v.
+fn give(opts: &arr(args_opt, m), k: int, v: text)
+  requires 0 <= k && k < m
+{
+  let o = opt_given(opts[k], v);
+  free(replace(opts, k, o));
+}
+
+// ---- Reading the result ----
+
+// The declaration with this long name. To ask for a name that was never
+// declared is a mistake in the program, so it stops it.
+fn declared(opts: &arr(args_opt, m), name: str) -> (r: int)
+  ensures 0 <= r && r < m
+{
+  let t = text_of(name);
+  let r = lookup(opts, t, true);
+  free(t);
+  if r < 0 {
+    abort("std/args: a name was read that is not declared");
+  }
+  r
+}
+
+// args_has: was the flag or option with this long name given?
+pub fn args_has(a: &args, name: str) -> bool =
+  a.opts[declared(a.opts, name)].given
+
+// args_value is a copy of the value given for an option, or None.
+pub fn args_value(a: &args, name: str) -> option[text] {
+  let k = declared(a.opts, name);
+  if a.opts[k].given && a.opts[k].takes {
+    Some(copy(a.opts[k].value))
+  } else {
+    None
+  }
+}
+
+// args_value_or is a copy of the value given for an option, or of the
+// fallback.
+pub fn args_value_or(a: &args, name: str, fallback: str) -> text =
+  match args_value(a, name) { Some(v) => v, None => text_of(fallback) }
+
+// ---- Texts for the user ----
+
+// args_usage is the usage text: the synopsis, what the program does, and
+// a line for each flag and option. It does not end in a newline.
+pub fn args_usage(a: &args) -> text {
+  var r = f"usage: {a.synopsis}\n\n{a.about}";
+  var width = 0;
+  for k in 0..len(a.opts) invariant 0 <= width {
+    let l = left_column(a.opts[k]);
+    width = if len(l) > width { len(l) } else { width };
+    free(l);
+  }
+  if len(a.opts) > 0 {
+    let title = text_of("\n\noptions:");
+    r = append_text(r, title);
+    free(title);
+  }
+  for k in 0..len(a.opts) {
+    var l = left_column(a.opts[k]);
+    while len(l) < width decreases width - len(l) {
+      l = append_byte(l, 32);
+    }
+    let line = f"\n  {l}  {a.opts[k].help}";
+    r = append_text(r, line);
+    free(line);
+    free(l);
+  }
+  r
+}
+
+// "-n, --name META" of one declaration.
+fn left_column(o: &args_opt) -> text {
+  let letter = if is_empty(o.letter) { f"    " } else { f"-{o.letter}, " };
+  let meta = if o.takes { f" {o.meta}" } else { text_of("") };
+  let r = f"{letter}--{o.name}{meta}";
+  free(letter);
+  free(meta);
+  r
+}
+
+fn is_empty(s: str) -> bool {
+  let t = text_of(s);
+  let r = len(t) == 0;
+  free(t);
+  r
+}
+
+// args_error_text says what was wrong, followed by the usage text.
+pub fn args_error_text(e: &args_error) -> text =
+  match e.problem {
+    UnknownOption => f"unknown option '{e.arg}'\n\n{e.usage}",
+    MissingValue => f"option '{e.arg}' needs a value\n\n{e.usage}",
+    UnexpectedValue => f"'{e.arg}': this option takes no value\n\n{e.usage}",
+  }

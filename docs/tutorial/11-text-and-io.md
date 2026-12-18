@@ -698,5 +698,7 @@ fn main() {
 growable vectors, maps, sets, queues and JSON.
 
 Reference: [Texts and files](../language/text-and-files.md),
+[Text tools, paths and arguments](../language/text-tools.md) (ready-made
+searching, splitting and option parsing),
 [Networking](../language/network.md), [Floats](../language/floats.md)
 (`parse_float`, how floats print).

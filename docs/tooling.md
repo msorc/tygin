@@ -116,6 +116,7 @@ binary. The modules are `vec`, `map`, `set`, `deque`, `hashmap`, `hash`,
 ([traits](language/traits.md#static-methods)), `mset` and `perm`
 ([specifications](language/specs.md)), `time` and `tz`, `utf8`, `json`,
 `bytes` and `files` ([texts and files](language/text-and-files.md)),
+`text`, `path` and `args` ([text tools](language/text-tools.md)),
 `math` and `mathf` ([floats](language/floats.md)), and `vec2`, `vec3`,
 `mat3`, `mat4`, `quat`, `geom`, `bvh`, `grid3`, `predicates` and
 `predicates_float` with their `f32` twins (`vec2f`, ...;

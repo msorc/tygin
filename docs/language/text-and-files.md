@@ -36,7 +36,10 @@ of these:
 | `int_to_text(x)` | `text(k)` | decimal digits, `1 <= k <= 20` |
 | `read_line()`, `read_line_from(f)` | `line` | see below |
 
-and these read texts without using them up:
+Searching, trimming, splitting, joining, replacing and ASCII case are in
+[`std/text`](text-tools.md).
+
+These read texts without using them up:
 
 | Built-in | Result |
 |---|---|
@@ -657,7 +660,8 @@ the caller owns and must `free`, like `Line(t)`; so is the value in
 
 Pass arguments with `tygin run FILE.tgn -- a b c` (everything after `--`
 goes to the program) or run a built binary directly. In `tests/run.sh`, a
-header line `// args: a b c` in an example gives its arguments.
+header line `// args: a b c` in an example gives its arguments. For flags
+and options use [`std/args`](text-tools.md#arguments-stdargs).
 
 ```tygin
 fn main() {

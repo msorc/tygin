@@ -1,0 +1,9 @@
+// expect: precondition of 'text_find_from' may not hold
+// Going on one byte after a match is past the end when an empty needle
+// was found there: at + 1 may be n + 1.
+import "std/text"
+
+fn second(t: &text(n), p: &text(m)) -> int {
+  let at = text_find(t, p);
+  if at < 0 { -1 } else { text_find_from(t, p, at + 1) }
+}

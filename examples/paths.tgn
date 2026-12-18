@@ -1,0 +1,106 @@
+// File paths with std/path: joining, cleaning and taking them apart, with
+// the results of Go's package path. Run the tests with:
+//   tygin test examples/paths.tgn
+import "std/path"
+import "std/text"
+
+// src/lib/a.tgn with ".c" for its extension, below out: out/a.c
+fn object_path(out: &text(n), src: &text(m)) -> text {
+  let base = path_base(src);
+  let ext = path_ext(base);
+  let stem = slice(base, 0, len(base) - len(ext));  // proved: ext is no longer than base
+  let name = f"{stem}.c";
+  let r = path_join(out, name);
+  free(base);
+  free(ext);
+  free(stem);
+  free(name);
+  r
+}
+
+fn main() {
+  let out = text_of("build/../out/");
+  let src = text_of("src/lib/a.tgn");
+  let o = object_path(out, src);
+  println(o);  // out/a.c
+  let d = path_dir(src);
+  println(d);  // src/lib
+  free(d);
+  free(o);
+  free(src);
+  free(out);
+}
+
+// ---- Tests ----
+
+// Is t exactly want? Uses t up.
+fn is(t: text, want: str) {
+  let r = text_is(t, want);
+  if !r {
+    println(f"got '{t}', want '{want}'");
+  }
+  free(t);
+  expect(r);
+}
+
+fn cleans(p: str, want: str) {
+  let t = text_of(p);
+  is(path_clean(t), want);
+  free(t);
+}
+
+test fn clean() {
+  cleans("a/b", "a/b");
+  cleans("a//b/./c/..", "a/b");
+  cleans("a/b/", "a/b");
+  cleans("", ".");
+  cleans(".", ".");
+  cleans("a/..", ".");
+  cleans("../../a", "../../a");
+  cleans("../a/../..", "../..");
+  cleans("a/../../b", "../b");
+  cleans("/", "/");
+  cleans("///", "/");
+  cleans("/..", "/");  // nothing is above the root
+  cleans("/../a/./b/../c", "/a/c");
+  cleans("...", "...");  // an ordinary name
+}
+
+fn joins(a: str, b: str, want: str) {
+  let x = text_of(a);
+  let y = text_of(b);
+  is(path_join(x, y), want);
+  free(x);
+  free(y);
+}
+
+test fn join_two() {
+  joins("a", "b", "a/b");
+  joins("a/", "/b", "a/b");
+  joins("/", "b", "/b");
+  joins("a/b", "../c", "a/c");
+  joins("", "b/", "b");
+  joins("a", "", "a");
+  joins("", "", "");
+}
+
+// The directory, the last element and the extension of p.
+fn parts(p: str, dir: str, base: str, ext: str) {
+  let t = text_of(p);
+  is(path_dir(t), dir);
+  is(path_base(t), base);
+  is(path_ext(t), ext);
+  free(t);
+}
+
+test fn dir_base_ext() {
+  parts("/usr/lib/x.tar.gz", "/usr/lib", "x.tar.gz", ".gz");
+  parts("x", ".", "x", "");
+  parts("/x", "/", "x", "");
+  parts("a/b/", "a/b", "b", "");
+  parts("a.d/b", "a.d", "b", "");
+  parts("home/.profile", "home", ".profile", ".profile");
+  parts("a.", ".", "a.", ".");
+  parts("", ".", ".", "");
+  parts("//", "/", "/", "");
+}

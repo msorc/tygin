@@ -1,0 +1,13 @@
+// expect: precondition of 'text_replace' may not hold
+// Nothing (an empty text) cannot be replaced.
+import "std/text"
+
+fn main() {
+  let t = text_of("abc");
+  let none = text_of("");
+  let r = text_replace(t, none, t);
+  println(r);
+  free(r);
+  free(none);
+  free(t);
+}

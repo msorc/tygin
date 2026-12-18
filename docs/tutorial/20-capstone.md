@@ -45,130 +45,69 @@ enum bad_input {
 }
 ```
 
-## 2. Words, with the facts the parser needs
+## 2. Words from the library
 
-A line is a `text(n)`. Every byte read must be proved in bounds, so the
-scanning functions say exactly what they return:
+A line is a `text(n)`, and a command is its words. The standard library
+splits it: `text_words(t)` of [`std/text`](../language/text-tools.md)
+gives a `vec[text]`, the runs of bytes between white space, so leading,
+double and trailing spaces need no thought.
 
 ```tygin
-// The first position at or after i that is not a space.
-fn skip_spaces(t: &text(n), i: int) -> (r: int)
-  requires 0 <= i && i <= n
-  ensures i <= r && r <= n
-  ensures r == n || t[r] != 32
-{
-  var r = i;
-  while r < n && byte_at(t, r) == 32
-    invariant i <= r && r <= n
-    decreases n - r
-  {
-    r = r + 1;
-  }
-  r
-}
+import "std/text"
+import "std/vec"
 
-// The end of the word that starts at i: the next space, or n.
-fn word_end(t: &text(n), i: int) -> (r: int)
-  requires 0 <= i && i <= n
-  ensures i <= r && r <= n
-  ensures i < n && t[i] != 32 ==> i < r
-{
-  var r = i;
-  while r < n && byte_at(t, r) != 32
-    invariant i <= r && r <= n
-    decreases n - r
-  {
-    r = r + 1;
-  }
-  r
-}
-
-// The k-th word of t (counting from 0), or an empty text.
-fn word(t: &text(n), k: nat) -> text {
-  var i = skip_spaces(t, 0);
-  for w in 0..k invariant 0 <= i && i <= n {
-    i = skip_spaces(t, word_end(t, i));
-  }
-  slice(t, i, word_end(t, i))  // proved: 0 <= i <= end <= n
-}
-
-fn word_count(t: &text(n)) -> int {
-  var count = 0;
-  var i = skip_spaces(t, 0);
-  while i < n
-    invariant 0 <= i && i <= n && count >= 0
-    invariant i == n || t[i] != 32
-    decreases n - i
-  {
-    count = count + 1;
-    i = skip_spaces(t, word_end(t, i));
-  }
-  count
+// The length of the first word of a line, 0 if there is none.
+fn verb_length(line: &text(n)) -> int {
+  let words = text_words(line);
+  let k = if vec_len(words) > 0 { len(words.data[0]) } else { 0 };
+  free(words);
+  k
 }
 ```
 
-The second `ensures` of each scanner is the interesting one. `word` only
-needs `i <= r <= n` (that proves `slice(t, i, word_end(t, i))` in
-bounds). But `word_count`'s loop must also *terminate*, and for that
-each iteration has to move forward: `skip_spaces` stops at a non-space
-(or the end), and `word_end` started at a non-space moves past it. The
-loop invariant `i == n || t[i] != 32` connects the two. Without the
-`word_end` clause the checker cannot see progress (see "When it goes
-wrong" below). This is a pattern you will meet often: a helper's
-contract must say what its callers' proofs need, because callers see
-nothing else.
+Three things are worth knowing about the result:
+
+- `words.data` is the array of words, read in place: `words.data[0]` is
+  lent to a `&text` parameter without copying or moving it.
+- **The index must be proved.** A line may hold no word, so
+  `words.data[0]` needs a test of `vec_len(words)` first, and
+  `words.data[2]` a test that there are three.
+- The vector owns its words: one `free(words)` frees them all.
+
+A str literal is not a text, so comparing a word with one takes
+`text_is(word, "SET")`, from the same module.
 
 ## 3. Parsing with `result` and `?`
 
 ```tygin
-// Is the word w exactly s?
-fn is(w: &text(k), s: str) -> bool {
-  let l = text_of(s);
-  let r = text_eq(w, l);
-  free(l);
-  r
-}
+fn number(w: &text(n)) -> result[int, bad_input] =
+  match parse_int(w) { IsInt(v) => Ok(v), NotInt => Err(NotANumber) }
 
-// ---- Parsing ----
-
-fn number(t: &text(n), k: nat) -> result[int, bad_input] {
-  let w = word(t, k);
-  let r: result[int, bad_input] = match parse_int(w) {
-    IsInt(v) => Ok(v),
-    NotInt => Err(NotANumber),
-  };
-  free(w);
-  r
-}
-
-fn arity(t: &text(n), want: int) -> result[int, bad_input] =
-  if word_count(t) == want { Ok(want) } else { Err(WrongArity(want)) }
+// Ok tells the caller that there are exactly 'want' words.
+fn arity(count: int, want: int) -> (r: result[int, bad_input])
+  ensures r == Ok ==> count == want
+= if count == want { Ok(want) } else { Err(WrongArity(want)) }
 
 fn parse(t: &text(n)) -> result[command, bad_input] {
-  let verb = word(t, 0);
-  let set = is(verb, "SET");
-  let get = is(verb, "GET");
-  let del = is(verb, "DEL");
-  let count = is(verb, "COUNT");
-  let quit = is(verb, "QUIT");
-  let empty = len(verb) == 0;
-  free(verb);
-  if empty {
+  let words = text_words(t);
+  defer free(words);
+  let count = vec_len(words);
+  if count == 0 {
     Err(Empty)
-  } else if set {
-    arity(t, 3)?;
-    Ok(Set(number(t, 1)?, number(t, 2)?))
-  } else if get {
-    arity(t, 2)?;
-    Ok(Get(number(t, 1)?))
-  } else if del {
-    arity(t, 2)?;
-    Ok(Del(number(t, 1)?))
-  } else if count {
-    arity(t, 1)?;
+  } else if text_is(words.data[0], "SET") {
+    arity(count, 3)?;
+    Ok(Set(number(words.data[1])?, number(words.data[2])?))  // proved: 1 and 2 < 3
+  } else if text_is(words.data[0], "GET") {
+    arity(count, 2)?;
+    Ok(Get(number(words.data[1])?))
+  } else if text_is(words.data[0], "DEL") {
+    arity(count, 2)?;
+    Ok(Del(number(words.data[1])?))
+  } else if text_is(words.data[0], "COUNT") {
+    arity(count, 1)?;
     Ok(Count)
-  } else if quit {
-    arity(t, 1)?;
+  } else if text_is(words.data[0], "QUIT") {
+    arity(count, 1)?;
     Ok(Quit)
   } else {
     Err(UnknownVerb)
@@ -177,16 +116,18 @@ fn parse(t: &text(n)) -> result[command, bad_input] {
 ```
 
 Each `?` returns the error at once, so `parse` reads like the happy
-path. Two rules from [chapter 10](10-errors.md) shape it:
+path ([chapter 10](10-errors.md)). Two things make it work:
 
-- **An owned value alive at a `?` must be freed by a `defer`, or be
-  gone before it.** The verb is a `text` we own; `parse` asks
-  everything it needs from it (six bools) and frees it *before* the
-  first `?`. A `defer free(verb);` right after `let verb = ...` would do
-  as well and keep the verb usable to the end
+- **An owned value alive at a `?` needs a `defer`.** The words are a
+  vector we own, and any `?` may leave the function. `defer free(words);`
+  right after `let words = ...` frees them at every exit
   ([Cleanup with `defer`](10-errors.md#cleanup-with-defer-and-errdefer)).
-- `Ok(v)` needs to know its full `result` type: in `number` the `match`
-  result is bound with an annotation, `let r: result[int, bad_input]`.
+- **A check passes its knowledge on by a contract.** `arity` returns
+  `Ok` only for the right number of words, and its `ensures` says so.
+  After `arity(count, 3)?` the checker therefore knows `count == 3`, and
+  `words.data[1]` and `words.data[2]` are in bounds with no test of
+  their own. A helper's contract must say what its callers' proofs need,
+  because callers see nothing else.
 
 The parser never crashes and never reads outside the line: on every
 input it returns `Ok` or one of four errors. The tests below check the
@@ -312,14 +253,16 @@ fn client(name: str, port: int, script: str, done: sender[int](1))
       write_text(c, script);
       var replies = 0;
       var going = true;
-      while going invariant replies >= 0 {
+      while going invariant 0 <= replies && replies <= 1_000_000_000 {
         match read_line_from(c) {
           Eof => {
             going = false;
           }
           Line(t) => {
             println(f"{name} <- {t}");
-            replies = replies + 1;
+            if replies < 1_000_000_000 {
+              replies = replies + 1;
+            }
             free(t);
           }
         }
@@ -341,13 +284,14 @@ output deterministic: bob sees alice's data.
 ## The whole program
 
 ```tygin
-overflow off
 // The capstone of the tutorial (docs/tutorial/20-capstone.md): a
 // key-value store served over TCP. A line protocol parsed with result
 // and ?, a std hashmap that one task owns, a server task that serves
 // clients one after another, and client tasks reporting over counted
 // channels. Run the tests with: tygin test examples/capstone_kv.tgn
 import "std/hashmap"
+import "std/text"
+import "std/vec"
 
 // ---- The protocol ----
 
@@ -366,111 +310,36 @@ enum bad_input {
   NotANumber,
 }
 
-// ---- Words ----
-
-// The first position at or after i that is not a space.
-fn skip_spaces(t: &text(n), i: int) -> (r: int)
-  requires 0 <= i && i <= n
-  ensures i <= r && r <= n
-  ensures r == n || t[r] != 32
-{
-  var r = i;
-  while r < n && byte_at(t, r) == 32
-    invariant i <= r && r <= n
-    decreases n - r
-  {
-    r = r + 1;
-  }
-  r
-}
-
-// The end of the word that starts at i: the next space, or n.
-fn word_end(t: &text(n), i: int) -> (r: int)
-  requires 0 <= i && i <= n
-  ensures i <= r && r <= n
-  ensures i < n && t[i] != 32 ==> i < r
-{
-  var r = i;
-  while r < n && byte_at(t, r) != 32
-    invariant i <= r && r <= n
-    decreases n - r
-  {
-    r = r + 1;
-  }
-  r
-}
-
-// The k-th word of t (counting from 0), or an empty text.
-fn word(t: &text(n), k: nat) -> text {
-  var i = skip_spaces(t, 0);
-  for w in 0..k invariant 0 <= i && i <= n {
-    i = skip_spaces(t, word_end(t, i));
-  }
-  slice(t, i, word_end(t, i))  // proved: 0 <= i <= end <= n
-}
-
-fn word_count(t: &text(n)) -> int {
-  var count = 0;
-  var i = skip_spaces(t, 0);
-  while i < n
-    invariant 0 <= i && i <= n && count >= 0
-    invariant i == n || t[i] != 32
-    decreases n - i
-  {
-    count = count + 1;
-    i = skip_spaces(t, word_end(t, i));
-  }
-  count
-}
-
-// Is the word w exactly s?
-fn is(w: &text(k), s: str) -> bool {
-  let l = text_of(s);
-  let r = text_eq(w, l);
-  free(l);
-  r
-}
-
 // ---- Parsing ----
 
-fn number(t: &text(n), k: nat) -> result[int, bad_input] {
-  let w = word(t, k);
-  let r: result[int, bad_input] = match parse_int(w) {
-    IsInt(v) => Ok(v),
-    NotInt => Err(NotANumber),
-  };
-  free(w);
-  r
-}
+fn number(w: &text(n)) -> result[int, bad_input] =
+  match parse_int(w) { IsInt(v) => Ok(v), NotInt => Err(NotANumber) }
 
-fn arity(t: &text(n), want: int) -> result[int, bad_input] =
-  if word_count(t) == want { Ok(want) } else { Err(WrongArity(want)) }
+// Ok tells the caller that there are exactly 'want' words.
+fn arity(count: int, want: int) -> (r: result[int, bad_input])
+  ensures r == Ok ==> count == want
+= if count == want { Ok(want) } else { Err(WrongArity(want)) }
 
 fn parse(t: &text(n)) -> result[command, bad_input] {
-  let verb = word(t, 0);
-  let set = is(verb, "SET");
-  let get = is(verb, "GET");
-  let del = is(verb, "DEL");
-  let count = is(verb, "COUNT");
-  let quit = is(verb, "QUIT");
-  let empty = len(verb) == 0;
-  free(verb);
-  if empty {
+  let words = text_words(t);
+  defer free(words);
+  let count = vec_len(words);
+  if count == 0 {
     Err(Empty)
-  } else if set {
-    arity(t, 3)?;
-    Ok(Set(number(t, 1)?, number(t, 2)?))
-  } else if get {
-    arity(t, 2)?;
-    Ok(Get(number(t, 1)?))
-  } else if del {
-    arity(t, 2)?;
-    Ok(Del(number(t, 1)?))
-  } else if count {
-    arity(t, 1)?;
+  } else if text_is(words.data[0], "SET") {
+    arity(count, 3)?;
+    Ok(Set(number(words.data[1])?, number(words.data[2])?))  // proved: 1 and 2 < 3
+  } else if text_is(words.data[0], "GET") {
+    arity(count, 2)?;
+    Ok(Get(number(words.data[1])?))
+  } else if text_is(words.data[0], "DEL") {
+    arity(count, 2)?;
+    Ok(Del(number(words.data[1])?))
+  } else if text_is(words.data[0], "COUNT") {
+    arity(count, 1)?;
     Ok(Count)
-  } else if quit {
-    arity(t, 1)?;
+  } else if text_is(words.data[0], "QUIT") {
+    arity(count, 1)?;
     Ok(Quit)
   } else {
     Err(UnknownVerb)
@@ -574,14 +443,16 @@ fn client(name: str, port: int, script: str, done: sender[int](1))
       write_text(c, script);
       var replies = 0;
       var going = true;
-      while going invariant replies >= 0 {
+      while going invariant 0 <= replies && replies <= 1_000_000_000 {
         match read_line_from(c) {
           Eof => {
             going = false;
           }
           Line(t) => {
             println(f"{name} <- {t}");
-            replies = replies + 1;
+            if replies < 1_000_000_000 {
+              replies = replies + 1;
+            }
             free(t);
           }
         }
@@ -630,6 +501,7 @@ test fn parses_commands() {
   parses_to("SET 7 -3", Ok(Set(7, -3)));
   parses_to("  GET   42 ", Ok(Get(42)));
   parses_to("COUNT", Ok(Count));
+  parses_to("\tQUIT ", Ok(Quit));
 }
 
 test fn rejects_bad_lines() {
@@ -719,7 +591,7 @@ Not proved, and covered by tests instead:
 - The exact text of replies and the parse of particular lines
   (`parses_commands`, `rejects_bad_lines`).
 - Overflow is proved, as in every file by default: counters carry
-  bounds in their invariants (`count <= i` in `word_count`), so no
+  bounds in their invariants (`replies` in `client`), so no
   runtime `+` can leave int64 ([chapter 16](16-numbers.md)). What the
   proof does not cover is a server that runs long enough to count past
   2^63 requests: counters of an unbounded loop must saturate or stop.
@@ -744,40 +616,37 @@ Not proved, and covered by tests instead:
 
 ## When it goes wrong
 
-Drop the second `ensures` of `word_end` (the one that says it moves past
-a non-space):
+Drop the `ensures` of `arity`:
 
 ```text
-error: cannot show this loop terminates
-  --> examples/capstone_kv.tgn:73:15
+error: array index may be out of bounds
+  --> examples/capstone_kv.tgn:44:30
    |
-73 |     decreases n - i
-   |               ^
-  = each iteration must keep the 'decreases' measure >= 0 and make it smaller
-  = cannot prove: n - i >= 0 at the start of the iteration, and n - i smaller at its end than at its start
-  = counterexample: i = 11798, n = 11799
-  = the measure n - i is 1 at the start of the iteration and still 1 at its end
-  = every path that goes on to the next iteration must make n - i smaller; a path that should end the loop can 'break'
+44 |     Ok(Set(number(words.data[1])?, number(words.data[2])?))  // proved: 1 and 2 < 3
+   |                              ^
+  = 'words.data' has length words.n
+  = cannot prove: 1 < words.n
+  = counterexample: words.n = 1
 ```
 
-With `i = 11798` and `n = 11799`, nothing the checker knows stops `word_end`
-from returning `0`; the counterexample shows exactly the missing fact.
+The body of `arity` still tests the count, but `parse` sees only its
+contract. With one word in the line, nothing the checker knows stops
+`arity` from returning `Ok`; the counterexample shows exactly the missing
+fact.
 
-Keep the verb alive across the `?`s (test `len(verb) == 0` directly and
-free it at the end):
+Forget the `defer free(words);`:
 
 ```text
-error: 'verb' would leak if this '?' returns early
-  --> examples/capstone_kv.tgn:114:16
-    |
-114 |     arity(t, 3)?;
-    |                ^
-  = 'verb' (declared on line 106) is linear: use it up before the '?', or write 'defer free(verb);' (or 'errdefer free(verb);' to free it only when a '?' returns early) after its declaration
+error: 'words' would leak if this '?' returns early
+  --> examples/capstone_kv.tgn:43:20
+   |
+43 |     arity(count, 3)?;
+   |                    ^
+  = 'words' (declared on line 38) is linear: use it up before the '?', or write 'defer free(words);' (or 'errdefer free(words);' to free it only when a '?' returns early) after its declaration
 ```
 
-As the note says, `defer free(verb);` after its declaration is the other
-fix: the verb then lives to the end of `parse` and is freed at every
-exit.
+A `free(words)` at the end of `parse` would not do: the `?` leaves
+before it.
 
 ## Exercises
 
@@ -789,30 +658,31 @@ exit.
 3. Make `server` report how many sessions it actually served (an
    `accept` can fail) along with the size, over a counted channel with
    two messages.
-4. Delete `count <= i` from `word_count`'s invariant. Which error do you
-   get, and why does the bound fix it? (Hint: what bounds `count`?)
+4. Delete the `count == 0` branch of `parse`. Which error do you get,
+   and for which line of input?
 
 <details><summary>Solution</summary>
 
-Exercise 1: add `Incr(key: int)` to `command`, `let incr = is(verb,
-"INCR");` before `free(verb)`, a branch to `parse`
+Exercise 1: add `Incr(key: int)` to `command`, a branch to `parse`
 
 ```
-  } else if incr {
-    arity(t, 2)?;
-    Ok(Incr(number(t, 1)?))
+  } else if text_is(words.data[0], "INCR") {
+    arity(count, 2)?;
+    Ok(Incr(number(words.data[1])?))
 ```
 
 and an arm to `apply`:
 
 ```
     Incr(k) => {
-      let v = hashmap_get_or(m, k, 0) + 1;
+      let old = hashmap_get_or(m, k, 0);
+      let v = if old < 0x7fff_ffff_ffff_ffff { old + 1 } else { old };
       (hashmap_insert(m, k, v), f"{v}")
     }
 ```
 
-The contract needs no change: an insert adds at most one entry.
+The contract needs no change: an insert adds at most one entry. A stored
+value may be any int, so without the `if` the `+` may overflow.
 
 Exercise 2:
 
@@ -830,16 +700,14 @@ test fn del_missing() {
 ```
 
 Exercise 3: change the parameter to `done: sender[int](2)`, count
-`served = served + 1` in the `Accepted` arm (with `invariant served >=
-0`), and end with `send(done, served); send(done, hashmap_size(m));`. In
+`served = served + 1` in the `Accepted` arm (with `invariant 0 <= served
+&& served <= i`), and end with `send(done, served); send(done,
+hashmap_size(m));`. In
 `main`, create the channel with `n = 2` and `recv` twice.
 
-Exercise 4: without the bound, `count + 1` "may overflow int64": the
-loop forgets everything about `count` but its invariant. A word is at
-least one byte, so there are never more words than bytes scanned:
-`count <= i` in the invariant. Then `count + 1`
-is at most `n`, which fits because `n` is the length of a text in
-memory.
+Exercise 4: "array index may be out of bounds" at the first
+`words.data[0]`, with the counterexample `words.n = 0`: an empty line, or
+one of spaces only, has no words.
 
 </details>
 

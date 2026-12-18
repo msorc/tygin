@@ -555,6 +555,14 @@ See [Collections](language/collections.md),
   not by `slice`/`concat`). Only `text_of` literals and `append_byte`
   results have known contents, and an `arr(text, n)` knows only each
   element's length.
+- **Text tools** (`std/text`, `std/path`, `std/args`;
+  [Text tools](language/text-tools.md)): needles and separators are texts
+  made with `text_of`, not strs; contracts give positions, counts and
+  lengths, but not what the pieces of a split hold (that a join undoes a
+  split is tested, not proved). No regular expressions, case mapping for
+  ASCII only, splitting copies. `std/args` has no subcommands and no
+  combined letters (`-vx`), and a name that was never declared is found
+  at run time (`abort`), not by the checker.
 - **Numbers as bytes** (`std/bytes`): a float read back is proved equal,
   or NaN for NaN; that every bit of a NaN and the sign of zero survive
   is tested, not proved. `put_i64..`/`get_i64..` state the value under

@@ -1,0 +1,210 @@
+// File paths with '/' between their elements (POSIX), as in Go's package
+// path: everything is worked out on the text alone, without looking at the
+// file system, so a ".." goes up one element even where that element is a
+// symbolic link.
+//
+//   path_join(a, b)   "a" and "b/../c" give "a/c"
+//   path_clean(p)     "a//b/./c/.." gives "a/b"
+//   path_dir(p)       "/usr/lib/x.so" gives "/usr/lib"
+//   path_base(p)      "/usr/lib/x.so" gives "x.so"
+//   path_ext(p)       "/usr/lib/x.so" gives ".so"
+//
+// Every argument is borrowed and every result is a new text.
+
+// path_clean is the shortest path that names the same place: no element
+// is "." or empty, ".." is left only at the start of a path that is not
+// rooted ("/.." is "/"), and only "/" ends in a '/'. An empty p is ".".
+pub fn path_clean(p: &text(n)) -> (r: text)
+  ensures len(r) >= 1 && (n > 0 ==> len(r) <= n)
+  ensures n > 0 ==> (r[0] == 47) == (p[0] == 47)
+{
+  if len(p) == 0 {
+    text_of(".")
+  } else {
+    let rooted = p[0] == 47;
+    let root = if rooted { 1 } else { 0 };
+    let out = arr_new[T = u8](len(p), 47);
+    var w = root;     // out[0..w] is the result so far
+    var keep = root;  // a ".." cannot remove what is before keep
+    var i = root;
+    while i < len(p)
+      invariant root <= keep && keep <= w && w <= i && i <= n
+      invariant w <= root || w < i || i == n
+      invariant rooted == (p[0] == 47) && root == (if rooted { 1 } else { 0 })
+      invariant w > 0 ==> (out[0] == 47) == rooted
+      decreases n - i
+    {
+      let j = element_end(p, i);
+      if j == i || (j == i + 1 && p[i] == 46) {
+        // Empty or ".": nothing to add.
+      } else if j - i == 2 && p[i] == 46 && p[i + 1] == 46 {
+        if w > keep {
+          w = last_slash(out, keep, w);
+        } else if !rooted {
+          if w > 0 {
+            out[w] = 47;
+            w = w + 1;
+          }
+          out[w] = 46;
+          out[w + 1] = 46;
+          w = w + 2;
+          keep = w;
+        }
+      } else {
+        if w > root {
+          out[w] = 47;
+          w = w + 1;
+        }
+        for k in i..j
+          invariant keep <= w && w <= k && w >= k - i
+          invariant w > 0 ==> (out[0] == 47) == rooted
+        {
+          out[w] = p[k];
+          w = w + 1;
+        }
+      }
+      i = if j < len(p) { j + 1 } else { j };
+    }
+    if w == 0 {
+      free(out);
+      text_of(".")
+    } else {
+      let part = slice(out, 0, w);
+      free(out);
+      let r = bytes_to_text(part);
+      free(part);
+      r
+    }
+  }
+}
+
+// The end of the element that starts at i: the next '/', or n.
+fn element_end(p: &text(n), i: int) -> (r: int)
+  requires 0 <= i && i <= n
+  ensures i <= r && r <= n
+  ensures forall k :: i <= k && k < r ==> p[k] != 47
+{
+  var r = i;
+  while r < len(p) && p[r] != 47
+    invariant i <= r && r <= n
+    invariant forall k :: i <= k && k < r ==> p[k] != 47
+    decreases n - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// The last '/' in out[lo..hi], or lo.
+fn last_slash(out: &arr(u8, n), lo: int, hi: int) -> (r: int)
+  requires 0 <= lo && lo < hi && hi <= n
+  ensures lo <= r && r < hi
+{
+  var r = hi - 1;
+  while r > lo && out[r] != 47
+    invariant lo <= r && r < hi
+    decreases r
+  {
+    r = r - 1;
+  }
+  r
+}
+
+// Where the last element of p starts: after the last '/', or at 0.
+fn last_start(p: &text(n)) -> (r: int)
+  ensures 0 <= r && r <= n
+  ensures r > 0 ==> p[r - 1] == 47
+  ensures forall k :: r <= k && k < n ==> p[k] != 47
+{
+  var r = len(p);
+  while r > 0 && p[r - 1] != 47
+    invariant 0 <= r && r <= n
+    invariant forall k :: r <= k && k < n ==> p[k] != 47
+    decreases r
+  {
+    r = r - 1;
+  }
+  r
+}
+
+// path_join is b below a, cleaned: "a" and "b" give "a/b". An empty
+// argument adds nothing, and two of them give an empty text. b is put
+// below a also when it starts with a '/': "a" and "/b" give "a/b".
+pub fn path_join(a: &text(n), b: &text(m)) -> (r: text)
+  ensures (len(r) == 0) == (n == 0 && m == 0)
+{
+  if len(a) == 0 && len(b) == 0 {
+    text_of("")
+  } else if len(a) == 0 {
+    path_clean(b)
+  } else if len(b) == 0 {
+    path_clean(a)
+  } else {
+    var both = append_byte(slice(a, 0, len(a)), 47);
+    both = append_text(both, b);
+    let r = path_clean(both);
+    free(both);
+    r
+  }
+}
+
+// path_dir is p without its last element, cleaned: "a/b" gives "a", "a"
+// gives ".", "/a" gives "/". After a '/' at the end the last element is
+// empty, so "a/b/" gives "a/b".
+pub fn path_dir(p: &text(n)) -> (r: text)
+  ensures len(r) >= 1
+{
+  let front = slice(p, 0, last_start(p));
+  let r = path_clean(front);
+  free(front);
+  r
+}
+
+// path_base is the last element of p, slashes at the end left out: "a/b"
+// and "a/b/" give "b". An empty p gives ".", and one of slashes only "/".
+pub fn path_base(p: &text(n)) -> (r: text)
+  ensures len(r) >= 1
+  ensures forall k :: 0 <= k && k < len(r) && len(r) > 1 ==> r[k] != 47
+{
+  var j = len(p);
+  while j > 0 && p[j - 1] == 47
+    invariant 0 <= j && j <= n
+    decreases j
+  {
+    j = j - 1;
+  }
+  if len(p) == 0 {
+    text_of(".")
+  } else if j == 0 {
+    text_of("/")
+  } else {
+    var i = j - 1;
+    while i > 0 && p[i - 1] != 47
+      invariant 0 <= i && i < j
+      invariant forall k :: i <= k && k < j ==> p[k] != 47
+      decreases i
+    {
+      i = i - 1;
+    }
+    slice(p, i, j)
+  }
+}
+
+// path_ext is the end of p from the last '.' of its last element on, with
+// the dot: ".gz" for "a.tar.gz", "." for "a.". It is empty when there is
+// no dot, as in "a.d/b"; ".profile" is all extension. A p of length n is
+// slice(p, 0, n - len(ext)) followed by its extension.
+pub fn path_ext(p: &text(n)) -> (r: text)
+  ensures len(r) <= n
+  ensures len(r) > 0 ==> r[0] == 46
+{
+  var i = len(p);
+  let start = last_start(p);
+  while i > start && p[i - 1] != 46
+    invariant start <= i && i <= n
+    decreases i
+  {
+    i = i - 1;
+  }
+  if i > start { slice(p, i - 1, len(p)) } else { text_of("") }
+}

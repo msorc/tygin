@@ -18,9 +18,10 @@ proof needs and where it comes from.
 10. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
     and [iterators](#iterators-stditer-and-for-x-in-it)
 11. [Parsing and printing JSON](#parsing-and-printing-json)
-12. [UTF-8: code points of a text](#utf-8-code-points-of-a-text)
-13. [Geometry: vectors and matrices](#geometry-vectors-and-matrices)
-14. [Parallel loops over shared arrays](#parallel-loops-over-shared-arrays)
+12. [Text tools: words, lines, options](#text-tools-words-lines-options)
+13. [UTF-8: code points of a text](#utf-8-code-points-of-a-text)
+14. [Geometry: vectors and matrices](#geometry-vectors-and-matrices)
+15. [Parallel loops over shared arrays](#parallel-loops-over-shared-arrays)
 
 The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
 ensures) is in SKILL.md.
@@ -959,6 +960,63 @@ clause that it is past the start and not past the end
 (`POk(v, next: int(m)) where i < m && m <= n`), `decreases n - i`
 (lexicographic `n - i, k` between mutually recursive functions), and
 free what was built on every failure path.
+
+## Text tools: words, lines, options
+
+`std/text`, `std/path` and `std/args` (`docs/language/text-tools.md`). A
+helper that checks the number of words says so in its `ensures`, and
+after its `?` the indices prove themselves.
+
+```tygin
+import "std/args"
+import "std/text"
+import "std/vec"
+
+enum bad { WrongArity(want: int), NotANumber }
+
+fn arity(count: int, want: int) -> (r: result[int, bad])
+  ensures r == Ok ==> count == want
+= if count == want { Ok(want) } else { Err(WrongArity(want)) }
+
+fn number(w: &text(n)) -> result[int, bad] =
+  match parse_int(w) { IsInt(v) => Ok(v), NotInt => Err(NotANumber) }
+
+// "move 3 4"
+fn parse(line: &text(n)) -> result[(int, int), bad] {
+  let words = text_words(line);
+  defer free(words);
+  arity(vec_len(words), 3)?;
+  Ok((number(words.data[1])?, number(words.data[2])?))
+}
+
+fn main() {
+  var a = args_new("moves [options] LINE", "Reads a move.");
+  a = args_flag(a, "quiet", "q", "print nothing");
+  match args_parse(a) {
+    Err(e) => {
+      println(args_error_text(e));
+      free(e);
+    }
+    Ok(a) => {
+      let line = if len(a.rest) > 0 {
+        slice(a.rest[0], 0, len(a.rest[0]))
+      } else {
+        text_of("move 3 4")
+      };
+      let r = parse(line);
+      if !args_has(a, "quiet") {
+        println(r);  // Ok((3, 4))
+      }
+      free(line);
+      free(a);
+    }
+  }
+}
+```
+
+Edge cases: `text_split` keeps empty pieces (an empty text is one),
+`text_words` has none; `text_lines` drops `\n` and `\r\n` and a newline
+at the end starts no further line; an empty needle is found at once.
 
 ## UTF-8: code points of a text
 

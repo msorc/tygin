@@ -159,7 +159,8 @@ As in CLAUDE, part B:
 - `std/path`: join, base, dir, ext, clean. `std/args`: flags, options,
   positionals, generated usage.
 - Contracts state the lengths and index ranges a caller needs for `slice`.
-- Rewrite `examples/capstone_kv.tgn:28-76` and tutorial 20 on top of them.
+- Rewrite the hand-written word splitting of `examples/capstone_kv.tgn` and
+  tutorial 20 on top of them.
 
 ### 2.3 Smaller, portable skill
 

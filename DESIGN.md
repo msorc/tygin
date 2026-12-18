@@ -1724,6 +1724,20 @@ and encoding are ordinary Tygin over `byte_at`, masks and shifts, so
 UTF-8 needed no built-in: string literals are already the source's
 UTF-8 bytes and printing is byte for byte.
 
+`std/text.tgn` states a match by `text_at(t, p, i)`, an opaque spec fn
+around the quantifier over the needle's bytes. A search then says "here,
+and nowhere before" in terms of `text_at` alone, and a caller that needs
+only positions (all that `slice` asks for) carries no quantifier about
+bytes; `reveal text_at` gives them to one that does. The pieces of a
+split are elements of an `arr(text)`, whose bytes the checker does not
+track, so `text_split`, `text_words` and `text_lines` state counts and
+lengths. An empty separator is a `requires`, not a special case.
+`std/path.tgn` writes into one buffer of the path's length; that the
+result fits is the loop invariant `w <= i`. `std/args.tgn` keeps
+declarations and results in one record, because a program then frees one
+value on every path; names are strs, which have no static value, so an
+undeclared name is the one mistake left to an `abort`.
+
 `ghost let x = e;` binds a name to a static value mid-body: `e` is
 checked as erased code and `x` is bound to its index term (a fresh
 variable equal to it, for contents). Because array writes rebind the

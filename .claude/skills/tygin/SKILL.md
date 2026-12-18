@@ -322,7 +322,7 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `arr_new cannot fill an array with order: one value cannot fill every slot` | Records and texts start empty and grow: `var a = arr_empty[T = order](n); a = arr_push(a, x);` (or `vec_empty[T = order]()`) |
 | `cannot move an element out of the array` | `a[i]` of a linear enum borrows; `match replace(a, i, Empty) { ... }` takes it out |
 | `calls to 'f' are not allowed here` | `assert`/contracts cannot call runtime functions: bind the result with `let` first, or state the property with a `spec fn` |
-| `'==' compares ints, bools, enums, texts or records, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `ta == tb` and free both; or use an enum |
+| `'==' compares ints, bools, enums, texts or records, not str` | A text against a str: `text_is(t, "GET")` (`std/text`). Two strs: `let ta = text_of(a); let tb = text_of(b);`, then `ta == tb` and free both; or use an enum |
 | `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
 | `'x' would leak if this '?' returns early` | Write `defer free(x);` right after `x` is made (or `errdefer free(x);` if `x` is returned on success), or free it before the `?` |
 | `'?' cannot be used in a loop's condition, invariant or measure` | bind the value with `let v = e?;` before the loop or in the body |
@@ -609,6 +609,28 @@ the file's line). See
   [references/patterns.md](references/patterns.md#geometry-vectors-and-matrices).
   A mesh record with `idx: arr(u32, ni)` and `requires (forall k :: 0 <=
   k && k < ni ==> idx[k] < nv)` makes `m.verts[m.idx[k]]` proved.
+- **Text tools: import them, do not hand-roll them.** `import "std/text"`
+  (borrows its arguments, results are owned): `text_find(t, p)` gives
+  `-1` or `r` with `0 <= r <= n - len(p)`, so after `if r >= 0` both
+  `slice(t, 0, r)` and `slice(t, r + len(p), len(t))` prove themselves;
+  `text_find_from(t, p, i)`, `text_contains`, `text_starts_with`,
+  `text_ends_with`, `text_is(t, "GET")` (a text against a str),
+  `text_trim`, `text_replace(t, p, by)`, `text_lower_ascii`,
+  `text_upper_ascii`, `text_repeat(t, k)`; `text_words(t)`,
+  `text_lines(t)` and `text_split(t, sep)` (needs `len(sep) > 0`) give
+  a `vec[text]` (`import "std/vec"` for `vec_len(v)`; read `v.data[i]`,
+  one `free(v)`), `text_join(v, sep)` undoes a split. Needles are
+  texts: `let comma = text_of(",");`, freed after use.
+  `import "std/path"`: `path_join(a, b)`, `path_clean`, `path_dir`,
+  `path_base`, `path_ext` (Go's results). `import "std/args"`:
+  `var a = args_new("tool [options] FILE", "About."); a = args_flag(a,
+  "help", "h", "show this help"); a = args_option(a, "out", "o", "FILE",
+  "where to write");`, then `match args_parse(a) { Err(e) => {
+  println(args_error_text(e)); free(e); } Ok(a) => { .. free(a); } }`
+  with `args_has(a, "help")`, `args_value(a, "out")` (`option[text]`),
+  `args_value_or(a, "out", "-")`, positionals `a.rest[i]` for `i <
+  len(a.rest)`, `args_usage(a)`; tests use `args_parse_from(a, argv)`.
+  See [references/patterns.md](references/patterns.md#text-tools-words-lines-options).
 - **UTF-8**: texts are bytes; `import "std/utf8"` reads them as code
   points. `match utf8_decode(t, i) { Char(c) => ..., Invalid => ... }`
   (any `i`; `c` is proved a scalar value) and `i = utf8_next(t, i)`

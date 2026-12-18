@@ -1,0 +1,10 @@
+// expect: 'e' is never used up
+// The error owns its texts and must be freed like the arguments.
+import "std/args"
+
+fn main() {
+  match args_parse(args_new("show", "Shows nothing.")) {
+    Ok(a) => free(a),
+    Err(e) => println(args_error_text(e)),
+  }
+}

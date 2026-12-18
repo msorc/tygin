@@ -1,0 +1,8 @@
+// expect: slice bounds
+// text_find may give -1: the caller must test for it before it slices.
+import "std/text"
+
+fn before(t: &text(n), p: &text(m)) -> text {
+  let at = text_find(t, p);
+  slice(t, 0, at)
+}

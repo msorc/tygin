@@ -70,6 +70,7 @@ reference.
 | Page | What it covers |
 |---|---|
 | [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles (read, write, append, update and exclusive opens), failed opens as values, permissions and file locks, buffered writes and `flush`, directories (`list_dir`, `make_dir`, `remove_dir`), bytes to and from an `arr(u8)` (`read_bytes`, `write_bytes`), seeking, whole files (`std/files`) and numbers as bytes (`std/bytes`) |
+| [Text tools, paths and arguments](language/text-tools.md) | `std/text`: find, trim, split, words, lines, join, replace, ASCII case, with positions proved good for `slice`; `std/path`: join, clean, dir, base, ext; `std/args`: flags, options, positionals and a usage text |
 | [UTF-8](language/utf8.md) | `std/utf8`: decoding code points at byte offsets (proved in range, no surrogates or overlong forms), validating, counting, walking boundaries and encoding, with per-position specs and a proved round trip |
 | [Dates and times](language/time.md) | `std/time`: UTC dates whose validity (leap years included) is proved, Unix seconds to date and back with a proved round trip, weekdays, adding days, ISO 8601 formatting and parsing, time zones (`std/tz`); `file_info` metadata is in Texts and files |
 | [JSON](language/json.md) | `std/json`: a verified parser with error positions, compact and pretty printers, accessors and the linear `json` value |

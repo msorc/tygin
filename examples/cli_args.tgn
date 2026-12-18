@@ -1,0 +1,198 @@
+// args: --greeting=Hi -s ann bob
+// A command line with std/args: flags, options, positionals, errors as
+// values and a generated usage text. Run with
+//   tygin run examples/cli_args.tgn -- --greeting=Hi -s ann bob
+// and the tests, which parse command lines without a process, with
+//   tygin test examples/cli_args.tgn
+import "std/args"
+import "std/text"
+import "std/vec"
+
+fn options() -> args {
+  var a = args_new("cli_args [options] NAME..", "Greets every NAME.");
+  a = args_flag(a, "help", "h", "show this help");
+  a = args_flag(a, "shout", "s", "in capital letters");
+  a = args_option(a, "greeting", "g", "WORD", "the word instead of Hello");
+  a = args_option(a, "times", "", "N", "how often (1 to 9)");
+  a
+}
+
+// The --times option as a number: 1 without it, or None when it is not
+// one in 1..9.
+fn times(a: &args) -> (r: option[int])
+  ensures r == Some ==> 1 <= r.value && r.value <= 9
+{
+  let t = args_value_or(a, "times", "1");
+  let n = match parse_int(t) { IsInt(v) => v, NotInt => 0 };
+  free(t);
+  if 1 <= n && n <= 9 { Some(n) } else { None }
+}
+
+// What the program prints for these arguments.
+fn greet(a: &args, n: int) -> text {
+  let word = args_value_or(a, "greeting", "Hello");
+  var out = text_of("");
+  for round in 0..n {
+    for i in 0..len(a.rest) {
+      let line = f"{word}, {a.rest[i]}!\n";
+      out = append_text(out, line);
+      free(line);
+    }
+  }
+  free(word);
+  if args_has(a, "shout") {
+    let big = text_upper_ascii(out);
+    free(out);
+    big
+  } else {
+    out
+  }
+}
+
+fn main() {
+  match args_parse(options()) {
+    Err(e) => {
+      println(args_error_text(e));
+      free(e);
+    }
+    Ok(a) => {
+      match times(a) {
+        Some(n) => {
+          if args_has(a, "help") || len(a.rest) == 0 {
+            println(args_usage(a));
+          } else {
+            print(greet(a, n));
+          }
+        }
+        None => println("--times needs a number from 1 to 9"),
+      }
+      free(a);
+    }
+  }
+}
+
+// ---- Tests ----
+
+// Is t exactly want? Uses t up.
+fn is(t: text, want: str) {
+  let r = text_is(t, want);
+  if !r {
+    println(f"got '{t}', want '{want}'");
+  }
+  free(t);
+  expect(r);
+}
+
+// Parses the words of line.
+fn parse(line: str) -> result[args, args_error] {
+  let t = text_of(line);
+  let argv = text_words(t);
+  let r = args_parse_from(options(), argv);
+  free(argv);
+  free(t);
+  r
+}
+
+// What the arguments mean, or the problem and the argument it is about.
+fn shows(line: str, want: str) {
+  match parse(line) {
+    Ok(a) => {
+      let g = args_value_or(a, "greeting", "-");
+      let bar = text_of("|");
+      var names = text_of("");
+      for i in 0..len(a.rest) {
+        names = append_text(names, a.rest[i]);
+        names = append_text(names, bar);
+      }
+      is(f"{args_has(a, "shout")} {g} {names}", want);
+      free(g);
+      free(bar);
+      free(names);
+      free(a);
+    }
+    Err(e) => {
+      is(f"{e.problem} {e.arg}", want);
+      free(e);
+    }
+  }
+}
+
+test fn flags_and_options() {
+  shows("", "false - ");
+  shows("ann", "false - ann|");
+  shows("--shout ann", "true - ann|");
+  shows("ann -s bob", "true - ann|bob|");  // any order
+  shows("--greeting Hi ann", "false Hi ann|");
+  shows("--greeting=Hi ann", "false Hi ann|");
+  shows("-g Hi ann", "false Hi ann|");
+  shows("-g=Hi ann", "false Hi ann|");
+  shows("-g a -g b", "false b ");                 // the last one counts
+  shows("--greeting=a=b", "false a=b ");          // only the first '=' splits
+  shows("--greeting= ann", "false  ann|");        // an empty value
+  shows("-g --shout ann", "false --shout ann|");  // a value may look like an option
+}
+
+test fn positionals() {
+  shows("- ann", "false - -|ann|");
+  shows("-- -s --x", "false - -s|--x|");  // after "--" nothing is an option
+  shows("-s -- --", "true - --|");
+}
+
+test fn errors() {
+  shows("ann --loud", "UnknownOption --loud");
+  shows("-x", "UnknownOption -x");
+  shows("-shout", "UnknownOption -shout");  // one dash: a short name
+  shows("--s", "UnknownOption --s");        // two: a long one
+  shows("-sg Hi", "UnknownOption -sg");
+  shows("--=x", "UnknownOption --=x");  // --times has no short name
+  shows("-=x", "UnknownOption -=x");
+  shows("ann -g", "MissingValue -g");
+  shows("--shout=yes", "UnexpectedValue --shout=yes");
+}
+
+test fn values() {
+  match parse("--times 3") {
+    Ok(a) => {
+      match args_value(a, "times") {
+        Some(t) => is(t, "3"),
+        None => expect(false),
+      }
+      match args_value(a, "greeting") {
+        Some(t) => is(t, "nothing"),
+        None => expect(!args_has(a, "greeting")),
+      }
+      expect_eq(times(a), Some(3));
+      free(a);
+    }
+    Err(e) => {
+      free(e);
+      expect(false);
+    }
+  }
+}
+
+test fn usage() {
+  let a = options();
+  is(args_usage(a), "usage: cli_args [options] NAME..\n\nGreets every NAME.\n\noptions:\n  -h, --help           show this help\n  -s, --shout          in capital letters\n  -g, --greeting WORD  the word instead of Hello\n      --times N        how often (1 to 9)");
+  free(a);
+  let none = args_new("plain", "Takes nothing.");
+  is(args_usage(none), "usage: plain\n\nTakes nothing.");
+  free(none);
+}
+
+test fn error_text() {
+  let argv = vec_empty[T = text]();
+  let v = vec_push(argv, text_of("-v"));
+  match args_parse_from(args_new("plain", "Takes nothing."), v) {
+    Ok(a) => {
+      free(a);
+      expect(false);
+    }
+    Err(e) => {
+      expect(e.problem == UnknownOption);
+      is(args_error_text(e), "unknown option '-v'\n\nusage: plain\n\nTakes nothing.");
+      free(e);
+    }
+  }
+  free(v);
+}

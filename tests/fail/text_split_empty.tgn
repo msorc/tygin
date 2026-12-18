@@ -1,0 +1,12 @@
+// expect: precondition of 'text_split' may not hold
+// An empty separator would split nowhere or everywhere, so text_split
+// asks for a proof that it is not empty: test len(sep) > 0 first.
+import "std/text"
+import "std/vec"
+
+fn fields(t: &text(n), sep: &text(m)) -> int {
+  let v = text_split(t, sep);
+  let k = vec_len(v);
+  free(v);
+  k
+}

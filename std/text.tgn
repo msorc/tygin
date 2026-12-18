@@ -1,0 +1,338 @@
+// Everyday work on texts: searching, trimming, splitting, joining,
+// replacing and ASCII case.
+//
+// Everything works on bytes and borrows its arguments; a result is a new
+// text (or a vec[text]) that the caller frees. A needle or a separator is
+// a text too: let comma = text_of(","); once, then use it many times.
+//
+//   text_find(t, p)          the first place of p in t, or -1
+//   text_split(t, sep)       the pieces between separators, empty ones too
+//   text_words(t)            the runs of bytes that are not white space
+//   text_lines(t)            the lines, without their "\n" or "\r\n"
+//   text_join(v, sep)        the pieces of v with sep between them
+//
+// A search result is ready for slice: text_find gives -1 or an r with
+// 0 <= r <= n - m, so slice(t, 0, r) and slice(t, r + m, n) need no check
+// beyond r >= 0. White space is the six ASCII bytes of text_is_space;
+// bytes of 128 and above (UTF-8) are never space and have no case.
+import "std/vec"
+
+// ---- Searching ----
+
+// The bytes of p are at t[at], t[at + 1], ... (reveal text_at to use the
+// bytes themselves; most callers need only the positions).
+pub opaque spec fn text_at(t: seq(int), p: seq(int), at: int) -> bool =
+  0 <= at && at + len(p) <= len(t)
+    && (forall k {p[k]} :: 0 <= k && k < len(p) ==> t[at + k] == p[k])
+
+// Is p at t[at]? Any at will do: p does not fit there if it is too large.
+fn found_at(t: &text(n), p: &text(m), at: int) -> (r: bool)
+  requires 0 <= at
+  ensures r == text_at(t, p, at)
+  ensures m == 0 && at <= n ==> r
+  ensures r ==> at <= n - m
+{
+  reveal text_at;
+  if at > len(t) - len(p) {
+    false
+  } else {
+    var k = 0;
+    while k < len(p) && t[at + k] == p[k]
+      invariant 0 <= k && k <= m
+      invariant forall j {p[j]} :: 0 <= j && j < k ==> t[at + j] == p[j]
+      decreases m - k
+    {
+      k = k + 1;
+    }
+    k == len(p)
+  }
+}
+
+// text_find gives the first position of p in t, or -1. An empty p is at 0.
+pub fn text_find(t: &text(n), p: &text(m)) -> (r: int)
+  ensures r == -1 || (0 <= r && r <= n - m && text_at(t, p, r))
+  ensures forall k {text_at(t, p, k)} :: 0 <= k && k < n && (r < 0 || k < r) ==> !text_at(t, p, k)
+  ensures m == 0 ==> r == 0
+= text_find_from(t, p, 0)
+
+// text_find_from is text_find for the positions from 'from' on: to go
+// through all of them, continue at r + m (or r + 1 for overlapping ones).
+// An empty p is at 'from'.
+pub fn text_find_from(t: &text(n), p: &text(m), from: int) -> (r: int)
+  requires 0 <= from && from <= n
+  ensures r == -1 || (from <= r && r <= n - m && text_at(t, p, r))
+  ensures forall k {text_at(t, p, k)} :: from <= k && k < n && (r < 0 || k < r) ==> !text_at(t, p, k)
+  ensures m == 0 ==> r == from
+{
+  var r = -1;
+  var i = from;
+  while i <= len(t) - len(p)
+    invariant from <= i && i <= n && r == -1 && (m == 0 ==> i == from)
+    invariant forall k {text_at(t, p, k)} :: from <= k && k < i ==> !text_at(t, p, k)
+    decreases n - i
+  {
+    if found_at(t, p, i) {
+      r = i;
+      break;
+    }
+    i = i + 1;
+  }
+  reveal text_at;  // p does not fit after i
+  r
+}
+
+// text_contains: is p somewhere in t? An empty p always is.
+pub fn text_contains(t: &text(n), p: &text(m)) -> (r: bool)
+  ensures r ==> m <= n
+  ensures m == 0 ==> r
+= text_find(t, p) >= 0
+
+// text_starts_with: are the first bytes of t those of p?
+pub fn text_starts_with(t: &text(n), p: &text(m)) -> (r: bool)
+  ensures r == text_at(t, p, 0)
+  ensures r ==> m <= n
+  ensures m == 0 ==> r
+{
+  reveal text_at;
+  found_at(t, p, 0)
+}
+
+// text_ends_with: are the last bytes of t those of p?
+pub fn text_ends_with(t: &text(n), p: &text(m)) -> (r: bool)
+  ensures r == text_at(t, p, n - m)
+  ensures r ==> m <= n
+  ensures m == 0 ==> r
+{
+  reveal text_at;
+  len(p) <= len(t) && found_at(t, p, len(t) - len(p))
+}
+
+// text_is compares a text with a str: text_is(verb, "GET").
+pub fn text_is(t: &text(n), s: str) -> bool {
+  let want = text_of(s);
+  let r = text_eq(t, want);
+  free(want);
+  r
+}
+
+// ---- White space ----
+
+// Space, tab, newline, vertical tab, form feed and carriage return.
+pub spec fn text_space(b: int) -> bool = b == 32 || (9 <= b && b <= 13)
+
+pub fn text_is_space(b: int) -> bool(text_space(b)) =
+  b == 32 || (9 <= b && b <= 13)
+
+// The first position from i on that is (or is not) white space, or n.
+fn scan(t: &text(n), i: int, space: bool) -> (r: int)
+  requires 0 <= i && i <= n
+  ensures i <= r && r <= n
+  ensures r < n ==> text_space(t[r]) == space
+  ensures i < n && text_space(t[i]) != space ==> i < r
+{
+  var r = i;
+  while r < len(t) && text_is_space(t[r]) != space
+    invariant i <= r && r <= n
+    decreases n - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// text_trim is t without the white space at both ends.
+pub fn text_trim(t: &text(n)) -> (r: text)
+  ensures len(r) <= n
+  ensures len(r) > 0 ==> !text_space(r[0]) && !text_space(r[len(r) - 1])
+{
+  let i = scan(t, 0, false);
+  var j = len(t);
+  while j > i && text_is_space(t[j - 1])
+    invariant i <= j && j <= n
+    decreases j
+  {
+    j = j - 1;
+  }
+  slice(t, i, j)
+}
+
+// text_words gives the runs of bytes that are not white space, in order.
+// No word is empty; a text of white space only has none.
+pub fn text_words(t: &text(n)) -> (r: vec[text])
+  ensures r.n <= n
+  ensures forall k :: 0 <= k && k < r.n ==> 0 < len(r.data[k]) && len(r.data[k]) <= n
+{
+  var v = vec_empty[T = text]();
+  var i = scan(t, 0, false);
+  while i < len(t)
+    invariant 0 <= i && i <= n && v.n <= i
+    invariant i < n ==> !text_space(t[i])
+    invariant forall k :: 0 <= k && k < v.n ==> 0 < len(v.data[k]) && len(v.data[k]) <= n
+    decreases n - i
+  {
+    let j = scan(t, i, true);
+    v = vec_push(v, slice(t, i, j));
+    i = scan(t, j, false);
+  }
+  v
+}
+
+// ---- Splitting and joining ----
+
+// text_split gives the pieces of t between the separators. There is one
+// piece more than there are separators, so two separators side by side,
+// or one at an end, give an empty piece, and an empty t is one empty
+// piece. text_join with the same separator gives t back.
+pub fn text_split(t: &text(n), sep: &text(m)) -> (r: vec[text])
+  requires m > 0
+  ensures 1 <= r.n && r.n <= n + 1
+  ensures forall k :: 0 <= k && k < r.n ==> len(r.data[k]) <= n
+{
+  var v = vec_empty[T = text]();
+  var i = 0;
+  var at = text_find(t, sep);
+  while at >= 0
+    invariant 0 <= i && i <= n && v.n <= i
+    invariant at == -1 || (i <= at && at <= n - m)
+    invariant forall k :: 0 <= k && k < v.n ==> len(v.data[k]) <= n
+    decreases n - i
+  {
+    v = vec_push(v, slice(t, i, at));
+    i = at + len(sep);
+    at = text_find_from(t, sep, i);
+  }
+  vec_push(v, slice(t, i, len(t)))
+}
+
+// text_lines gives the lines of t. A line ends at "\n" or "\r\n", which
+// is not part of it; a '\r' anywhere else stays. The last line needs no
+// newline, and a newline at the end of t does not start another line: "a\n"
+// is one line, "a\n\n" two, and an empty t none.
+pub fn text_lines(t: &text(n)) -> (r: vec[text])
+  ensures r.n <= n
+  ensures forall k :: 0 <= k && k < r.n ==> len(r.data[k]) <= n
+{
+  var v = vec_empty[T = text]();
+  var i = 0;
+  while i < len(t)
+    invariant 0 <= i && i <= n && v.n <= i
+    invariant forall k :: 0 <= k && k < v.n ==> len(v.data[k]) <= n
+    decreases n - i
+  {
+    var j = i;
+    while j < len(t) && t[j] != 10
+      invariant i <= j && j <= n
+      decreases n - j
+    {
+      j = j + 1;
+    }
+    if j < len(t) && j > i && t[j - 1] == 13 {
+      v = vec_push(v, slice(t, i, j - 1));
+    } else {
+      v = vec_push(v, slice(t, i, j));
+    }
+    i = if j < len(t) { j + 1 } else { j };
+  }
+  v
+}
+
+// text_join gives the texts of v with sep between them; an empty v gives
+// an empty text.
+pub fn text_join(v: &vec[text](n, c), sep: &text(m)) -> (r: text)
+  ensures n == 0 ==> len(r) == 0
+  ensures n == 1 ==> len(r) == len(v.data[0])
+{
+  var r = text_of("");
+  for i in 0..vec_len(v)
+    invariant i == 0 ==> len(r) == 0
+    invariant i == 1 ==> len(r) == len(v.data[0])
+  {
+    if i > 0 {
+      r = append_text(r, sep);
+    }
+    r = append_text(r, v.data[i]);
+  }
+  r
+}
+
+// ---- Building ----
+
+// text_replace is t with every p replaced by 'by', from the left and
+// without overlaps: "aaa" with "aa" replaced by "b" is "ba". What 'by' puts
+// in is not searched again.
+pub fn text_replace(t: &text(n), p: &text(m), by: &text(k)) -> (r: text)
+  requires m > 0
+  ensures m == k ==> len(r) == n
+{
+  var r = text_of("");
+  var i = 0;
+  while i < len(t)
+    invariant 0 <= i && i <= n
+    invariant m == k ==> len(r) == i
+    decreases n - i
+  {
+    let at = text_find_from(t, p, i);
+    let stop = if at < 0 { len(t) } else { at };
+    while i < stop
+      invariant 0 <= i && i <= stop
+      invariant m == k ==> len(r) == i
+      decreases stop - i
+    {
+      r = append_byte(r, t[i]);
+      i = i + 1;
+    }
+    if at >= 0 {
+      r = append_text(r, by);
+      i = at + len(p);
+    }
+  }
+  r
+}
+
+// The lower and the upper case of a byte; only ASCII letters have one.
+pub spec fn text_lower(b: int) -> int =
+  if 65 <= b && b <= 90 { b + 32 } else { b }
+
+pub spec fn text_upper(b: int) -> int =
+  if 97 <= b && b <= 122 { b - 32 } else { b }
+
+// text_lower_ascii is t with A-Z made a-z and every other byte kept.
+pub fn text_lower_ascii(t: &text(n)) -> (r: text(n))
+  ensures forall k :: 0 <= k && k < n ==> r[k] == text_lower(t[k])
+{
+  var r = text_of("");
+  for i in 0..len(t)
+    invariant len(r) == i
+    invariant forall k :: 0 <= k && k < i ==> r[k] == text_lower(t[k])
+  {
+    let b = t[i];
+    r = append_byte(r, if 65 <= b && b <= 90 { b + 32 } else { b });
+  }
+  r
+}
+
+// text_upper_ascii is t with a-z made A-Z and every other byte kept.
+pub fn text_upper_ascii(t: &text(n)) -> (r: text(n))
+  ensures forall k :: 0 <= k && k < n ==> r[k] == text_upper(t[k])
+{
+  var r = text_of("");
+  for i in 0..len(t)
+    invariant len(r) == i
+    invariant forall k :: 0 <= k && k < i ==> r[k] == text_upper(t[k])
+  {
+    let b = t[i];
+    r = append_byte(r, if 97 <= b && b <= 122 { b - 32 } else { b });
+  }
+  r
+}
+
+// text_repeat is t written 'times' times after itself.
+pub fn text_repeat(t: &text(n), times: nat) -> (r: text)
+  ensures len(r) == n * times
+{
+  var r = text_of("");
+  for i in 0..times invariant len(r) == n * i {
+    r = append_text(r, t);
+  }
+  r
+}

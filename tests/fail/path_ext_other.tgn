@@ -1,0 +1,11 @@
+// expect: slice bounds
+// path_ext is no longer than the path it was taken from, but b may be
+// shorter than the extension of a.
+import "std/path"
+
+fn stem(a: &text(n), b: &text(m)) -> text {
+  let ext = path_ext(a);
+  let r = slice(b, 0, len(b) - len(ext));
+  free(ext);
+  r
+}

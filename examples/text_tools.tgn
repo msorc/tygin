@@ -1,0 +1,314 @@
+// Everyday text work with std/text: finding, trimming, splitting,
+// joining, replacing and ASCII case. Positions from text_find are proved
+// to be good for slice. Run the tests with:
+//   tygin test examples/text_tools.tgn
+import "std/text"
+import "std/vec"
+
+// "name = value": the two sides without the space around them, or None
+// when there is no '='. A '=' in the value stays there.
+fn key_value(line: &text(n)) -> option[(text, text)] {
+  let eq = text_of("=");
+  defer free(eq);
+  let at = text_find(line, eq);
+  if at < 0 {
+    None
+  } else {
+    let left = slice(line, 0, at);  // proved: at <= n - 1
+    let right = slice(line, at + len(eq), len(line));
+    let pair = (text_trim(left), text_trim(right));
+    free(left);
+    free(right);
+    Some(pair)
+  }
+}
+
+// How often p is in t, without overlaps. The search starts again behind
+// each match, so it always ends.
+fn occurrences(t: &text(n), p: &text(m)) -> (r: int)
+  requires m > 0
+  ensures 0 <= r && r <= n
+{
+  var count = 0;
+  var i = 0;
+  var at = text_find(t, p);
+  while at >= 0
+    invariant 0 <= count && count <= i && i <= n
+    invariant at == -1 || (i <= at && at <= n - m)
+    decreases n - i
+  {
+    count = count + 1;
+    i = at + len(p);
+    at = text_find_from(t, p, i);
+  }
+  count
+}
+
+// Every word with a capital first letter, one space between them.
+fn title(t: &text(n)) -> text {
+  let words = text_words(t);
+  for i in 0..vec_len(words)
+    invariant forall k :: 0 <= k && k < words.n ==> len(words.data[k]) > 0
+  {
+    let first = slice(words.data[i], 0, 1);  // no word is empty
+    let rest = slice(words.data[i], 1, len(words.data[i]));
+    let big = text_upper_ascii(first);
+    let small = text_lower_ascii(rest);
+    free(vec_replace(words, i, concat(big, small)));
+    free(first);
+    free(rest);
+    free(big);
+    free(small);
+  }
+  let space = text_of(" ");
+  let r = text_join(words, space);
+  free(space);
+  free(words);
+  r
+}
+
+fn main() {
+  let config = text_of("host = example.org\nmode=a=b\n\n# no equals sign\n");
+  let lines = text_lines(config);
+  for i in 0..vec_len(lines) {
+    match key_value(lines.data[i]) {
+      Some(p) => {
+        let (key, value) = p;
+        println(f"{key} -> {value}");
+        free(key);
+        free(value);
+      }
+      None => println(f"skipped '{lines.data[i]}'"),
+    }
+  }
+  free(lines);
+  free(config);
+  let t = text_of("  the QUICK\tbrown fox ");
+  let u = title(t);
+  println(u);  // The Quick Brown Fox
+  free(u);
+  free(t);
+}
+
+// ---- Tests ----
+
+// Is t exactly want? Uses t up.
+fn is(t: text, want: str) {
+  let r = text_is(t, want);
+  if !r {
+    println(f"got '{t}', want '{want}'");
+  }
+  free(t);
+  expect(r);
+}
+
+// The pieces of v as one text: each in brackets.
+fn pieces(v: vec[text]) -> text {
+  var r = text_of("");
+  for i in 0..vec_len(v) {
+    let one = f"[{v.data[i]}]";
+    r = append_text(r, one);
+    free(one);
+  }
+  free(v);
+  r
+}
+
+fn splits(t: str, sep: str, want: str) {
+  let a = text_of(t);
+  let b = text_of(sep);
+  if len(b) > 0 {
+    let v = text_split(a, b);
+    let back = text_join(v, b);
+    expect(back == a);  // joining undoes splitting
+    free(back);
+    is(pieces(v), want);
+  }
+  free(a);
+  free(b);
+}
+
+fn finds(t: str, p: str, want: int) {
+  let a = text_of(t);
+  let b = text_of(p);
+  expect_eq(text_find(a, b), want);
+  expect_eq(text_contains(a, b), want >= 0);
+  free(a);
+  free(b);
+}
+
+test fn find() {
+  finds("hello", "l", 2);
+  finds("hello", "lo", 3);
+  finds("hello", "hello", 0);
+  finds("hello", "hello!", -1);
+  finds("hello", "x", -1);
+  finds("aaab", "aab", 1);
+  finds("hello", "", 0);  // an empty needle is everywhere
+  finds("", "", 0);
+  finds("", "a", -1);
+}
+
+test fn find_from() {
+  let t = text_of("abcabc");
+  let p = text_of("abc");
+  let none = text_of("");
+  expect_eq(text_find_from(t, p, 1), 3);
+  expect_eq(text_find_from(t, p, 4), -1);
+  expect_eq(text_find_from(t, p, 6), -1);
+  expect_eq(text_find_from(t, none, 6), 6);
+  expect_eq(occurrences(t, p), 2);
+  free(t);
+  free(p);
+  free(none);
+}
+
+test fn starts_and_ends() {
+  let t = text_of("main.tgn");
+  let a = text_of("main");
+  let z = text_of(".tgn");
+  let none = text_of("");
+  let long = text_of("a main.tgn");
+  expect(text_starts_with(t, a) && !text_starts_with(t, z));
+  expect(text_ends_with(t, z) && !text_ends_with(t, a));
+  expect(text_starts_with(t, none) && text_ends_with(t, none));
+  expect(text_starts_with(t, t) && text_ends_with(t, t));
+  expect(!text_starts_with(t, long) && !text_ends_with(t, long));
+  free(t);
+  free(a);
+  free(z);
+  free(none);
+  free(long);
+}
+
+fn trims(t: str, want: str) {
+  let a = text_of(t);
+  is(text_trim(a), want);
+  free(a);
+}
+
+test fn trim() {
+  trims(" \t a b\n", "a b");
+  trims("ab", "ab");
+  trims(" \n ", "");
+  trims("", "");
+}
+
+test fn split() {
+  splits("a,b,c", ",", "[a][b][c]");
+  splits(",a,,b,", ",", "[][a][][b][]");  // empty pieces are kept
+  splits("abc", ",", "[abc]");
+  splits("", ",", "[]");  // one empty piece
+  splits("a--b---c", "--", "[a][b][-c]");
+}
+
+fn words_are(t: str, want: str) {
+  let a = text_of(t);
+  is(pieces(text_words(a)), want);
+  free(a);
+}
+
+test fn words() {
+  words_are("  SET  7\t-3 \n", "[SET][7][-3]");
+  words_are("one", "[one]");
+  words_are("   ", "");
+  words_are("", "");
+}
+
+fn lines_are(t: str, want: str) {
+  let a = text_of(t);
+  is(pieces(text_lines(a)), want);
+  free(a);
+}
+
+test fn lines() {
+  lines_are("a\nb", "[a][b]");
+  lines_are("a\nb\n", "[a][b]");  // the last newline starts no line
+  lines_are("a\n\nb\n\n", "[a][][b][]");
+  lines_are("\n", "[]");
+  lines_are("", "");
+}
+
+// Str literals have no "\r": CR LF is written by its bytes.
+test fn lines_with_cr() {
+  var t = text_of("a");
+  t = append_byte(t, 13);
+  t = append_byte(t, 10);
+  t = append_byte(t, 13);
+  t = append_byte(t, 10);
+  t = append_byte(t, 98);
+  t = append_byte(t, 13);
+  let v = text_lines(t);
+  expect_eq(vec_len(v), 3);
+  if vec_len(v) == 3 {
+    expect(text_is(v.data[0], "a"));
+    expect_eq(len(v.data[1]), 0);
+    expect_eq(len(v.data[2]), 2);  // a '\r' without a newline stays
+  }
+  free(v);
+  free(t);
+}
+
+fn replaces(t: str, p: str, by: str, want: str) {
+  let a = text_of(t);
+  let b = text_of(p);
+  let c = text_of(by);
+  if len(b) > 0 {
+    is(text_replace(a, b, c), want);
+  }
+  free(a);
+  free(b);
+  free(c);
+}
+
+test fn replace_all() {
+  replaces("a-b-c", "-", " + ", "a + b + c");
+  replaces("aaa", "aa", "b", "ba");   // from the left, without overlaps
+  replaces("aa", "a", "aa", "aaaa");  // what was put in is not searched
+  replaces("abc", "b", "", "ac");
+  replaces("abc", "x", "y", "abc");
+  replaces("", "x", "y", "");
+}
+
+test fn ascii_case() {
+  let t = text_of("Az[`{ é 9");
+  let up = text_upper_ascii(t);
+  let low = text_lower_ascii(t);
+  is(up, "AZ[`{ é 9");
+  is(low, "az[`{ é 9");
+  free(t);
+}
+
+test fn repeat() {
+  let t = text_of("ab");
+  let six = text_repeat(t, 3);
+  assert len(six) == 6;  // the length is proved
+  is(six, "ababab");
+  is(text_repeat(t, 0), "");
+  free(t);
+}
+
+test fn join_few() {
+  let sep = text_of(", ");
+  var v = vec_empty[T = text]();
+  is(text_join(v, sep), "");
+  v = vec_push(v, text_of("a"));
+  is(text_join(v, sep), "a");
+  v = vec_push(v, text_of("b"));
+  is(text_join(v, sep), "a, b");
+  free(v);
+  free(sep);
+}
+
+test fn keys_and_values() {
+  let t = text_of(" a = b = c ");
+  match key_value(t) {
+    Some(p) => {
+      let (k, v) = p;
+      is(k, "a");
+      is(v, "b = c");
+    }
+    None => expect(false),
+  }
+  free(t);
+}
