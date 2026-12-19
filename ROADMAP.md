@@ -8,13 +8,13 @@ in detail today is in [docs/limitations.md](docs/limitations.md).
 The reasons, evidence and acceptance tests are in [LLM_PLAN.md](LLM_PLAN.md);
 the numbers are its sections.
 
-1. **Language.** Waiting for approval of their designs: [borrowed
+1. **Language.** Approved, being built: [borrowed
    slices](BORROWED_SLICES_DESIGN.md) (3.4), [derived
    JSON](JSON_DERIVE_DESIGN.md) (3.3), [inferred loop
    bookkeeping](LOOP_INFERENCE_DESIGN.md) (3.1).
 2. **What the reference service ran into** (`apps/stockroom`), by how much it
-   hurt. Needs a design: strings over several lines and without escapes (SQL, JSON);
-   a run-time test for a variant with fields; invariants over the bytes of a
+   hurt. Being built: strings over several lines, `"""` (SQL, JSON). Needs a
+   design: a run-time test for a variant with fields; invariants over the bytes of a
    text field; a match arm that binds the rest of an owned enum.
 3. **Release.** A first one, with the CI workflows proved on GitHub (4.4).
 4. **Windows and cross-compilation.**
