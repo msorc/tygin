@@ -62,6 +62,7 @@ Expressions: blocks `{ s; s; e }` (last expression is the value),
 `if c { a } else if d { b } else { c }`, `match e { V(x, _) => e, W => { ... } _ => e }`,
 `select { ... }`, calls, `a[i]`, `r.f`, `len(a)`, `e?` (propagate Err/None),
 `+ - * / %` (C truncation; divisor proved `!= 0`), `== != < <= > >=`,
+`x == V` (is `x` the variant `V`, with or without fields: `r == Ok`),
 `&& || !`, `==>`, bitwise on ints `& | ^ ~ << >> >>>` (Rust precedence:
 tighter than comparisons, looser than `+`, so `x & 1 == 0` is `(x & 1)
 == 0`; shift amounts proved in `0..63`; `>>` keeps the sign, `>>>` is

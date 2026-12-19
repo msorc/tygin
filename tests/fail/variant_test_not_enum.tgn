@@ -1,0 +1,4 @@
+// expect: 'Ok' is a variant, but 'x' is int
+fn f(x: int) -> bool = x == Ok
+
+fn main() {}

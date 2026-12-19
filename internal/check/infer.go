@@ -1197,10 +1197,10 @@ func (fs *fstate) wantBool(e syntax.Expr, t Ty) static.Term {
 }
 
 // tagTest checks 'x == V' or 'x != V', where x is a variable holding an
-// enum with payloads or indices (a list, say) and V one of its variants
-// without a payload. It looks at x's tag without moving it, which is
-// what a loop over a list needs: 'while cur != Nil { ... }'. It returns
-// nil for comparisons it does not handle.
+// enum with payloads or indices (a list, say) and V the name of one of
+// its variants, whatever that one's fields hold. It looks at x's tag
+// without moving it, which is what a loop over a list needs: 'while cur !=
+// Nil { ... }'. It returns nil for comparisons it does not handle.
 func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 	if ie, ok := e.L.(*syntax.IndexE); ok {
 		return fs.elemTagTest(e, ie) // linarr.go
@@ -1215,8 +1215,8 @@ func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 	}
 	b := fs.lookupBinding(x.Name)
 	et, ok := b.ty.(TyEnum)
-	if !ok {
-		return nil
+	if !ok || fs.c.enums.at(et.Name).Simple {
+		return nil // an ordinary comparison
 	}
 	return fs.tagTestOf(e, x.Name, et, func() {
 		fs.use(x) // read, not moved: only the tag is looked at
@@ -1229,19 +1229,12 @@ func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 func (fs *fstate) tagTestOf(e *syntax.BinE, name string, et TyEnum, look func()) Ty {
 	c := e.R.(*syntax.VarE)
 	def := fs.c.enums.at(et.Name)
-	if def.Simple {
-		return nil // an ordinary comparison
-	}
 	v := def.variant(c.Name)
 	if v == nil {
 		if fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil {
 			return nil
 		}
 		throw(noVariant(c.Pos, c.Name, def))
-	}
-	if len(v.Fields) > 0 {
-		throw(diag.Errorf(c.Pos, "'%s %s %s' needs a variant without fields, but '%s' has fields", name, e.Op, c.Name, c.Name).
-			Note("use 'match %s { %s => ..., ... }' to look inside", name, patternHint(v)))
 	}
 	look()
 	c.Ctor = ctorRef(v)
@@ -1251,21 +1244,24 @@ func (fs *fstate) tagTestOf(e *syntax.BinE, name string, et TyEnum, look func())
 		is = static.Eq(et.Idx[0], v.tagConst())
 	} else {
 		// The variant is not part of the type. 'is' says it is v: then
-		// v's 'where' holds, and otherwise some other variant's does,
+		// v's 'where' holds, and otherwise some other variant's does, each
 		// with fresh names for that variant's own indices.
 		iv := fs.fresh(name+" == "+v.Name, static.SBool)
 		is = iv
-		fs.assume(static.Implies(iv, fs.variantFacts(v, def.inst(et.Idx))))
+		facts := func(w *VariantDef) static.Term {
+			m := def.inst(et.Idx)
+			for _, l := range w.Locals {
+				m[l.ID] = fs.localVar(w, l, name, fmt.Sprintf("'%s' tested on line %d", name, e.L.Info().Pos.Line))
+			}
+			return fs.variantFacts(w, m)
+		}
+		fs.assume(static.Implies(iv, facts(v)))
 		var others []static.Term
 		for _, w := range def.Variants {
 			if w == v {
 				continue
 			}
-			m := def.inst(et.Idx)
-			for _, l := range w.Locals {
-				m[l.ID] = fs.localVar(w, l, name, fmt.Sprintf("'%s' tested on line %d", name, e.L.Info().Pos.Line))
-			}
-			others = append(others, fs.variantFacts(w, m))
+			others = append(others, facts(w))
 		}
 		if len(others) > 0 {
 			or := others[0]
@@ -1279,6 +1275,19 @@ func (fs *fstate) tagTestOf(e *syntax.BinE, name string, et TyEnum, look func())
 		is = static.Not(is)
 	}
 	return TyBool{is}
+}
+
+// variantName reports whether e names a variant, other than one of an enum
+// like 'enum Color { Red, Green }', whose variants are ordinary values.
+func (fs *fstate) variantName(e syntax.Expr) bool {
+	c, ok := e.(*syntax.VarE)
+	if !ok || fs.lookupBinding(c.Name) != nil {
+		return false
+	}
+	if v := fs.c.variants[c.Name]; v != nil {
+		return !v.Enum.Simple
+	}
+	return fs.c.genVariants[c.Name] != nil
 }
 
 // variantFacts is what holds of a value of variant v, under m (the
@@ -1344,8 +1353,24 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		return TyBool{static.Bin("or", l, r)}
 	}
 	if e.Op == "==" || e.Op == "!=" {
+		if fs.variantName(e.L) && !fs.variantName(e.R) {
+			e.L, e.R = e.R, e.L // Ok == r: a name has no effects to order
+		}
 		if t := fs.tagTest(e); t != nil {
 			return t
+		}
+		if fs.variantName(e.R) && !fs.variantName(e.L) {
+			// a field, an element or a call that gives a copied value
+			lt := fs.placeArg(e.L)
+			if hasErr(lt) {
+				return TyBool{fs.fresh("", static.SBool)}
+			}
+			et, ok := lt.(TyEnum)
+			if !ok || fs.c.archOf(et) != nil {
+				throw(diag.Errorf(e.R.Info().Pos, "'%s' is a variant, but '%s' is %s", e.R.(*syntax.VarE).Name, srcText(e.L), shape(lt)).
+					Note("'x == V' tests which variant of its enum x is"))
+			}
+			return fs.tagTestOf(e, describe(e.L), et, func() {})
 		}
 	}
 	var lt, rt Ty

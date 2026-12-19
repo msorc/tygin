@@ -329,6 +329,24 @@ test fn rules() {
   gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0],"b8":254,"nm":"ab"}""", "(top level): xs and ys must have the same length");
 }
 
+// A rule that asks for a variant with fields is tested by its tag.
+enum target { Anywhere, Floor(to: int) }
+type lift
+  requires p == Floor || n > 0
+{
+  p: target,
+  n: int,
+}
+
+derive Json for target;
+derive Json for lift;
+
+test fn a_rule_about_a_variant() {
+  same[T = lift]("""{"p":{"Floor":{"to":3}},"n":0}""");
+  same[T = lift]("""{"p":"Anywhere","n":1}""");
+  gives[T = lift]("""{"p":"Anywhere","n":0}""", "(top level): must satisfy p == Floor || n > 0");
+}
+
 // ---- Nesting ----
 
 enum chain { End, Link(to: chain) }

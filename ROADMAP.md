@@ -10,8 +10,7 @@ the numbers are its sections.
 
 1. **What the reference service ran into** (`apps/stockroom`), by how much it
    hurt. Needs a
-   design: a run-time test for a variant with fields; invariants over the bytes of a
-   text field; a match arm that binds the rest of an owned enum.
+   design: invariants over the bytes of a text field.
 2. **Release.** A first one, with the CI workflows proved on GitHub (4.4).
 3. **Windows and cross-compilation.**
 

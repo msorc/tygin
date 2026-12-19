@@ -197,7 +197,7 @@ error: array index may be out of bounds
 | `'c.xs' names an array in a payload of 'c': it exists only in proofs` | A payload path read at run time | `match c { Full(xs) => xs[0], ... }`; keep `c.xs` for `requires`/`ensures`/`assert` |
 | `'p.xs' is ambiguous: the variants Left and Right each have a field 'xs'` | Several variants declare the field | Name the variant: `p.Left.xs` |
 | `'j.r.ok' has no static value: the type 'job' does not record ...` | An indexed enum in a record's *field* written without indices (`type job { r: reply }`); a record there is known (`s.b.n`, `len(s.opts)`) | Give the holder an index for it: `type job(ok: bool) { r: reply(ok) }` |
-| `'r.at' names a payload of 'r': it exists only in proofs` | A scalar payload path read at run time | `match r { At(i) => i, ... }` |
+| `'r.at' names a payload of 'r': it exists only in proofs` | A scalar payload path read at run time | `match r { At(i) => i, ... }`; after `if r == At` that one arm is enough |
 | `'f' (called on line N) may write 'o.id', so the caller knows of it only what the 'ensures' of 'f' says` | A callee writes a plain field of a `&` record and promises nothing about it | Add `ensures o.id == ...` to `f` (fields it never writes are kept without one) |
 | `the record literal 'p { ... }' needs parentheses here` | A record literal at the top level of a `match`/`if`/`while`/`for` head | `match (p { x: 1 }) { .. }`; inside brackets (`f(p { x: 1 })`, `a[..]`) it needs none |
 | `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/float/simple-enum array contents |

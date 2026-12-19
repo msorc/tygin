@@ -101,7 +101,7 @@ fn send_all(r: http_request, next: option[own fn() -> option[text]], o: http_cli
         free(out);
         out = Some(Err[T = http_response, E = http_failure](e));
       }
-      Ok(a) => match next_target(r, a, is_some(next), o.redirects) {
+      Ok(a) => match next_target(r, a, next == Some, o.redirects) {
         None => {
           free(out);
           out = Some(Ok[T = http_response, E = http_failure](a));
@@ -216,9 +216,6 @@ fn no_connection(code: int) -> http_failure =
   if code == 110 || code == 60 { HttpTimeout } else { HttpNoConnection(code) }
 
 // ---- Redirects ----
-
-fn is_some(o: &option[own fn() -> option[text]]) -> bool =
-  match o { Some(_) => true, None => false }
 
 // Where the answer a sends the client, or None if it is to be given to the
 // program. once: the body cannot be sent again.

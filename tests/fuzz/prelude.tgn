@@ -24,6 +24,13 @@ enum large {
   Large(code: int),
 }
 
+// An indexed enum: a test of its variant tells about the index only.
+enum sgn(n) {
+  Pos(p: int(v)) where v > 0 && n == v,
+  Neg(m: int(v)) where v < 0 && n == v,
+  Zero where n == 0,
+}
+
 extern struct p2 {
   x: int,
   y: int,
@@ -266,6 +273,9 @@ fn res(c: int, k: int) -> result[int, small] =
   if c == k { Err(Small(k)) } else { Ok(c) }
 
 convert fn widen(e: small) -> large = match e { Small(c) => Large(c) }
+
+fn sign(x: int) -> sgn(x) =
+  if x > 0 { Pos(x) } else if x < 0 { Neg(x) } else { Zero }
 
 fn orec(c: int, v: int) -> option[rec] =
   if c == 0 { None } else { Some(mkrec(c, v)) }

@@ -24,8 +24,7 @@ fn find(a: &arr(int, n), x: int) -> option[int] {
 fn unwrap_or[T: type](o: option[T], d: T) -> T =
   match o { Some(v) => v, None => d }
 
-fn is_some[T: type](o: option[T]) -> bool =
-  match o { Some(_) => true, None => false }
+fn is_some[T: type](o: option[T]) -> bool = o == Some
 
 // option is indexed by its variant, so 'requires o != None' is checked
 // at every call, and the match needs no None arm.

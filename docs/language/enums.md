@@ -300,6 +300,44 @@ For values that may be missing or failed, the generic `option[T]` and
 `result[T, E]` are built in, and `e?` stands for the `match` that passes
 the `None`/`Err` on to the caller: see [Error handling](errors.md).
 
+## Testing the variant
+
+`x == V` and `x != V` ask whether `x` is the variant `V`, whatever its fields
+hold. With fields, `x == Circle(3)`, it is a comparison of whole values
+([below](#equality-and-printing)).
+
+```tygin
+// No Err arm: it cannot happen there.
+fn value_or(r: &result[int, text], other: int) -> int {
+  if r == Ok {
+    match r { Ok(v) => v }
+  } else {
+    other
+  }
+}
+```
+
+- The test reads the tag only. `x` may be owned or borrowed, a variable, a
+  field (`r.state == Failed`) or an array element (`a[i] != None`), and is
+  still there afterwards.
+- Both branches know the answer, also under `&&`, `||` and `!`, in a `while`
+  condition and after a `break` or `continue`: a `match` may leave out the arms
+  that cannot run, and contracts may use the fields (`r.value`). A write to `x`
+  ends that. An array element is read anew each time, so name it to keep the
+  fact: `let e = &a[i]; if e == Some { .. }` (`let e = a[i];` if it is copied).
+- In code `r.value` stays an error: `match` gets at the fields.
+- To deal with one variant of an owned enum and pass the others on, test it
+  first: `if j == Failed { match j { Failed(why) => { free(why); Waiting } } }
+  else { j }`.
+- A call that gives a copied value can be tested as it is (`parse_int(t) !=
+  IsInt`). One that gives a linear value cannot, since nothing would free it:
+  "this temporary result[int, text] would be leaked". Bind it with `let` first.
+- The variant of an indexed enum is not part of its type. The branches know the
+  `where` clause of `V`, or that one of the others holds, so a `match` can leave
+  out an arm if these clauses exclude each other, as in `reply` above.
+
+See `examples/variant_tests.tgn`.
+
 ## Equality and printing
 
 `a == b` and `a != b` work on any enum whose payloads all have `==`: the
@@ -315,7 +353,7 @@ Both sides are only *looked at*: a list, record or other linear value
 named by a variable, a field or an array element is borrowed in place,
 not moved, and can be used afterwards. A linear value that is not a name
 (`a == make()`) would be leaked and is rejected: bind it with `let` and
-free it. A nullary variant (`l == Nil`) is fine. Statically the result
+free it. Statically the result
 is known through the tracked parts: for an enum without indices, the
 tags are equal and, under each variant, its payloads are (so after `if s
 == Circle(3)` a `match` knows `r == 3`), with the same rules as records

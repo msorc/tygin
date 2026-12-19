@@ -227,7 +227,7 @@ fn main() {
 Four pieces make this work:
 
 - **`cur != Nil`** (or `==`) tests the variant of a variable without
-  moving it. The other side must be a variant without fields. The checker
+  moving it ([Testing the variant](enums.md#testing-the-variant)). The checker
   learns that variant's `where` clause (`cur.n == 0`) or, for `!=`, that
   one of the other variants' holds (`cur.n == m + 1` for some `m >= 0`),
   so the `match` in the body needs no `Nil` arm and the code after the
@@ -341,8 +341,8 @@ instances under it. A linear enum can also be a type argument:
   to a node already passed.
 - `print`/`println` and `==` work on linear enums structurally
   (`Cons(1, Cons(2, Nil))`; both sides are only borrowed, see
-  [Enums and match](enums.md)); `x == V` against a variant without
-  fields is the cheap tag test (`cur != Nil`).
+  [Enums and match](enums.md)); `x == V` with only the name of
+  a variant is the cheap tag test (`cur != Nil`, `cur == Cons`).
 
 ## In C
 

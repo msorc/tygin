@@ -1,0 +1,6 @@
+// expect: this temporary option[text] would be leaked
+fn word(c: int) -> option[text] = if c == 0 { None } else { Some(text_of("a")) }
+
+fn f(c: int) -> bool = word(c) == Some
+
+fn main() {}

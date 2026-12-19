@@ -1,0 +1,15 @@
+// expect: this 'match' does not cover 'Ok'
+fn get(c: int) -> result[int, int] = if c == 0 { Ok(c) } else { Err(c) }
+
+fn f(c: int) -> int {
+  var r = get(c);
+  while r == Ok {
+    if c == 1 {
+      break;  // leaves with an Ok
+    }
+    r = get(c);
+  }
+  match r { Err(e) => e }
+}
+
+fn main() {}

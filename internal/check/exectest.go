@@ -326,17 +326,7 @@ func (t *execTest) isVariant(e syntax.Expr) bool {
 	if !ok || t.isName(v.Name) {
 		return false
 	}
-	ed := t.prog.variants[v.Name]
-	return ed != nil && len(variantOf(ed, v.Name).Fields) == 0
-}
-
-func variantOf(ed *syntax.EnumDecl, name string) *syntax.VariantDecl {
-	for i := range ed.Variants {
-		if ed.Variants[i].Name == name {
-			return &ed.Variants[i]
-		}
-	}
-	return nil
+	return t.prog.variants[v.Name] != nil
 }
 
 func (t *execTest) isName(n string) bool {

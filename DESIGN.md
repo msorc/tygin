@@ -671,6 +671,20 @@ must be unreachable under the current facts, so `requires` or a result
 type like `reply(b != 0)` can remove arms without a `_` fallback or a
 runtime check. Arms join like `if` branches.
 
+`x == V` with only a variant's name tests the variant, in code as in contracts
+and whatever V's fields hold; `x is V` would be a second spelling for one
+question. Code compares the tag with a number and moves nothing. For a
+tag-indexed enum the test is the term `tag = V`, so its facts live and die with
+the value's index like any other. An indexed enum has no static tag: the test is
+a fresh bool that implies V's `where`, and its negation the disjunction of the
+others', each with fresh names for the variant's own indices.
+
+`match` has no arm that binds the rest of an owned enum (`other => other`).
+After `if m == A { .. } else { .. }` the else branch owns an `m` known not to be
+an A, which is the same. Most arms that only rebuild their variant change
+the type of the result or stand in a two-variant enum, where there is no rest
+to save arms on. And a misspelled lower-case variant would become a catch-all.
+
 An enum on a cycle of types (`list` inside `list`, `tree`/`forest`), or
 one whose payload holds a linear value, is linear: a heap node, used up
 exactly once. Names in a payload type that are not enum indices (`m` in

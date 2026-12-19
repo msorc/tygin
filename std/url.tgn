@@ -459,7 +459,7 @@ pub fn url_resolve(base: &url, r: &url) -> url {
     free(all);
     p
   };
-  let query = if same && is_none(r.query) {
+  let query = if same && r.query == None {
     copy_option(base.query)
   } else {
     copy_option(r.query)
@@ -475,9 +475,6 @@ pub fn url_resolve(base: &url, r: &url) -> url {
 fn length(t: &text(n)) -> int(n) = len(t)
 
 fn starts_with_slash(t: &text(n)) -> bool = len(t) > 0 && t[0] == 47
-
-fn is_none(o: &option[text]) -> bool =
-  match o { Some(_) => false, None => true }
 
 fn copy_option(o: &option[text]) -> option[text] =
   match o { Some(t) => Some(text_copy(t)), None => None }

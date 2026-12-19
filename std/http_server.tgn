@@ -182,7 +182,7 @@ fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error],
       http_error_response(e)
     }
   };
-  let piped = match a.stream { Some(_) => r.old, None => false };
+  let piped = r.old && a.stream == Some;
   a.close = a.close || r.close || last || piped;
   let head = text_eq(r.method, "HEAD");
   let sent = http_write_response(w, a, head, r.old, wall_time_s(), at_least_0(o.write_ms));

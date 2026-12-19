@@ -1,3 +1,3 @@
 // expect: not every part of it has '=='
 enum shape { Circle(r: str), Dot }
-fn main() { println(Circle("a") == Dot); }
+fn main() { println(Circle("a") == Circle("b")); }

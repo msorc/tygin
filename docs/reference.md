@@ -251,7 +251,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `assume P;` | trusted (in a `trusted fn` only) | [Gradual](language/gradual.md) |
 | `if c { .. } else { .. }` | an expression; each branch knows `c` or `!c` | [Basics](language/basics.md) |
 | `match e { V(x) => .., W => .., _ => .. }` | exhaustive: a missing arm must be proved unreachable | [Enums](language/enums.md#match) |
-| `x == V`, `x != V` | variant test (also on linear enums and `a[i]`) | [Recursive enums](language/recursive-types.md) |
+| `x == V`, `x != V` | is `x` the variant `V`, whatever its fields hold? Reads the tag only, also of linear enums, fields and `a[i]` | [Enums](language/enums.md#testing-the-variant) |
 | `while c invariant I decreases m { .. }` | a loop (several `invariant`s allowed; the bounds of counters are [inferred](language/loops.md#what-you-need-not-write)) | [Loops](language/loops.md#while) |
 | `for i in lo..hi invariant I { .. }` | a counted loop; `rev`, `step s` | [Loops](language/loops.md#for) |
 | `parallel for i in lo..hi owns a[i], b[l..h] ensures P { .. }` | iterations on every core, each touching only the parts it owns (proved disjoint); `P` holds for every iteration afterwards; `old(a)` is `a` when the loop started | [Parallel loops](language/parallel.md) |

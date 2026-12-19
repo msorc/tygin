@@ -884,10 +884,8 @@ fn host_ok(t: &text(n)) -> bool =
     let u = f"http://{t}";
     let r = match url_parse(u) {
       Ok(x) => {
-        let only = length(x.path) == 0 && length(x.host) > 0
-          && match x.user { Some(_) => false, None => true }
-          && match x.query { Some(_) => false, None => true }
-          && match x.fragment { Some(_) => false, None => true };
+        let only = length(x.path) == 0 && length(x.host) > 0 && x.user == None
+          && x.query == None && x.fragment == None;
         free(x);
         only
       }

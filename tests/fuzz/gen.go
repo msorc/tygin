@@ -96,7 +96,7 @@ var tags = []string{"Ea", "Eb", "Ec"}
 // kindNames are the vars a program may have, in a fixed order: what a seed
 // gives depends on it.
 var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "g", "tg", "x", "l", "it", "tr",
-	"h", "o", "oe", "rs", "bg", "j", "v", "bx", "d", "tx"}
+	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx"}
 
 var kinds map[string]*kind
 
@@ -276,6 +276,12 @@ func init() {
 				}}},
 			writes: func(g *gen, v int) []string {
 				return []string{sf("rs = Ok(%d);", v), sf("rs = Err(Small(%d));", v), sf("rs = res(c, %d);", v)}
+			}},
+		"sg": {decl: func(g *gen) string { return sf("var sg = sign(%d);", g.val()-1) }, only: notCaptured,
+			places: []place{{of: "sg", show: "match sg { Pos(y) => print(y), Neg(y) => print(y), Zero => print(0) }",
+				claim: func(w string) string { return "sg.n == " + w }}},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("sg = sign(%d);", v-1), sf("sg = sign(c - %d);", v), sf("sg = Pos(%d);", v+1), sf("sg = Neg(%d);", -1-v), "sg = Zero;"}
 			}},
 		"bg": {decl: lit("var bg = mkbig(%d);"), free: "free(bg);", param: "&big",
 			places: append(append(append(rowPlaces("bg", "bg.g"), arrPlaces("bg", "bg.t.0", "")...),
@@ -650,7 +656,7 @@ func (g *gen) loop() []*node {
 
 func (g *gen) compound() *node {
 	v := g.val()
-	switch g.r.Intn(27) {
+	switch g.r.Intn(31) {
 	case 0, 1:
 		return branch([]string{sf("if c == %d {", v), "}"}, g.few())
 	case 2, 3:
@@ -716,6 +722,10 @@ func (g *gen) compound() *node {
 		return branch([]string{sf("if c == %d { ", 70+v), " abort(\"no\"); }"}, []*node{g.write()})
 	case 18, 19, 20:
 		return g.bareLoop()
+	case 27, 28, 29, 30:
+		if n := g.variantTest(v); n != nil {
+			return n
+		}
 	case 24, 25, 26:
 		if n := g.viewLoop(); n != nil {
 			return n
@@ -726,6 +736,59 @@ func (g *gen) compound() *node {
 		}
 	}
 	return branch([]string{"{", "}"}, g.few())
+}
+
+// tested are the places whose variant a program tests, each with its
+// variants and, if it is copied, the arms of a 'match' on it.
+var tested = map[string]struct {
+	at       string
+	variants []string
+	arms     []string
+}{
+	"o":  {"o", []string{"None", "Some"}, []string{"None => 0", "Some(y) => y"}},
+	"oe": {"oe", []string{"None", "Some"}, nil},
+	"rs": {"rs", []string{"Ok", "Err"}, []string{"Ok(y) => y", "Err(y) => 0"}},
+	"sg": {"sg", []string{"Pos", "Neg", "Zero"}, []string{"Pos(y) => y", "Neg(y) => y", "Zero => 0"}},
+	"l":  {"l", []string{"Nil", "Cons"}, nil},
+	"bg": {"bg.o", []string{"None", "Some"}, []string{"None => 0", "Some(y) => y"}},
+}
+
+// variantTest is an 'if' or a 'while' on the variant of a part of the state.
+// Right after the test a 'match' leaves out the arms that cannot run.
+func (g *gen) variantTest(v int) *node {
+	var of []string
+	for _, k := range g.state {
+		if tested[k].at != "" {
+			of = append(of, k)
+		}
+	}
+	if len(of) == 0 {
+		return nil
+	}
+	t := tested[g.pick(of)]
+	i := g.r.Intn(len(t.variants))
+	is, not := "", ""
+	if t.arms != nil {
+		is = sf(" { let z1 = match %s { %s }; }", t.at, t.arms[i])
+		not = sf(" { let z1 = match %s { %s }; }", t.at, strings.Join(slices.Delete(slices.Clone(t.arms), i, i+1), ", "))
+	}
+	w := t.variants[i]
+	yes := g.pick([]string{sf("%s == %s", t.at, w), sf("%s == %s", w, t.at), sf("!(%s != %s)", t.at, w)})
+	switch g.r.Intn(5) {
+	case 0: // what the right side of '&&' knows, and neither branch of '||'
+		return branch([]string{sf("if c != %d && %s {%s", v, yes, is), sf("} else if c == %d || %s {", v, yes), "} else {" + not, "}"},
+			g.few(), append(g.few(), g.some()), append(g.few(), g.some()))
+	case 1:
+		k := g.id()
+		return branch([]string{sf("{ var i%d = 0; while i%d < 2 && %s%s i%d = i%d + 1;%s", k, k, yes, g.invariant(""), k, k, is), "}", "}"},
+			g.loop(), []*node{g.some()})
+	case 2:
+		return branch([]string{sf("if %s != %s {%s", t.at, w, not), "} else {" + is, "}"}, append(g.few(), g.some()), append(g.few(), g.some()))
+	case 3: // a test whose value outlives what it tested
+		k := g.id()
+		return branch([]string{sf("{ let b%d = %s;", k, yes), sf(" if b%d {", k), "} }"}, g.few(), append(g.few(), g.some()))
+	}
+	return branch([]string{sf("if %s {%s", yes, is), "} else {" + not, "}"}, append(g.few(), g.some()), append(g.few(), g.some()))
 }
 
 // borrow is a block where a local names a part of the state, which

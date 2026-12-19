@@ -1,0 +1,6 @@
+// expect: 'Some' is not a variant of result[int, int]
+type job { done: result[int, int] }
+
+fn f(j: &job) -> bool = j.done == Some
+
+fn main() {}

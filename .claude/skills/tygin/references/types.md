@@ -178,6 +178,14 @@ fn main() {
   a linear temporary (`l == make()`) is rejected as a leak: bind it.
   An enum that holds an array, record, text or linear enum, or is
   recursive, is linear.
+- `x == V`, `x != V` with only the variant's name test which variant `x` is
+  (`r == Ok`, `o == Some`, `s.state == Failed`), without moving it: do not
+  write a `match` that gives `true` and `false`. Both branches know the
+  answer: `if r == Ok { match r { Ok(v) => v } } else { 0 }`. To take one
+  variant of an owned enum and pass the others on: `if j == Failed { match j
+  { Failed(w) => { free(w); Waiting } } } else { j }`. A field is still read
+  by `match`, not `r.value`. Name an array element first (`let e = &a[i];`),
+  and a call that gives a linear value (`let r = parse(t);`).
 - `match` must cover every variant that is not *proved* impossible; `_`
   is a catch-all (not allowed on owned linear enums, which must list
   every variant and use up the fields).

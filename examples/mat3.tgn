@@ -84,12 +84,7 @@ fn inverts(a: mat3, eps: float) -> bool {
   }
 }
 
-fn has_inverse(a: mat3) -> bool {
-  match mat3_inverse(a) {
-    Some(_) => true,
-    None => false,
-  }
-}
+fn has_inverse(a: mat3) -> bool = mat3_inverse(a) == Some
 
 // Whether q goes through its matrix and comes back as the same rotation.
 fn round_trip(q: quat) -> bool {
@@ -99,12 +94,7 @@ fn round_trip(q: quat) -> bool {
   }
 }
 
-fn is_rotation(a: mat3) -> bool {
-  match mat3_to_quat(a) {
-    Some(_) => true,
-    None => false,
-  }
-}
+fn is_rotation(a: mat3) -> bool = mat3_to_quat(a) == Some
 
 // The inertia tensor of a point of mass m at p about the origin: m *
 // (dot(p, p) * identity - outer(p, p)).

@@ -35,6 +35,10 @@ fn serve(p: int) -> result[int, bad_port] {
 }
 ```
 
+`r == Ok`, `r != Ok` and `o == Some` test which variant a value is, in code as
+in contracts, without moving it; a `match` after that needs the remaining arms
+only ([Testing the variant](enums.md#testing-the-variant)).
+
 ## The `?` operator
 
 A chain of fallible steps written with `match` nests one level per

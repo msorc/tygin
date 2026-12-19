@@ -175,9 +175,9 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   `replace`. A record element is written in place (`a[i].price = v`,
   `a[i].items[k] = v`), but nothing is known about it afterwards (each
   read is fresh), so `a[i].items[k]` with `k` past what the invariant
-  promises needs a check. `a[i] == V` works only when `a` is a variable;
-  a borrowed `match` on `a[i]` may not change `a` at all in its arms,
-  even at another index.
+  promises needs a check, and a `match a[i]` after `if a[i] == V` needs all
+  arms (name the element first: `let e = &a[i];`). A borrowed `match` on
+  `a[i]` may not change `a` at all in its arms, even at another index.
 - **Arrays of arrays**: the rows' contents are tracked only for rows of
   ints, fixed widths, u64s, i128s, simple enums and texts (their lengths); rows
   of bools, floats, structs, strs, payload enums, records and rows are known by
@@ -265,7 +265,9 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   an indexed enum in a field written without them (`r: reply`), and the
   inner values of a recursive enum (`l.tail.head`). The range of a
   `nat` or `u8` payload is known in the `match` arm, not from the path
-  (`r.code <= 255` in a contract has to be stated). An enum field
+  (`r.code <= 255` in a contract has to be stated). A test `x == V` of an
+  indexed enum tells only the `where` clauses: if those of two variants
+  can hold together, a `match` after it still needs both arms. An enum field
   without an index for its variant keeps its variant and payloads
   between reads in a function; a callee that takes the record learns
   which variant only from a contract.

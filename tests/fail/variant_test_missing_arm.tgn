@@ -1,0 +1,12 @@
+// expect: this 'match' does not cover 'Quit'
+enum event { Click(x: int), Key(code: int), Quit }
+
+fn f(e: event) -> int {
+  if e == Click {
+    0
+  } else {
+    match e { Key(c) => c }
+  }
+}
+
+fn main() {}

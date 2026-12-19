@@ -321,14 +321,11 @@ test fn a_shelf_has_an_end() {
   refused(stock_receive(a_stock(MAX_UNITS - 1, 0), 2), TooMany(MAX_UNITS - 1));
 }
 
-fn is_stock(on_hand: int, reserved: int) -> bool =
-  match stock_of(on_hand, reserved) {
-    Some(s) => {
-      free(s);
-      true
-    }
-    None => false,
-  }
+fn is_stock(on_hand: int, reserved: int) -> bool {
+  let s = stock_of(on_hand, reserved);
+  defer free(s);
+  s == Some
+}
 
 test fn numbers_that_are_no_stock_are_refused() {
   expect(is_stock(2, 2));
@@ -337,14 +334,11 @@ test fn numbers_that_are_no_stock_are_refused() {
   expect(!is_stock(5, -1));
 }
 
-fn is_sku(t: text) -> bool =
-  match sku_parse(t) {
-    Ok(s) => {
-      free(s);
-      true
-    }
-    Err(_) => false,
-  }
+fn is_sku(t: text) -> bool {
+  let r = sku_parse(t);
+  defer free(r);
+  r == Ok
+}
 
 test fn a_code_has_32_bytes_at_most_and_no_odd_ones() {
   expect(is_sku(f"PEN-01"));

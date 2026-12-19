@@ -207,7 +207,9 @@ function, one with `&` parameters, an `own fn`, a `once fn`, a closure
 inside a closure, a spawned task), some of them `checked`. Its state is a
 few vars of different kinds, its body random statements that write them in
 every way the language has, through views `a[i..j]` too, and at some points
-(probes) it prints them, also through borrowed locals.
+(probes) it prints them, also through borrowed locals. Tests of a variant
+(`rs == Ok`) stand around some, followed by a `match` without the arms that
+cannot run.
 
 The oracle needs nothing from the compiler but `check -json` (`run.go`):
 

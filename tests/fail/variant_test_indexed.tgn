@@ -1,0 +1,13 @@
+// expect: cannot prove: n == m
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn f(x: &list(n), y: &list(m)) {
+  if x == Cons && y == Cons {
+    assert n == m;  // their tails have lengths of their own
+  }
+}
+
+fn main() {}

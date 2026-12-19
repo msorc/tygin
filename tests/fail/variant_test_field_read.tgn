@@ -1,0 +1,4 @@
+// expect: 'r.value' names a payload of 'r': it exists only in proofs
+fn f(r: result[int, int]) -> int { if r == Ok { r.value } else { 0 } }
+
+fn main() {}

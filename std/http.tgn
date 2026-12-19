@@ -364,9 +364,7 @@ pub fn http_split_target(t: &text(n)) -> option[(text, text, text)] {
 
 fn split_url(u: &url) -> option[(text, text, text)] {
   let web = text_eq(u.scheme, "http") || text_eq(u.scheme, "https");
-  let named = match u.user { Some(_) => true, None => false };
-  let marked = match u.fragment { Some(_) => true, None => false };
-  if !web || named || marked || length(u.host) == 0 {
+  if !web || u.user == Some || u.fragment == Some || length(u.host) == 0 {
     None
   } else {
     let path = if length(u.path) == 0 {

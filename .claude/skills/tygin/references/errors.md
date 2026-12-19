@@ -103,6 +103,9 @@ fn main() {
 }
 ```
 
+`r == Ok`, `r != Ok`, `o == Some` test the variant without moving the value;
+a `match` in either branch needs only the arms that are left.
+
 `?` also works where code may not run or runs often, with the facts of
 the code written out: `let v = if i < n { f(i)? } else { 0 };`,
 `while i < len(a) && check(a, i)? < 10 { .. }`. Not in a loop's

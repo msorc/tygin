@@ -245,7 +245,7 @@ func (fs *fstate) matchElemWrites(e *syntax.MatchE, root *binding, mark int) {
 }
 
 // elemTagTest checks 'a[i] == V' or 'a[i] != V' for an array of a linear
-// enum and a variant V without fields: it borrows the element and looks
+// enum and a variant V: it borrows the element and looks
 // at its tag only. Other comparisons are left to binary (nil).
 func (fs *fstate) elemTagTest(e *syntax.BinE, ie *syntax.IndexE) Ty {
 	c, ok := e.R.(*syntax.VarE)

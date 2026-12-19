@@ -1154,10 +1154,15 @@ func (g *gen) expr0(e syntax.Expr) string {
 			return g.structOrd(e) // structural.go
 		}
 		if rt := e.L.Info().RT; rt != nil && rt.Kind == syntax.REnum {
+			dot := "."
 			if g.boxed[rt.Name] { // a heap node: 'cur != Nil' reads its tag
-				return fmt.Sprintf("((%s)->tag %s (%s)->tag)", g.expr(e.L), e.Op, g.expr(e.R))
+				dot = "->"
 			}
-			return fmt.Sprintf("((%s).tag %s (%s).tag)", g.expr(e.L), e.Op, g.expr(e.R))
+			if v, ok := e.R.(*syntax.VarE); ok && v.Ctor != nil {
+				// x == V, V with or without fields: only x's tag is read
+				return fmt.Sprintf("((%s)%stag %s %d)", g.expr(e.L), dot, e.Op, v.Ctor.Tag)
+			}
+			return fmt.Sprintf("((%s)%stag %s (%s)%stag)", g.expr(e.L), dot, e.Op, g.expr(e.R), dot)
 		}
 		if e.Op == "==>" {
 			return fmt.Sprintf("(!%s || %s)", g.expr(e.L), g.expr(e.R))

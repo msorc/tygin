@@ -1,0 +1,146 @@
+// 'x == V' asks which variant x is, whatever the fields of V hold. It reads
+// the tag only, so x may be owned or borrowed and is still there after it.
+// Both branches know the answer: a 'match' needs no arm that cannot run.
+
+type ticket {
+  pub seat: text,
+  pub paid: result[int, text],
+}
+
+enum job {
+  Waiting,
+  Running(pid: int),
+  Failed(why: text),
+}
+
+enum reading(v) {
+  Above(by: int(v)) where v > 0,
+  Below(by: int(b)) where v < 0 && v == -b,
+  Level where v == 0,
+}
+
+enum tree { Leaf, Node(left: tree, v: int, right: tree) }
+
+impl ticket {
+  fn ticket_new(seat: text, paid: result[int, text]) -> ticket {
+    ticket { seat: seat, paid: paid }
+  }
+}
+
+// No Err arm: the test rules it out.
+fn paid_or(r: &result[int, text], other: int) -> int {
+  if r == Ok {
+    match r { Ok(v) => v }
+  } else {
+    other
+  }
+}
+
+fn unpaid(ts: &arr(ticket, n)) -> int {
+  var k = 0;
+  for i in 0..n {
+    if ts[i].paid != Ok {  // a field of an element
+      k += 1;
+    }
+  }
+  k
+}
+
+// An owned value: the arm moves the text out, and the other branch, which
+// knows that j is not a Failed, passes j on.
+fn forget_failure(j: job) -> (r: job)
+  ensures r != Failed
+{
+  if j == Failed {
+    match j {
+      Failed(why) => {
+        free(why);
+        Waiting
+      }
+    }
+  } else {
+    j
+  }
+}
+
+// A test of an indexed enum tells what the variants' 'where' clauses say.
+fn at_least_zero(r: reading(v)) -> (x: int)
+  ensures x >= 0 && x >= v
+{
+  if r == Above {
+    match r { Above(by) => by }
+  } else {
+    0  // v <= 0
+  }
+}
+
+// How long the path along the left sides is.
+fn left_depth(t: &tree) -> int {
+  var cur = t;
+  var depth = 0;
+  while cur == Node {
+    match cur {
+      Node(left, v, right) => {
+        cur = left;
+      }
+    }
+    if depth < 1_000_000 {
+      depth += 1;
+    }
+  }
+  depth
+}
+
+// Reads the numbers until the first that is none.
+fn leading_numbers(words: &arr(text, n)) -> int {
+  var k = 0;
+  for i in 0..n {
+    if parse_int(words[i]) != IsInt {  // a copied value needs no name
+      break;
+    }
+    k += 1;
+  }
+  k
+}
+
+fn main() {
+  var ts = arr_empty[T = ticket](2);
+  ts = arr_push(ts, ticket_new(text_of("A1"), Ok(30)));
+  ts = arr_push(ts, ticket_new(text_of("A2"), Err(text_of("card refused"))));
+  println(paid_or(ts[0].paid, 0));  // 30
+  println(paid_or(ts[1].paid, 0));  // 0
+  println(unpaid(ts));              // 1
+  free(ts);
+
+  let t = Node(Node(Leaf, 1, Leaf), 2, Leaf);
+  println(left_depth(t));  // 2
+  free(t);
+
+  let j = forget_failure(Failed(text_of("out of memory")));
+  println(j == Waiting);  // true
+  free(j);
+}
+
+test fn a_failure_is_forgotten_and_nothing_else() {
+  let j = forget_failure(Running(7));
+  expect(j == Running);
+  free(j);
+}
+
+test fn readings() {
+  let r = Above(3);
+  expect(r == Above);
+  expect(r == Above(3) && r != Above(4));  // with the fields: compares values
+  expect_eq(at_least_zero(r), 3);
+  expect_eq(at_least_zero(Below(2)), 0);
+  expect_eq(at_least_zero(Level), 0);
+}
+
+test fn numbers_stop_at_a_word() {
+  var ws = arr_empty[T = text](3);
+  ws = arr_push(ws, text_of("1"));
+  ws = arr_push(ws, text_of("x"));
+  ws = arr_push(ws, text_of("2"));
+  expect_eq(leading_numbers(ws), 1);
+  free(ws);
+}

@@ -34,8 +34,8 @@ fn area3(s: shape) -> (a: int) ensures a >= 0 =
     Dot => 0,
   }
 
-fn is_round(s: shape) -> bool =
-  match s { Circle(_) => true, _ => false }
+// 's == Circle' looks at the variant only; 's == Circle(3)' compares values.
+fn is_round(s: shape) -> bool = s == Circle
 
 // Payload fields may themselves be enums.
 enum event { Moved(from: State, to: State), Note(code: int) }

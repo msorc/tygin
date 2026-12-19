@@ -404,8 +404,7 @@ learns fresh, with the enum's invariant. The rules:
 
 - **`a[i]` borrows the element in place**, like a field `r.f` of a
   record. `match a[i] { ... }` is a borrowed match (its payload parts are
-  read-only), `a[i] == V` tests the tag against a variant `V` without
-  fields, and `f(a[i])` lends it to a `&` parameter (`length(lists[i])`).
+  read-only), `a[i] == V` tests whether it is the variant `V`, and `f(a[i])` lends it to a `&` parameter (`length(lists[i])`).
   Using it by value is an error: "cannot move an element out of the array".
 - **`replace(a, i, v)`** moves `v` into slot `i` and returns the old
   element, owned (it requires `0 <= i < len(a)`, proved like any index).

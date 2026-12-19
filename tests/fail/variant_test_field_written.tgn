@@ -1,0 +1,19 @@
+// expect: this 'match' does not cover 'Err'
+type job { done: result[int, int] }
+
+impl job {
+  fn fail(j: &job) {
+    j.done = Err(1);
+  }
+}
+
+fn f(j: &job) -> int {
+  if j.done == Ok {
+    fail(j);
+    match j.done { Ok(v) => v }
+  } else {
+    0
+  }
+}
+
+fn main() {}

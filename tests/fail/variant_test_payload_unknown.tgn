@@ -1,0 +1,8 @@
+// expect: cannot prove: r.value > 0
+fn f(r: result[int, int]) {
+  if r == Ok {
+    assert r.value > 0;  // the test says nothing about the fields
+  }
+}
+
+fn main() {}

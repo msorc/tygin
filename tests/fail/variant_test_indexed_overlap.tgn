@@ -1,0 +1,12 @@
+// expect: this 'match' does not cover 'Low'
+enum side(n: int) { Low(a: int) where n < 10, High(b: int) where n > 5 }
+
+fn f(x: side(n)) -> int {
+  if x == High {
+    match x { High(b) => b }  // n > 5 does not rule out a Low
+  } else {
+    0
+  }
+}
+
+fn main() {}

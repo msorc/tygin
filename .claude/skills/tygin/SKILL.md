@@ -363,7 +363,7 @@ In invariants and contracts `v.n` is the size, `v.data[k]` an element.
   64`, capital first letter) or method-name lookup by type: `v.vec_push(x)` is
   just `vec_push(v, x)`.
 - Failure is a `result[T, E]` (`Ok`, `Err`) or `option[T]` (`Some`, `None`),
-  passed on with `?`. Without a value to give: `result[unit, E]`, `Ok(())`.
+  passed on with `?`, tested with `r == Ok`. Without a value to give: `result[unit, E]`, `Ok(())`.
 - The last expression without `;` is the value of a block; `x += 1` is a
   statement; `if` and `match` are expressions.
 - A loop body cannot use up a linear value from outside, except a `var` that it
