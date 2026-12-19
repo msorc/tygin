@@ -1,7 +1,21 @@
-// JSON: values, a parser with positions in its errors, printers and
-// accessors. A json value is a linear enum: it owns its texts and
-// children, so every parsed value is freed with json_free(v) (or
-// returned, or taken apart by a match).
+// JSON: your types with 'derive Json for T;', and untyped json values.
+//
+// For records and enums of your own, derive writes the parser and the printer:
+//
+//   type line { sku: text, count: int, note: option[text] }
+//   derive Json for line { count as "itemCount" }
+//
+//   json_encode(x)               // {"sku":"A1","itemCount":2,"note":null}
+//   json_decode[T = line](t)     // result[line, decode_error]
+//
+// Fields may be int, bool, text, float, option, vec, arr and other types with a
+// derive line. A decode_error has the path of the wrong value
+// (".items[3].itemCount") and why.
+//
+// The rest is for documents without a fixed shape: values, a parser with
+// positions in its errors, printers and accessors. A json value is a linear
+// enum: it owns its texts and children, so every parsed value is freed with
+// json_free(v) (or returned, or taken apart by a match).
 //
 // The indices are sizes: a json(s) has s nodes below its root, so the
 // printers, clone and the accessors provably terminate. The parser
