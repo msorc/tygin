@@ -43,7 +43,9 @@ fn main() {
 
 `http_run` serves until SIGTERM or SIGINT, lets the requests under way end
 and returns. [`examples/http_orders.tgn`](../../examples/http_orders.tgn) is
-a whole service with a store in memory, its own client and tests.
+a whole service with a store in memory, its own client and tests;
+[A service, from end to end](../service.md) is one in several files, over
+SQLite.
 
 ## Requests and responses
 
@@ -135,8 +137,12 @@ fn main() {
 ```
 
 In this shape a function takes the state and gives it back, and the closure
-only keeps it, so the function can be tested without a network. A slow handler holds up all the others here,
-while reading requests and sending responses go on side by side.
+only keeps it, so the function can be tested without a network. If the state
+is a record that handlers only borrow, such as one with a
+[database](sqlite.md), the closure is `|r: &http_request| answer(a, r)`, as in
+[`apps/stockroom/handlers.tgn`](../../apps/stockroom/handlers.tgn). A slow
+handler holds up all the others here, while reading requests and sending
+responses go on side by side.
 
 ## The server
 

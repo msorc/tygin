@@ -1,0 +1,357 @@
+// The rules of the stockroom, as pure functions: no SQL, no HTTP, no clock.
+//
+// The rule that matters is 'in_stock': what is reserved is there. It is
+// stated once, as the invariant of 'stock', so a stock that breaks it cannot
+// be made, by this file or by any other. The functions that change a stock
+// use the old one up, so nobody can go on with a count that is out of date,
+// and their contracts say what they did to both numbers.
+import "std/text"
+
+// The most units that one item can have, and one order can ask for.
+pub const MAX_UNITS = 1_000_000_000
+
+pub const MAX_SKU = 32
+
+pub const MAX_NAME = 200
+
+// What is reserved is there, and no count is negative.
+pub spec fn in_stock(on_hand: int, reserved: int) -> bool =
+  0 <= reserved && reserved <= on_hand && on_hand <= MAX_UNITS
+
+pub spec fn is_units(n: int) -> bool = 1 <= n && n <= MAX_UNITS
+
+// Why a request was refused.
+pub enum refusal {
+  BadSku,
+  BadName,
+  BadUnits(asked: int),
+  TooFew(asked: int, available: int),
+  TooMany(on_hand: int),
+  Closed(now: phase),
+}
+
+pub fn refusal_text(r: refusal) -> text =
+  match r {
+    BadSku => text_of("a code has 1 to 32 of A-Z, 0-9 and '-'"),
+    BadName => text_of("a name has 1 to 200 bytes"),
+    BadUnits(asked) => f"units is {asked}, not in 1..{MAX_UNITS}",
+    TooFew(asked, available) => f"{asked} units asked for, {available} available",
+    TooMany(on_hand) => f"there is no room: {on_hand} units on hand, {MAX_UNITS} at most",
+    Closed(now) => f"the reservation is {phase_name(now)} already",
+  }
+
+// ---- Item codes ----
+
+pub spec fn sku_byte(b: int) -> bool =
+  65 <= b && b <= 90 || 48 <= b && b <= 57 || b == 45
+
+pub spec fn sku_bytes(t: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> sku_byte(t[k])
+
+// A code of 1 to 32 bytes A-Z, 0-9 and '-', so it is safe in a path or a log.
+// An invariant cannot speak of the bytes of a text field, so 'sku_make' asks
+// for them, and only the functions of this impl can make a sku.
+pub type sku(n)
+  requires 1 <= n && n <= MAX_SKU
+{
+  pub code: text(n),
+}
+
+impl sku {
+  fn sku_make(t: text(n)) -> sku(n)
+    requires 1 <= n && n <= MAX_SKU && sku_bytes(t, n)
+  = sku { code: t }
+
+  // sku_parse uses t up.
+  pub fn sku_parse(t: text) -> result[sku, refusal] {
+    if 1 <= len(t) && len(t) <= MAX_SKU && all_sku_bytes(t) {
+      Ok(sku_make(t))
+    } else {
+      free(t);
+      Err(BadSku)
+    }
+  }
+
+  pub fn sku_copy(s: &sku(n)) -> sku(n) =
+    sku { code: text_copy(s.code) }
+}
+
+fn all_sku_bytes(t: &text(n)) -> (r: bool)
+  ensures r == sku_bytes(t, n)
+{
+  var i = 0;
+  while i < n && is_sku_byte(t[i])
+    invariant 0 <= i && i <= n && sku_bytes(t, i)
+    decreases n - i
+  {
+    i += 1;
+  }
+  i == n
+}
+
+fn is_sku_byte(b: int) -> (r: bool)
+  ensures r == sku_byte(b)
+= b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 45
+
+// ---- Orders: what a client asks for ----
+
+// Some units of one item, as a delivery or as something to reserve. Whoever
+// has an order has a number of units that is in range.
+pub type order
+  requires is_units(units)
+{
+  pub item: sku,
+  pub units: int,
+}
+
+impl order {
+  // order_new uses item up.
+  pub fn order_new(item: sku, units: int) -> (r: result[order, refusal])
+    ensures r == Ok ==> r.value.units == units
+  {
+    if 1 <= units && units <= MAX_UNITS {
+      Ok(order { item: item, units: units })
+    } else {
+      free(item);
+      Err(BadUnits(units))
+    }
+  }
+
+  pub fn order_parts(o: order) -> (item: sku, units: int)
+    ensures is_units(units) && units == o.units
+  {
+    let order { item, units } = o;
+    (item, units)
+  }
+}
+
+// ---- Stock ----
+
+// The units of one item: on_hand are on the shelf, and reserved of them are
+// promised to someone.
+pub type stock
+  requires in_stock(on_hand, reserved)
+{
+  pub on_hand: int,
+  pub reserved: int,
+}
+
+impl stock {
+  // stock_of makes a stock of two numbers from outside, if they are one.
+  pub fn stock_of(on_hand: int, reserved: int) -> (r: option[stock])
+    ensures (r == Some) == in_stock(on_hand, reserved)
+    ensures r == Some ==> r.value.on_hand == on_hand && r.value.reserved == reserved
+  {
+    if 0 <= reserved && reserved <= on_hand && on_hand <= MAX_UNITS {
+      Some(stock { on_hand: on_hand, reserved: reserved })
+    } else {
+      None
+    }
+  }
+
+  // stock_receive puts delivered units on the shelf.
+  pub fn stock_receive(s: stock, units: int) -> (r: result[stock, refusal])
+    requires is_units(units)
+    ensures (r == Ok) == (s.on_hand + units <= MAX_UNITS)
+    ensures r == Ok ==> r.value.on_hand == s.on_hand + units && r.value.reserved == s.reserved
+  {
+    let stock { on_hand, reserved } = s;
+    if units <= MAX_UNITS - on_hand {
+      Ok(stock { on_hand: on_hand + units, reserved: reserved })
+    } else {
+      Err(TooMany(on_hand))
+    }
+  }
+
+  // stock_reserve promises units, which it does exactly if so many are there
+  // that nobody else was promised.
+  pub fn stock_reserve(s: stock, units: int) -> (r: result[stock, refusal])
+    requires is_units(units)
+    ensures (r == Ok) == (units <= s.on_hand - s.reserved)
+    ensures r == Ok ==> r.value.on_hand == s.on_hand && r.value.reserved == s.reserved + units
+  {
+    let stock { on_hand, reserved } = s;
+    if units <= on_hand - reserved {
+      Ok(stock { on_hand: on_hand, reserved: reserved + units })
+    } else {
+      Err(TooFew(units, on_hand - reserved))
+    }
+  }
+
+  // stock_ship takes reserved units off the shelf.
+  pub fn stock_ship(s: stock, units: int) -> (r: stock)
+    requires is_units(units) && units <= s.reserved
+    ensures r.on_hand == s.on_hand - units && r.reserved == s.reserved - units
+  {
+    let stock { on_hand, reserved } = s;
+    stock { on_hand: on_hand - units, reserved: reserved - units }
+  }
+
+  // stock_cancel lets reserved units be sold to others.
+  pub fn stock_cancel(s: stock, units: int) -> (r: stock)
+    requires is_units(units) && units <= s.reserved
+    ensures r.on_hand == s.on_hand && r.reserved == s.reserved - units
+  {
+    let stock { on_hand, reserved } = s;
+    stock { on_hand: on_hand, reserved: reserved - units }
+  }
+}
+
+pub fn stock_available(s: &stock) -> (r: int)
+  ensures r == s.on_hand - s.reserved && 0 <= r && r <= MAX_UNITS
+= s.on_hand - s.reserved
+
+// ---- Items ----
+
+pub type item
+  requires 1 <= len(name) && len(name) <= MAX_NAME
+{
+  pub code: sku,
+  pub name: text,
+  pub stock: stock,
+}
+
+impl item {
+  // item_new uses all three up.
+  pub fn item_new(code: sku, name: text, stock: stock) -> result[item, refusal] {
+    if 1 <= len(name) && len(name) <= MAX_NAME {
+      Ok(item { code: code, name: name, stock: stock })
+    } else {
+      free(code);
+      free(name);
+      free(stock);
+      Err(BadName)
+    }
+  }
+
+  // item_stock is the stock alone.
+  pub fn item_stock(i: item) -> stock {
+    let item { code, name, stock } = i;
+    free(code);
+    free(name);
+    stock
+  }
+}
+
+// ---- Reservations ----
+
+pub enum phase { Held, Shipped, Cancelled }
+
+pub fn phase_name(p: phase) -> str =
+  match p { Held => "held", Shipped => "shipped", Cancelled => "cancelled" }
+
+// phase_of reads what phase_name gives.
+pub fn phase_of(t: &text(n)) -> option[phase] =
+  if text_is(t, "held") {
+    Some(Held)
+  } else if text_is(t, "shipped") {
+    Some(Shipped)
+  } else if text_is(t, "cancelled") {
+    Some(Cancelled)
+  } else {
+    None
+  }
+
+// Units of an item that are promised. The phase is in the type: what takes a
+// reservation(Held) cannot be given one that is closed.
+pub type reservation(p: phase)
+  requires is_units(units)
+{
+  pub id: int,
+  pub item: sku,
+  pub units: int,
+  pub now: phase(p),
+}
+
+impl reservation {
+  pub fn reservation_new(id: int, o: order) -> (r: reservation(Held))
+    ensures r.id == id && r.units == o.units
+  {
+    let (item, units) = order_parts(o);
+    reservation { id: id, item: item, units: units, now: Held }
+  }
+
+  pub fn reservation_close(r: reservation(Held), to: phase) -> (c: reservation(to))
+    requires to != Held
+    ensures c.id == r.id && c.units == r.units
+  {
+    let reservation { id, item, units } = r;
+    reservation { id: id, item: item, units: units, now: to }
+  }
+}
+
+// ---- Tests ----
+
+// The proofs cover the counting; the tests show the rules in use, and what
+// the types say nothing about: which text is a code, which refusal comes.
+
+fn a_stock(on_hand: int, reserved: int) -> (s: stock)
+  requires in_stock(on_hand, reserved)
+  ensures s.on_hand == on_hand && s.reserved == reserved
+= match stock_of(on_hand, reserved) { Some(s) => s }
+
+fn refused(r: result[stock, refusal], want: refusal) {
+  match r {
+    Ok(s) => {
+      free(s);
+      expect(false);
+    }
+    Err(e) => expect_eq(e, want),
+  }
+}
+
+test fn what_is_promised_cannot_be_promised_again() {
+  // The checker knows that these succeed, so no Err arm is needed.
+  let s = match stock_receive(a_stock(0, 0), 10) { Ok(s) => s };
+  let s = match stock_reserve(s, 7) { Ok(s) => s };
+  assert s.on_hand == 10 && s.reserved == 7;
+  refused(stock_reserve(s, 4), TooFew(4, 3));
+}
+
+test fn shipping_and_cancelling_settle_a_reservation() {
+  let s = stock_ship(a_stock(10, 7), 5);
+  expect_eq(stock_available(s), 3);
+  let s = stock_cancel(s, 2);
+  expect_eq(stock_available(s), 5);
+  expect_eq(s.on_hand, 5);
+  free(s);
+}
+
+test fn a_shelf_has_an_end() {
+  refused(stock_receive(a_stock(MAX_UNITS - 1, 0), 2), TooMany(MAX_UNITS - 1));
+}
+
+fn is_stock(on_hand: int, reserved: int) -> bool =
+  match stock_of(on_hand, reserved) {
+    Some(s) => {
+      free(s);
+      true
+    }
+    None => false,
+  }
+
+test fn numbers_that_are_no_stock_are_refused() {
+  expect(is_stock(2, 2));
+  expect(!is_stock(1, 2));
+  expect(!is_stock(-1, -1));
+  expect(!is_stock(5, -1));
+}
+
+fn is_sku(t: text) -> bool =
+  match sku_parse(t) {
+    Ok(s) => {
+      free(s);
+      true
+    }
+    Err(_) => false,
+  }
+
+test fn a_code_has_32_bytes_at_most_and_no_odd_ones() {
+  expect(is_sku(f"PEN-01"));
+  expect(is_sku(f"ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"));
+  expect(!is_sku(f"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456"));
+  expect(!is_sku(f""));
+  expect(!is_sku(f"pen"));
+  expect(!is_sku(f"A/B"));
+  expect(!is_sku(f"A\n"));
+}

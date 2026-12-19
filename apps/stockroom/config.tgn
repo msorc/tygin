@@ -1,0 +1,137 @@
+// The configuration: an option of the command line, else a variable of the
+// environment, else a default. What comes out is checked, so the rest of the
+// program does not check it again.
+import "std/args"
+import "std/log"
+import "std/text"
+import "std/vec"
+
+pub type config
+  requires 0 <= port && port <= 65535
+{
+  pub host: text,
+  pub port: int,
+  pub db: text,
+  pub level: log_level,
+}
+
+pub enum loaded {
+  Run(c: config),
+  Help(usage: text),
+  Wrong(why: text),
+}
+
+fn options() -> args {
+  var a = args_new("stockroom [options]", "Serves stock and reservations as JSON over HTTP.");
+  a = args_option(a, "host", "", "HOST", "address to listen on (STOCKROOM_HOST, 127.0.0.1)");
+  a = args_option(a, "port", "p", "PORT", "port, 0 for a free one (STOCKROOM_PORT, 8080)");
+  a = args_option(a, "db", "", "FILE", "the database (STOCKROOM_DB, stockroom.db)");
+  a = args_option(a, "log", "", "LEVEL", "debug, info, warn or error (STOCKROOM_LOG, info)");
+  a = args_flag(a, "help", "h", "show this help");
+  a
+}
+
+pub fn config_load() -> loaded = read_args(args_parse(options()))
+
+fn read_args(r: result[args, args_error]) -> loaded =
+  match r {
+    Err(e) => {
+      let why = args_error_text(e);
+      free(e);
+      Wrong(why)
+    }
+    Ok(a) => {
+      defer free(a);
+      if args_has(a, "help") {
+        Help(args_usage(a))
+      } else {
+        match read_config(a) { Ok(c) => Run(c), Err(why) => Wrong(why) }
+      }
+    }
+  }
+
+impl config {
+  fn read_config(a: &args) -> result[config, text] {
+    let port = read_port(args_value_env(a, "port", "STOCKROOM_PORT", "8080"))?;
+    let level = read_level(args_value_env(a, "log", "STOCKROOM_LOG", "info"))?;
+    let host = args_value_env(a, "host", "STOCKROOM_HOST", "127.0.0.1");
+    let db = args_value_env(a, "db", "STOCKROOM_DB", "stockroom.db");
+    Ok(config { host: host, port: port, db: db, level: level })
+  }
+}
+
+fn read_port(t: text) -> (r: result[int, text])
+  ensures r == Ok ==> 0 <= r.value && r.value <= 65535
+{
+  defer free(t);
+  match parse_int(t) {
+    IsInt(p) => if 0 <= p && p <= 65535 {
+      Ok(p)
+    } else {
+      Err(f"port {p} is not in 0..65535")
+    },
+    NotInt => Err(f"the port is '{t}', not a number"),
+  }
+}
+
+fn read_level(t: text) -> result[log_level, text] {
+  defer free(t);
+  match log_level_of(t) {
+    Some(l) => Ok(l),
+    None => Err(f"the log level is '{t}', not debug, info, warn or error"),
+  }
+}
+
+// ---- Tests ----
+
+fn load(line: text) -> loaded {
+  let argv = text_words(line);
+  free(line);
+  let r = args_parse_from(options(), argv);
+  free(argv);
+  read_args(r)
+}
+
+test fn options_are_read() {
+  match load(f"--host 0.0.0.0 -p 0 --db=/tmp/a.db --log WARN") {
+    Run(c) => {
+      expect(text_is(c.host, "0.0.0.0"));
+      expect_eq(c.port, 0);
+      expect(text_is(c.db, "/tmp/a.db"));
+      expect(c.level == LogWarn);
+      free(c);
+    }
+    Help(t) => {
+      free(t);
+      expect(false);
+    }
+    Wrong(t) => {
+      free(t);
+      expect(false);
+    }
+  }
+}
+
+fn wrong(line: text, want: str) {
+  match load(line) {
+    Wrong(why) => {
+      println(why);
+      expect(text_is(why, want));
+      free(why);
+    }
+    Help(t) => {
+      free(t);
+      expect(false);
+    }
+    Run(c) => {
+      free(c);
+      expect(false);
+    }
+  }
+}
+
+test fn what_makes_no_sense_is_refused() {
+  wrong(f"--port 65536", "port 65536 is not in 0..65535");
+  wrong(f"--port http", "the port is 'http', not a number");
+  wrong(f"--log loud", "the log level is 'loud', not debug, info, warn or error");
+}

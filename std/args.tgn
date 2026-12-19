@@ -268,6 +268,18 @@ pub fn args_value(a: &args, name: str) -> option[text] {
 pub fn args_value_or(a: &args, name: str, fallback: str) -> text =
   match args_value(a, name) { Some(v) => v, None => text_of(fallback) }
 
+// args_value_env is a copy of the value given for an option; without one, of
+// the environment variable env; without that, of the fallback. A variable
+// that is set to nothing counts as given.
+pub fn args_value_env(a: &args, name: str, env: str, fallback: str) -> text =
+  match args_value(a, name) {
+    Some(v) => v,
+    None => match get_env(env) {
+      Set(v) => v,
+      Unset => text_of(fallback),
+    }
+  }
+
 // ---- Texts for the user ----
 
 // args_usage is the usage text: the synopsis, what the program does, and

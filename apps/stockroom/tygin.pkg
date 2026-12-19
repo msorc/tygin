@@ -1,0 +1,3 @@
+// The reference service: docs/service.md walks through it.
+package example.com/stockroom
+version 1.0.0

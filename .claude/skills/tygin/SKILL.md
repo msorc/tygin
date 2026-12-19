@@ -334,6 +334,7 @@ module whose names you write.
 | data formats | `json`, `csv`, `hex`, `base64`, `bytes`, `url` |
 | services | `log`, `sha256` (HMAC), `time`, `tz`, `errors` (context on `?`), `files` |
 | HTTP services and clients | `http`, `http_server`, `http_client`: [references/http.md](references/http.md) |
+| a whole service over SQLite | copy `apps/stockroom/` of the Tygin repository: [references/http.md](references/http.md#a-whole-service) |
 | databases | `sqlite`: [references/sqlite.md](references/sqlite.md) |
 | iterators, defaults, hashing | `iter`, `default`, `hash` |
 | numbers and geometry | `math`, `vec2`, `vec3`, `mat3`, `mat4`, `quat`, `geom`, `bvh`, `grid3`, `predicates` (f32: `mathf`, `vec3f`, ...) |

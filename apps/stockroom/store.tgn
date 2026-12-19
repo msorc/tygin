@@ -1,0 +1,412 @@
+// needs: sqlite3.h
+// The stockroom in an SQLite database. This is the only file with SQL.
+//
+// Every change is a transaction that reads the stock, lets a function of
+// domain.tgn decide, and writes what that gave. 'write_stock' takes a 'stock',
+// so counts that break the rule cannot be written; a row that breaks it
+// (someone edited the file) is Corrupt when it is read.
+import "std/sqlite"
+import "std/text"
+import "std/vec"
+import "domain"
+
+pub enum store_error {
+  Refused(why: refusal),
+  NoItem,
+  ItemExists,
+  NoReservation(id: int),
+  Corrupt(what: str),
+  Broken(error: sql_error),
+}
+
+pub fn store_error_text(e: store_error) -> text =
+  match e {
+    Refused(why) => refusal_text(why),
+    NoItem => text_of("no such item"),
+    ItemExists => text_of("there is an item with this code already"),
+    NoReservation(id) => f"no reservation {id}",
+    Corrupt(what) => f"the database is damaged: {what}",
+    Broken(error) => sql_error_text(error),
+  }
+
+convert fn from_refusal(e: refusal) -> store_error = Refused(e)
+
+convert fn from_sql(e: sql_error) -> store_error = Broken(e)
+
+// ---- Opening ----
+
+pub fn store_open(path: &text(n)) -> result[sql_db, sql_error] {
+  var o = sql_defaults();
+  o.wal = true;
+  let db = sql_open(path, o)?;
+  errdefer free(db);
+  make_tables(db)?;
+  Ok(db)
+}
+
+// An empty store in memory, for tests.
+pub fn store_memory() -> result[sql_db, sql_error] {
+  let db = sql_memory()?;
+  errdefer free(db);
+  make_tables(db)?;
+  Ok(db)
+}
+
+// The CHECKs say once more what domain.tgn proves, for programs that write
+// to the file without it.
+fn make_tables(db: &sql_db(d)) -> result[int, sql_error] {
+  db.sql_exec("CREATE TABLE IF NOT EXISTS items (sku TEXT PRIMARY KEY, name TEXT NOT NULL, on_hand INTEGER NOT NULL, reserved INTEGER NOT NULL, CHECK (0 <= reserved AND reserved <= on_hand))")?;
+  db.sql_exec("CREATE TABLE IF NOT EXISTS reservations (id INTEGER PRIMARY KEY, sku TEXT NOT NULL REFERENCES items, units INTEGER NOT NULL CHECK (units > 0), phase TEXT NOT NULL)")
+}
+
+// ---- Items ----
+
+// The item in the current row of "SELECT sku, name, on_hand, reserved".
+fn item_row(q: &sql_stmt(d, 4)) -> result[item, store_error] {
+  let on_hand = q.sql_int(2)?;
+  let reserved = q.sql_int(3)?;
+  let s = known(stock_of(on_hand, reserved), "the stock of an item")?;
+  errdefer free(s);
+  let code = sku_column(q, 0)?;
+  errdefer free(code);
+  let name = q.sql_text(1)?;
+  sound(item_new(code, name, s), "the name of an item")
+}
+
+fn sku_column(q: &sql_stmt(d, cols), i: int) -> result[sku, store_error]
+  requires 0 <= i && i < cols
+= sound(sku_parse(q.sql_text(i)?), "the code of an item")
+
+// What the domain refuses from a client is the client's mistake; from a row
+// of the database it is damage.
+fn sound[T: type](r: result[T, refusal], what: str) -> result[T, store_error] =
+  match r { Ok(v) => Ok(v), Err(_) => Err(Corrupt(what)) }
+
+fn known[T: type](o: option[T], what: str) -> result[T, store_error] =
+  match o { Some(v) => Ok(v), None => Err(Corrupt(what)) }
+
+// store_add_item adds an item without any stock.
+pub fn store_add_item(db: &sql_db(d), code: sku, name: text) -> result[item, store_error] {
+  let none = match stock_of(0, 0) { Some(s) => s };
+  let i = item_new(code, name, none)?;
+  match insert_item(db, i) {
+    Ok(_) => Ok(i),
+    Err(e) => {
+      free(i);
+      if sql_is_duplicate(e) {
+        free(e);
+        Err(ItemExists)
+      } else {
+        Err(Broken(e))
+      }
+    }
+  }
+}
+
+fn insert_item(db: &sql_db(d), i: &item) -> result[int, sql_error] {
+  let st = db.sql_prepare("INSERT INTO items (sku, name, on_hand, reserved) VALUES (?, ?, ?, ?)")?;
+  defer free(st);
+  st.sql_bind_text(1, i.code.code);
+  st.sql_bind_text(2, i.name);
+  st.sql_bind_int(3, i.stock.on_hand);
+  st.sql_bind_int(4, i.stock.reserved);
+  st.sql_run(db)
+}
+
+pub fn store_item(db: &sql_db(d), code: &sku) -> result[item, store_error] {
+  let q = db.sql_query("SELECT sku, name, on_hand, reserved FROM items WHERE sku = ?", 4)?;
+  defer free(q);
+  q.sql_bind_text(1, code.code);
+  if q.sql_step(db)? { item_row(q) } else { Err(NoItem) }
+}
+
+// store_items gives at most limit items in the order of their codes, from
+// the first one after the given code ("" for the beginning).
+pub fn store_items(db: &sql_db(d), after: &text(n), limit: int) -> result[vec[item], store_error] {
+  let q = db.sql_query("SELECT sku, name, on_hand, reserved FROM items WHERE sku > ? ORDER BY sku LIMIT ?", 4)?;
+  defer free(q);
+  q.sql_bind_text(1, after);
+  q.sql_bind_int(2, limit);
+  var all = vec_empty[T = item]();
+  errdefer free(all);
+  while q.sql_step(db)? {
+    all = vec_push(all, item_row(q)?);
+  }
+  Ok(all)
+}
+
+// ---- Stock ----
+
+fn write_stock(db: &sql_db(d), code: &sku, s: &stock) -> result[int, sql_error] {
+  let st = db.sql_prepare("UPDATE items SET on_hand = ?, reserved = ? WHERE sku = ?")?;
+  defer free(st);
+  st.sql_bind_int(1, s.on_hand);
+  st.sql_bind_int(2, s.reserved);
+  st.sql_bind_text(3, code.code);
+  st.sql_run(db)
+}
+
+// The stock of an item, to change it. Only inside a transaction: the counts
+// must still be true when they are written.
+fn read_stock(db: &sql_db(d), tx: &sql_tx(d), code: &sku) -> result[stock, store_error]
+  requires tx.open
+{
+  let i = store_item(db, code)?;
+  Ok(item_stock(i))
+}
+
+// store_receive books a delivery and gives the item as it is then.
+pub fn store_receive(db: &sql_db(d), o: order) -> result[item, store_error] {
+  defer free(o);
+  let tx = db.sql_begin()?;
+  defer free(tx);  // rolls back, unless it was committed
+  let s = stock_receive(read_stock(db, tx, o.item)?, o.units)?;
+  defer free(s);
+  write_stock(db, o.item, s)?;
+  let i = store_item(db, o.item)?;
+  errdefer free(i);
+  tx.sql_commit(db)?;
+  Ok(i)
+}
+
+// ---- Reservations ----
+
+// store_reserve promises the units of an order, all of them or none.
+pub fn store_reserve(db: &sql_db(d), o: order) -> (r: result[reservation, store_error])
+  ensures r == Ok ==> r.value.p == Held
+{
+  errdefer free(o);
+  let tx = db.sql_begin()?;
+  defer free(tx);
+  let s = stock_reserve(read_stock(db, tx, o.item)?, o.units)?;
+  defer free(s);
+  write_stock(db, o.item, s)?;
+  insert_reservation(db, o)?;
+  let id = db.sql_last_id();
+  tx.sql_commit(db)?;
+  Ok(reservation_new(id, o))
+}
+
+fn insert_reservation(db: &sql_db(d), o: &order) -> result[int, sql_error] {
+  let st = db.sql_prepare("INSERT INTO reservations (sku, units, phase) VALUES (?, ?, ?)")?;
+  defer free(st);
+  let held = text_of(phase_name(Held));
+  defer free(held);
+  st.sql_bind_text(1, o.item.code);
+  st.sql_bind_int(2, o.units);
+  st.sql_bind_text(3, held);
+  st.sql_run(db)
+}
+
+pub fn store_reservation(db: &sql_db(d), id: int) -> result[reservation, store_error] {
+  let q = db.sql_query("SELECT sku, units, phase FROM reservations WHERE id = ?", 3)?;
+  defer free(q);
+  q.sql_bind_int(1, id);
+  if q.sql_step(db)? {
+    reservation_row(q, id)
+  } else {
+    Err(NoReservation(id))
+  }
+}
+
+// The reservation in the current row of "SELECT sku, units, phase".
+fn reservation_row(q: &sql_stmt(d, 3), id: int) -> result[reservation, store_error] {
+  let units = q.sql_int(1)?;
+  let word = q.sql_text(2)?;
+  defer free(word);
+  let now = known(phase_of(word), "the phase of a reservation")?;
+  let o = sound(order_new(sku_column(q, 0)?, units), "the units of a reservation")?;
+  let r = reservation_new(id, o);
+  if now == Held { Ok(r) } else { Ok(reservation_close(r, now)) }
+}
+
+// store_settle ends a reservation: its units are shipped, or free again.
+pub fn store_settle(db: &sql_db(d), id: int, to: phase) -> (r: result[reservation, store_error])
+  requires to != Held
+  ensures r == Ok ==> r.value.p == to
+{
+  let tx = db.sql_begin()?;
+  defer free(tx);
+  let r = store_reservation(db, id)?;
+  if r.now == Held {
+    let r = reservation_close(r, to);
+    errdefer free(r);
+    let s = read_stock(db, tx, r.item)?;
+    if r.units > s.reserved {
+      free(s);
+      free(r);
+      Err(Corrupt("more units are held than reserved"))
+    } else {
+      let s = if to == Shipped {
+        stock_ship(s, r.units)
+      } else {
+        stock_cancel(s, r.units)
+      };
+      defer free(s);
+      write_stock(db, r.item, s)?;
+      write_phase(db, r)?;
+      tx.sql_commit(db)?;
+      Ok(r)
+    }
+  } else {
+    let now = r.now;
+    free(r);
+    Err(Refused(Closed(now)))
+  }
+}
+
+fn write_phase(db: &sql_db(d), r: &reservation) -> result[int, sql_error] {
+  let st = db.sql_prepare("UPDATE reservations SET phase = ? WHERE id = ?")?;
+  defer free(st);
+  let word = text_of(phase_name(r.now));
+  defer free(word);
+  st.sql_bind_text(1, word);
+  st.sql_bind_int(2, r.id);
+  st.sql_run(db)
+}
+
+// store_balanced: are the reserved units of every item those of its held
+// reservations? No proof covers this sum over rows, so the tests ask.
+pub fn store_balanced(db: &sql_db(d)) -> result[bool, sql_error] {
+  let q = db.sql_query("SELECT count(*) FROM items WHERE reserved != (SELECT coalesce(sum(units), 0) FROM reservations WHERE sku = items.sku AND phase = 'held')", 1)?;
+  defer free(q);
+  if q.sql_step(db)? { Ok(q.sql_int(0)? == 0) } else { Ok(false) }
+}
+
+// ---- Tests ----
+
+fn code(t: text) -> result[sku, store_error] = Ok(sku_parse(t)?)
+
+fn some(t: text, units: int) -> result[order, store_error] =
+  Ok(order_new(code(t)?, units)?)
+
+// A store with 10 pens.
+fn pens() -> result[sql_db, store_error] {
+  let db = store_memory()?;
+  errdefer free(db);
+  free(store_add_item(db, code(f"PEN")?, f"A pen")?);
+  free(store_receive(db, some(f"PEN", 10)?)?);
+  Ok(db)
+}
+
+fn expect_pens(db: &sql_db(d), on_hand: int, reserved: int) -> result[bool, store_error] {
+  let pen = code(f"PEN")?;
+  defer free(pen);
+  let i = store_item(db, pen)?;
+  defer free(i);
+  expect_eq(i.stock.on_hand, on_hand);
+  expect_eq(i.stock.reserved, reserved);
+  expect(store_balanced(db)?);
+  Ok(true)
+}
+
+// The id of a reservation that was made.
+fn made(r: result[reservation, store_error]) -> result[int, store_error] {
+  let r = r?;
+  defer free(r);
+  Ok(r.id)
+}
+
+fn expect_error[T: type](r: result[T, store_error], want: str) {
+  match r {
+    Ok(v) => {
+      free(v);
+      expect(false);
+    }
+    Err(e) => {
+      let t = store_error_text(e);
+      println(t);
+      expect(text_is(t, want));
+      free(t);
+    }
+  }
+}
+
+fn passes(r: result[bool, store_error]) {
+  match r {
+    Ok(v) => expect(v),
+    Err(e) => {
+      println(e);
+      free(e);
+      expect(false);
+    }
+  }
+}
+
+fn reserve_and_settle() -> result[bool, store_error] {
+  let db = pens()?;
+  defer free(db);
+  let a = made(store_reserve(db, some(f"PEN", 6)?))?;
+  let b = made(store_reserve(db, some(f"PEN", 4)?))?;
+  expect_error(store_reserve(db, some(f"PEN", 1)?), "1 units asked for, 0 available");
+  expect_pens(db, 10, 10)?;
+  free(store_settle(db, a, Shipped)?);
+  expect_pens(db, 4, 4)?;
+  free(store_settle(db, b, Cancelled)?);
+  expect_pens(db, 4, 0)?;
+  expect_error(store_settle(db, a, Cancelled), "the reservation is shipped already");
+  expect_error(store_settle(db, b, Shipped), "the reservation is cancelled already");
+  expect_pens(db, 4, 0)
+}
+
+test fn a_reservation_is_settled_once() {
+  passes(reserve_and_settle());
+}
+
+// The second write of a reservation fails: the first one goes back.
+fn half_a_reservation() -> result[bool, store_error] {
+  let db = pens()?;
+  defer free(db);
+  db.sql_exec("CREATE TRIGGER t BEFORE INSERT ON reservations BEGIN SELECT RAISE(ABORT, 'full'); END")?;
+  expect_error(store_reserve(db, some(f"PEN", 6)?), "full (SQLite error 1811)");
+  expect_pens(db, 10, 0)
+}
+
+test fn a_reservation_is_made_whole_or_not_at_all() {
+  passes(half_a_reservation());
+}
+
+fn damaged() -> result[bool, store_error] {
+  let db = pens()?;
+  defer free(db);
+  db.sql_exec("PRAGMA ignore_check_constraints = 1; UPDATE items SET reserved = 11")?;
+  expect_error(store_reserve(db, some(f"PEN", 1)?), "the database is damaged: the stock of an item");
+  Ok(true)
+}
+
+test fn a_row_that_breaks_the_rule_is_found() {
+  passes(damaged());
+}
+
+fn listed() -> result[bool, store_error] {
+  let db = pens()?;
+  defer free(db);
+  free(store_add_item(db, code(f"INK")?, f"Ink; DROP TABLE items; --")?);
+  free(store_add_item(db, code(f"NIB")?, f"A nib")?);
+  let start = text_of("");
+  defer free(start);
+  let all = store_items(db, start, 2)?;
+  defer free(all);
+  if vec_len(all) != 2 {
+    Ok(false)
+  } else {
+    let rest = store_items(db, all.data[1].code.code, 10)?;
+    defer free(rest);
+    Ok(vec_len(rest) == 1 && text_is(rest.data[0].code.code, "PEN"))
+  }
+}
+
+test fn items_are_listed_by_code_in_pages() {
+  passes(listed());
+}
+
+fn added_twice() -> result[bool, store_error] {
+  let db = pens()?;
+  defer free(db);
+  expect_error(store_add_item(db, code(f"PEN")?, f"Another pen"), "there is an item with this code already");
+  expect_pens(db, 10, 0)
+}
+
+test fn a_code_is_taken_once() {
+  passes(added_twice());
+}

@@ -71,6 +71,8 @@ at the end starts no further line; an empty needle is found at once.
   `path_ext` (Go's results).
 - `std/args`: `args_option(a, "out", "o", "FILE", "where to write")`,
   `args_value(a, "out")` (`option[text]`), `args_value_or(a, "out", "-")`,
+  `args_value_env(a, "port", "APP_PORT", "8080")` (option, else environment
+  variable, else fallback),
   positionals `a.rest[i]` for `i < len(a.rest)`, `args_usage(a)`; tests use
   `args_parse_from(a, argv)`.
 

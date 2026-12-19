@@ -57,3 +57,17 @@ fn main() {
 `http_get(url)`, or `http_send(http_request_new("POST",
 url).http_with_json(v), http_client_new())`. `url_resolve(base, u)`
 (`std/url`) resolves a relative link or a redirect.
+
+## A whole service
+
+Start from a copy of `apps/stockroom/` in the Tygin repository;
+`docs/service.md` there explains it. Its shape:
+
+- `domain.tgn`: the rules, as invariants of records and pure functions with
+  contracts; input becomes one of these types at the border, or an error.
+- `store.tgn`: all SQL. Each change is begin, read, decide in the domain,
+  write, commit; a write takes the proved record, not loose numbers.
+- `handlers.tgn`: routes, JSON, one `convert fn` that maps errors to statuses,
+  and the closure that owns the database: `|r: &http_request| answer(a, r)`.
+- `config.tgn` (options, environment, defaults), `main.tgn`, `e2e_test.tgn`
+  (the server on a free port, with its clients and SIGTERM).

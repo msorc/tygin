@@ -80,6 +80,12 @@ reference.
 | [Networking](language/network.md) | TCP, TLS (`connect_tls`, `listen_tls`, client certificates and ALPN, through the system's OpenSSL), UDP and Unix domain sockets, TCP options, read timeouts (`read_text_within`, `wait_readable`): linear `conn` and `listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, a task per connection, non-blocking I/O on the poller |
 | [HTTP](language/http.md) | `std/http`, `std/http_server`, `std/http_client`: handlers as functions, routes with parameters, JSON bodies, errors with a status, headers that cannot be injected, streaming, state in one closure, limits and timeouts, graceful shutdown, HTTPS, a client with redirects |
 
+### Services
+
+| Page | What it covers |
+|---|---|
+| [A service, from end to end](service.md) | `apps/stockroom`, a REST service over SQLite to copy from: configuration, domain rules as types, a store, handlers, logs, shutdown on a signal, tests with and without a network, and what of it is proved, tested and trusted |
+
 ### Concurrency
 
 | Page | What it covers |

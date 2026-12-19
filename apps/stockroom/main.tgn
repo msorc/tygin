@@ -1,0 +1,65 @@
+// needs: sqlite3.h
+// args: --help
+// The stockroom: a small REST service over SQLite, as a template for others.
+// docs/service.md walks through it.
+//
+//   tygin run apps/stockroom/main.tgn -- --port 8080 --db /tmp/stock.db
+//   curl -d '{"sku": "PEN", "name": "A pen"}' localhost:8080/items
+//   curl -d '{"units": 10}' localhost:8080/items/PEN/receipts
+//   curl -d '{"sku": "PEN", "units": 3}' localhost:8080/reservations
+//   curl -X POST localhost:8080/reservations/1/ship
+//   curl localhost:8080/items/PEN
+//
+// SIGTERM and SIGINT let the requests under way end first.
+import "std/log"
+import "std/sqlite"
+import "config"
+import "handlers"
+import "store"
+
+fn main() {
+  let failed = match config_load() {
+    Help(usage) => {
+      println(usage);
+      free(usage);
+      0
+    }
+    Wrong(why) => {
+      log_new(LogError).log_error("bad configuration").log_text("error", why).log_end();
+      free(why);
+      2
+    }
+    Run(c) => {
+      let out = log_new(c.level);
+      let ended = run(c, out);
+      free(c);
+      match ended {
+        Ok(_) => 0,
+        Err(why) => {
+          out.log_error("cannot start").log_text("error", why).log_end();
+          free(why);
+          1
+        }
+      }
+    }
+  };
+  if failed != 0 {
+    exit(failed);
+  }
+}
+
+fn run(c: &config, out: log_handle) -> result[bool, text] {
+  let db = store_open(c.db).sql_err_text("opening the database")?;
+  match listen_tcp(c.host, c.port) {
+    ListenFailed(code) => {
+      free(db);
+      Err(f"cannot listen on {c.host}:{c.port} (errno {code})")
+    }
+    Listening(l) => {
+      out.log_info("listening").log_text("host", c.host).log_int("port", local_port(l)).log_text("db", c.db).log_end();
+      app_run(app_new(db, out), l);
+      out.log_info("stopped").log_end();
+      Ok(true)
+    }
+  }
+}

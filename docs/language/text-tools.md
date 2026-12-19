@@ -193,6 +193,7 @@ fn main() {
 | `args_has(a, name)` | was the flag or option given? |
 | `args_value(a, name)` | `option[text]`: a copy of the option's value |
 | `args_value_or(a, name, fallback)` | `text`: the same, or a copy of the str `fallback` |
+| `args_value_env(a, name, env, fallback)` | `text`: the option's value, else that of the environment variable `env`, else `fallback` |
 | `a.rest` | the positionals, an array of texts: `len(a.rest)`, `a.rest[i]` |
 | `args_usage(a)` | the usage text, without a newline at the end |
 | `args_error_text(e)` | what was wrong, then the usage text |

@@ -1,0 +1,289 @@
+// needs: sqlite3.h
+// The HTTP side of the stockroom: which route does what, JSON in and out,
+// and which status an error has. What is allowed is decided in domain.tgn.
+//
+//   GET  /healthz                     is the service up?
+//   GET  /items?after=SKU&limit=N     items in the order of their codes
+//   POST /items                       {"sku": "PEN", "name": "A pen"}
+//   GET  /items/{sku}
+//   POST /items/{sku}/receipts        {"units": 10}: a delivery came
+//   POST /reservations                {"sku": "PEN", "units": 3}
+//   GET  /reservations/{id}
+//   POST /reservations/{id}/ship
+//   POST /reservations/{id}/cancel
+import "std/http"
+import "std/http_server"
+import "std/json"
+import "std/log"
+import "std/order"
+import "std/sqlite"
+import "std/text"
+import "std/vec"
+import "domain"
+import "store"
+
+// What the handlers need. They only borrow it.
+pub type app {
+  db: sql_db,
+  log: log_handle,
+}
+
+impl app {
+  pub fn app_new(db: sql_db, log: log_handle) -> app = app { db: db, log: log }
+}
+
+// app_run serves until SIGTERM or SIGINT, answers the requests that are under
+// way, and closes the database.
+//
+// The closure owns the app and with it the one connection to the database,
+// so requests are answered one after the other: no lock to forget, and no
+// transaction that another one gets in the way of. Reading requests and
+// sending responses go on side by side.
+pub fn app_run(a: app, l: listener) {
+  var o = http_options_new();
+  o.log = a.log;
+  o.limits.body = 64 * 1024;
+  http_run_state(l, o, |r: &http_request| answer(a, r));
+}
+
+pub fn answer(a: &app, r: &http_request) -> result[http_response, http_error] =
+  if http_route(r, "GET /healthz") {
+    Ok(http_text(200, f"ok\n"))
+  } else if http_route(r, "GET /items") {
+    list_items(a, r)
+  } else if http_route(r, "POST /items") {
+    add_item(a, r)
+  } else if http_route(r, "GET /items/{sku}") {
+    show_item(a, r)
+  } else if http_route(r, "POST /items/{sku}/receipts") {
+    receive(a, r)
+  } else if http_route(r, "POST /reservations") {
+    reserve(a, r)
+  } else if http_route(r, "GET /reservations/{id}") {
+    show_reservation(a, r)
+  } else if http_route(r, "POST /reservations/{id}/ship") {
+    settle(a, r, Shipped)
+  } else if http_route(r, "POST /reservations/{id}/cancel") {
+    settle(a, r, Cancelled)
+  } else {
+    Err(http_no_route(r))
+  }
+
+// ---- Errors ----
+
+// The server sends the text of a 4xx to the client, and that of a 5xx only
+// to the log.
+convert fn from_store(e: store_error) -> http_error {
+  let status = status_of(e);
+  http_fail(status, store_error_text(e))
+}
+
+convert fn from_refusal(e: refusal) -> http_error = from_store(Refused(e))
+
+fn status_of(e: &store_error) -> (s: int)
+  ensures 400 <= s && s <= 599
+= match e {
+  Refused(why) => match why {
+    BadSku => 422,
+    BadName => 422,
+    BadUnits(_) => 422,
+    TooFew(_, _) => 409,
+    TooMany(_) => 409,
+    Closed(_) => 409,
+  }
+  NoItem => 404,
+  NoReservation(_) => 404,
+  ItemExists => 409,
+  Corrupt(_) => 500,
+  Broken(error) => if sql_is_busy(error) { 503 } else { 500 },
+}
+
+// ---- Items ----
+
+fn item_json(i: &item) -> json {
+  let j = json_object();
+  let j = j.json_with("sku", JStr(text_copy(i.code.code)));
+  let j = j.json_with("name", JStr(text_copy(i.name)));
+  let j = j.json_with("on_hand", JInt(i.stock.on_hand));
+  let j = j.json_with("reserved", JInt(i.stock.reserved));
+  j.json_with("available", JInt(stock_available(i.stock)))
+}
+
+fn list_items(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let limit = http_query_int(r, "limit", 50)?;
+  let after = match http_query_value(r, "after") {
+    Some(t) => t,
+    None => text_of(""),
+  };
+  defer free(after);
+  let all = store_items(a.db, after, clamp(limit, 1, 100))?;
+  defer free(all);
+  var l: jlist = JNil;
+  for i in 0..vec_len(all) rev {
+    l = JCons(item_json(all.data[i]), l);
+  }
+  Ok(http_json(200, json_object().json_with("items", JArr(l))))
+}
+
+fn add_item(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let (code, name) = read_item(r)?;
+  let i = store_add_item(a.db, code, name)?;
+  defer free(i);
+  a.log.log_info("item added").log_text("sku", i.code.code).log_end();
+  Ok(http_json(201, item_json(i)).http_with_header("Location", f"/items/{i.code.code}"))
+}
+
+// The body {"sku": "PEN", "name": "A pen"}.
+fn read_item(r: &http_request) -> result[(sku, text), http_error] {
+  let doc = http_read_json(r)?;
+  defer json_free(doc);
+  let name = http_require(json_get_string(doc, "name"), "name")?;
+  errdefer free(name);
+  let code = read_sku(doc)?;
+  Ok((code, name))
+}
+
+fn read_sku(doc: &json) -> result[sku, http_error] =
+  Ok(sku_parse(http_require(json_get_string(doc, "sku"), "sku")?)?)
+
+fn path_sku(r: &http_request) -> result[sku, http_error] =
+  Ok(sku_parse(http_path_value(r, "sku"))?)
+
+fn show_item(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let code = path_sku(r)?;
+  defer free(code);
+  let i = store_item(a.db, code)?;
+  defer free(i);
+  Ok(http_json(200, item_json(i)))
+}
+
+// The body {"units": 10}.
+fn read_units(r: &http_request) -> result[int, http_error] {
+  let doc = http_read_json(r)?;
+  defer json_free(doc);
+  http_require(json_get_int(doc, "units"), "units")
+}
+
+fn receive(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let units = read_units(r)?;
+  let i = store_receive(a.db, order_new(path_sku(r)?, units)?)?;
+  defer free(i);
+  a.log.log_info("received").log_text("sku", i.code.code).log_int("units", units).log_end();
+  Ok(http_json(200, item_json(i)))
+}
+
+// ---- Reservations ----
+
+fn reservation_json(v: &reservation) -> json {
+  let j = json_object();
+  let j = j.json_with("id", JInt(v.id));
+  let j = j.json_with("sku", JStr(text_copy(v.item.code)));
+  let j = j.json_with("units", JInt(v.units));
+  j.json_with("state", JStr(text_of(phase_name(v.now))))
+}
+
+fn log_reservation(a: &app, what: str, v: &reservation) {
+  a.log.log_info(what).log_int("reservation", v.id).log_text("sku", v.item.code).log_int("units", v.units).log_end();
+}
+
+// The body {"sku": "PEN", "units": 3}.
+fn read_order(r: &http_request) -> result[(sku, int), http_error] {
+  let doc = http_read_json(r)?;
+  defer json_free(doc);
+  let units = http_require(json_get_int(doc, "units"), "units")?;
+  Ok((read_sku(doc)?, units))
+}
+
+fn reserve(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let (code, units) = read_order(r)?;
+  let v = store_reserve(a.db, order_new(code, units)?)?;
+  defer free(v);
+  log_reservation(a, "reserved", v);
+  Ok(http_json(201, reservation_json(v)).http_with_header("Location", f"/reservations/{v.id}"))
+}
+
+fn show_reservation(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let v = store_reservation(a.db, http_path_int(r, "id")?)?;
+  defer free(v);
+  Ok(http_json(200, reservation_json(v)))
+}
+
+fn settle(a: &app, r: &http_request, to: phase) -> result[http_response, http_error]
+  requires to != Held
+{
+  let v = store_settle(a.db, http_path_int(r, "id")?, to)?;
+  defer free(v);
+  log_reservation(a, phase_name(to), v);
+  Ok(http_json(200, reservation_json(v)))
+}
+
+// ---- Tests: the service without a network ----
+
+// What the service answers to one request, as "201 {..}".
+fn ask(a: &app, method: str, target: str, body: str) -> text {
+  let r = http_request_new(method, text_of(target)).http_with_body("application/json", text_of(body));
+  defer free(r);
+  let got = match answer(a, r) {
+    Ok(got) => got,
+    Err(e) => http_error_response(e),
+  };
+  defer free(got);
+  f"{got.status} {got.body}"
+}
+
+fn expect_answer(a: &app, method: str, target: str, body: str, want: str) {
+  let t = ask(a, method, target, body);
+  println(t);
+  expect(text_is(t, want));
+  free(t);
+}
+
+// A service with 10 pens.
+fn shop() -> app =
+  match store_memory() {
+    Err(e) => {
+      println(sql_error_text(e));
+      exit(1)
+    }
+    Ok(db) => {
+      let a = app_new(db, log_off());
+      expect_answer(a, "POST", "/items", "{\"sku\": \"PEN\", \"name\": \"A pen\"}", "201 {\"sku\":\"PEN\",\"name\":\"A pen\",\"on_hand\":0,\"reserved\":0,\"available\":0}");
+      expect_answer(a, "POST", "/items/PEN/receipts", "{\"units\": 10}", "200 {\"sku\":\"PEN\",\"name\":\"A pen\",\"on_hand\":10,\"reserved\":0,\"available\":10}");
+      a
+    }
+  }
+
+test fn a_reservation_from_start_to_end() {
+  let a = shop();
+  expect_answer(a, "POST", "/reservations", "{\"sku\": \"PEN\", \"units\": 8}", "201 {\"id\":1,\"sku\":\"PEN\",\"units\":8,\"state\":\"held\"}");
+  expect_answer(a, "POST", "/reservations", "{\"sku\": \"PEN\", \"units\": 3}", "409 {\"error\":\"3 units asked for, 2 available\"}");
+  expect_answer(a, "POST", "/reservations/1/ship", "", "200 {\"id\":1,\"sku\":\"PEN\",\"units\":8,\"state\":\"shipped\"}");
+  expect_answer(a, "POST", "/reservations/1/cancel", "", "409 {\"error\":\"the reservation is shipped already\"}");
+  expect_answer(a, "GET", "/reservations/1", "", "200 {\"id\":1,\"sku\":\"PEN\",\"units\":8,\"state\":\"shipped\"}");
+  expect_answer(a, "GET", "/items/PEN", "", "200 {\"sku\":\"PEN\",\"name\":\"A pen\",\"on_hand\":2,\"reserved\":0,\"available\":2}");
+  expect_answer(a, "GET", "/items?after=PEN&limit=5", "", "200 {\"items\":[]}");
+  free(a);
+}
+
+test fn bad_requests_are_refused() {
+  let a = shop();
+  expect_answer(a, "POST", "/reservations", "{\"sku\": \"PEN\", \"units\": 0}", "422 {\"error\":\"units is 0, not in 1..1000000000\"}");
+  expect_answer(a, "POST", "/reservations", "{\"sku\": \"PEN\"}", "400 {\"error\":\"units is missing or has the wrong type\"}");
+  expect_answer(a, "POST", "/reservations", "{\"sku\": \"INK\", \"units\": 1}", "404 {\"error\":\"no such item\"}");
+  expect_answer(a, "POST", "/items", "{\"sku\": \"a pen\", \"name\": \"A pen\"}", "422 {\"error\":\"a code has 1 to 32 of A-Z, 0-9 and '-'\"}");
+  expect_answer(a, "POST", "/items", "{\"sku\": \"PEN\", \"name\": \"A pen\"}", "409 {\"error\":\"there is an item with this code already\"}");
+  expect_answer(a, "POST", "/items/PEN/receipts", "{\"units\": 1000000000}", "409 {\"error\":\"there is no room: 10 units on hand, 1000000000 at most\"}");
+  expect_answer(a, "GET", "/reservations/7", "", "404 {\"error\":\"no reservation 7\"}");
+  expect_answer(a, "GET", "/reservations/x", "", "400 {\"error\":\"id is not a whole number\"}");
+  free(a);
+}
+
+test fn the_client_is_not_told_what_broke() {
+  let a = shop();
+  match a.db.sql_exec("DROP TABLE reservations") {
+    Ok(_) => {}
+    Err(e) => free(e),
+  }
+  expect_answer(a, "GET", "/reservations/1", "", "500 {\"error\":\"Internal Server Error\"}");
+  free(a);
+}

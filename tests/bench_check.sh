@@ -11,7 +11,7 @@ TYGIN_BIN=${TYGIN_BIN:-./tygin}
 export TYGIN_CACHE=off
 sorted=1
 if [ "${1:-}" = "-u" ]; then sorted=0; shift; fi
-if [ $# -eq 0 ]; then set -- examples/*.tgn apps/*.tgn std/*.tgn; fi
+if [ $# -eq 0 ]; then set -- examples/*.tgn apps/*.tgn apps/*/main.tgn std/*.tgn; fi
 now_ms() { date +%s%N | cut -b1-13; }
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT

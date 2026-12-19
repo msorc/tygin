@@ -1,0 +1,46 @@
+// args_value_env of std/args: the option, else the environment, else the
+// fallback.
+import "std/args"
+import "std/text"
+import "std/vec"
+
+fn value(line: text, env: str) -> text {
+  let argv = text_words(line);
+  defer free(argv);
+  defer free(line);
+  match args_parse_from(args_option(args_new("t", "A test."), "dir", "d", "DIR", "a directory"), argv) {
+    Ok(a) => {
+      defer free(a);
+      args_value_env(a, "dir", env, "fallback")
+    }
+    Err(e) => {
+      free(e);
+      f"an error"
+    }
+  }
+}
+
+fn is(t: text, want: str) -> bool {
+  defer free(t);
+  text_is(t, want)
+}
+
+test fn the_option_comes_first() {
+  expect(is(value(f"-d here", "PATH"), "here"));
+}
+
+test fn then_the_variable() {
+  match get_env("PATH") {
+    Set(path) => {
+      let t = value(f"", "PATH");
+      expect(text_eq(t, path));
+      free(t);
+      free(path);
+    }
+    Unset => {}
+  }
+}
+
+test fn then_the_fallback() {
+  expect(is(value(f"", "TYGIN_NO_SUCH_VARIABLE"), "fallback"));
+}
