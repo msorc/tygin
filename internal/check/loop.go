@@ -750,12 +750,11 @@ func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syn
 	fs.c.rowWritesIn(body, rw)
 	fs.fnValueWritesIn(body, names, rw)
 	sw := fs.slotWritesIn(body)
-	tw := fs.tupleWritesIn(body)
 	entryTy := map[*binding]Ty{} // what each var was before the loop
 	for _, b := range fs.mutables() {
 		entryTy[b] = b.ty
 		if t, isTup := b.ty.(TyTup); isTup && names[b.name] && !re[b.name] {
-			b.ty = fs.havocParts(b.name, t, tw[b.name]) // only the parts written (tuples.go)
+			b.ty = fs.havocParts(b.name, t, sw.paths[b.name]) // only the parts written (tuples.go)
 			continue
 		}
 		if names[b.name] {

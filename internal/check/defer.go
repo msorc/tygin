@@ -274,12 +274,10 @@ func (df *deferer) deferBad(s *syntax.DeferS, b *syntax.BlockE, i int) *diag.Err
 	saved.n = df.n
 	*df = saved
 
-	used := map[string]bool{}
-	walkExpr(s.X, func(x syntax.Expr) {
-		if v, ok := x.(*syntax.VarE); ok {
-			used[v.Name] = true
-		}
-	})
+	used := map[string]bool{} // read, assigned or called there
+	for _, n := range freeNames(&syntax.ClosureE{Body: s.X}) {
+		used[n.name] = true
+	}
 	rest := &syntax.BlockE{Stmts: b.Stmts[i+1:], Result: b.Result}
 	var again *diag.Error
 	rebinds(rest, func(name string, pos diag.Pos) {

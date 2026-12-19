@@ -164,23 +164,8 @@ func (w *slotWrites) may(name, q string) bool {
 
 // slotWritesIn finds the writes inside e.
 func (fs *fstate) slotWritesIn(e syntax.Expr) *slotWrites {
-	locals := map[string]bool{}
-	if fs.sig != nil && fs.sig.Decl != nil {
-		for n := range syntax.DeclLocals(fs.sig.Decl) {
-			locals[n] = true
-		}
-	}
-	walkExpr(e, func(x syntax.Expr) {
-		if c, ok := x.(*syntax.CallE); ok {
-			if b := fs.lookupBinding(c.Name); b != nil {
-				if _, isFn := b.ty.(TyFn); isFn {
-					locals[c.Name] = true
-				}
-			}
-		}
-	})
 	w := &slotWrites{paths: map[string][]string{}}
-	fs.c.fieldWrites.in(e, locals, func(root, path string) {
+	fs.c.fieldWrites.in(e, fs.fnValues(e), func(root, path string) {
 		w.paths[root] = append(w.paths[root], path)
 	})
 	return w

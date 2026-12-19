@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BIN := tygin
 
-.PHONY: bench-check help build test test-go vet fmt fmt-check lint check run install site site-serve clean release
+.PHONY: bench-check help build test test-go vet fmt fmt-check lint check run install site site-serve clean release fuzz
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  \033[36m%-10s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -48,3 +48,6 @@ clean: ## Remove the built binary and the generated site
 
 bench-check: build ## Time `tygin check` of every example, app and std file (proof cache off)
 	tests/bench_check.sh
+
+fuzz: ## Look for holes in the checker with random programs: make fuzz N=500 SEED=1 JOBS=4 TIME=10m (docs/internals.md)
+	go run ./tests/fuzz -n $(or $(N),500) -seed $(or $(SEED),1) -j $(or $(JOBS),4) -time $(or $(TIME),10m)

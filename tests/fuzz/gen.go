@@ -1,0 +1,640 @@
+package main
+
+import (
+	_ "embed"
+	"fmt"
+	"math/rand"
+	"strings"
+)
+
+//go:embed prelude.tgn
+var prelude string
+
+// node is a statement: text around nested blocks. segs[0] comes before
+// kids[0], and so on; a leaf has one seg. The shrinker removes nodes and
+// replaces them by their kids.
+type node struct {
+	segs  []string
+	kids  [][]*node
+	probe *probe // a probe point instead of text
+}
+
+// probe is a point where the program shows its state. Its places are the
+// vars in scope there.
+type probe struct {
+	id     int
+	places []place
+}
+
+// place is something a contract can say about the state.
+type place struct {
+	of string // the var it belongs to
+	// show prints one word, the observed value, with run-time code.
+	show string
+	// claim is the static expression that holds exactly when the value is
+	// the word w.
+	claim func(w string) string
+	// around, if not nil, is code that must surround the claim.
+	around func(w string) (before, after string)
+}
+
+// intPlace is the int expression e, which means something where guard
+// (empty: everywhere) holds.
+func intPlace(of, e, guard string) place {
+	if guard == "" {
+		return place{of: of, show: "print(" + e + ");", claim: func(w string) string { return e + " == " + w }}
+	}
+	return place{of: of,
+		show: "if " + guard + " { print(" + e + "); } else { print(\"_\"); }",
+		claim: func(w string) string {
+			if w == "_" {
+				return "!(" + guard + ")"
+			}
+			return guard + " && " + e + " == " + w
+		}}
+}
+
+func arrPlaces(of, a, guard string) []place {
+	g := guard
+	if g != "" {
+		g += " && "
+	}
+	return []place{intPlace(of, "len("+a+")", guard),
+		intPlace(of, a+"[0]", g+"len("+a+") > 0"), intPlace(of, a+"[1]", g+"len("+a+") > 1")}
+}
+
+func rowPlaces(of, g string) []place {
+	return []place{intPlace(of, "len("+g+")", ""),
+		intPlace(of, "len("+g+"[0])", "len("+g+") > 0"),
+		intPlace(of, "len("+g+"[1])", "len("+g+") > 1"),
+		intPlace(of, g+"[0][0]", "len("+g+") > 0 && len("+g+"[0]) > 0"),
+		intPlace(of, g+"[1][1]", "len("+g+") > 1 && len("+g+"[1]) > 1")}
+}
+
+// kind is a var that a program may have as state.
+type kind struct {
+	decl   func(g *gen) string
+	free   string // how it is used up ("" for copyable values)
+	touch  string // a use of it, if it has no places
+	param  string // its type as a '&' parameter ("" if it cannot be one)
+	places []place
+	writes func(g *gen, v int) []string
+	// only, if not nil, tells which modes have it.
+	only func(mode string) bool
+}
+
+// notCaptured are the modes whose state is not captured by a closure.
+func notCaptured(mode string) bool { return mode == "plain" || mode == "task" }
+
+func lit(format string) func(g *gen) string {
+	return func(g *gen) string { return fmt.Sprintf(format, g.val()) }
+}
+
+var tags = []string{"Ea", "Eb", "Ec"}
+
+// kindNames are the vars a program may have, in a fixed order: what a seed
+// gives depends on it.
+var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "g", "tg", "x", "l", "it", "tr",
+	"h", "o", "oe", "rs", "bg", "j", "v", "bx", "d", "tx"}
+
+var kinds map[string]*kind
+
+func init() {
+	ints := func(k string) *kind {
+		return &kind{decl: lit("var " + k + " = %d;"), places: []place{intPlace(k, k, "")},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("%s = %d;", k, v), sf("%s = %s + 1;", k, k), sf("%s = c;", k)}
+			}}
+	}
+	arrs := func(k string, n int) *kind {
+		return &kind{decl: lit(fmt.Sprintf("var %s = arr_new(%d, %%d);", k, n)), free: "free(" + k + ");", param: "&arr(int, n" + k + ")",
+			places: arrPlaces(k, k, ""),
+			writes: func(g *gen, v int) []string {
+				i := g.r.Intn(2)
+				o := []string{
+					sf("if len(%s) > %d { %s[%d] = %d; }", k, i, k, i, v),
+					sf("if len(%s) > 0 { set0(%s, %d); }", k, k, v),
+					sf("{ let z1 = try_set(%s, %d, %d); }", k, i, v),
+					sf("if len(%s) > %d { let z1 = replace(%s, %d, %d); }", k, i, k, i, v),
+					sf("{ let z1 = c == %d || { if len(%s) > 0 { %s[0] = %d; } true }; }", g.val(), k, k, v),
+				}
+				o = append(o, g.arrWrites(k, v)...)
+				if g.has("d") {
+					o = append(o, sf("zarr(d, %s, %d);", k, v), sf("dyn_arr(d, %s, %d);", k, v), sf("d.zarr(%s, %d);", k, v))
+				}
+				if g.owns {
+					o = append(o, sf("free(%s); %s = arr_new(%d, %d);", k, k, g.val(), v), sf("free(%s); %s = arr_new(%d, %d);", k, k, g.val(), v))
+					if g.has("a") && g.has("b") {
+						o = append(o, "{ let z1 = a; a = b; b = z1; }", "{ let z1 = a; a = b; b = z1; }")
+					}
+				}
+				if g.checked {
+					o = append(o, sf("%s[%d] = %d;", k, i, v), sf("%s[c] = %d;", k, v))
+				}
+				return o
+			}}
+	}
+	kinds = map[string]*kind{
+		"n": ints("n"), "n2": ints("n2"), "a": arrs("a", 2), "b": arrs("b", 1),
+		"e": {decl: func(g *gen) string { return "var e = " + g.pick(tags) + ";" },
+			places: []place{{of: "e", show: "print(e);", claim: func(w string) string { return "e == " + w }}},
+			writes: func(g *gen, v int) []string { return []string{"e = " + g.pick(tags) + ";"} }},
+		"r": {decl: lit("var r = mkrec(1, %d);"), free: "free(r);", param: "&rec",
+			places: append([]place{intPlace("r", "r.x", ""), intPlace("r", "r.k", "")}, arrPlaces("r", "r.g", "")...),
+			writes: func(g *gen, v int) []string {
+				o := append(append(recWrites("r", v), sf("r.poke(%d);", v)), g.arrWrites("r.g", v)...)
+				if g.owns {
+					o = append(o, sf("r.x = %d;", v), sf("free(r); r = mkrec(%d, %d);", v, g.val()), sf("free(r); r = mkrec(%d, %d);", v, g.val()))
+				}
+				return o
+			}},
+		"w": {decl: lit("var w = mktwo(%d);"), free: "free(w);", param: "&two", places: []place{intPlace("w", "w.z", "")},
+			writes: func(g *gen, v int) []string {
+				o := []string{sf("w.z = %d;", v), sf("w.poke(%d);", v), sf("zap(w, %d);", v), sf("zap2(w, %d);", v)}
+				if g.owns {
+					o = append(o, sf("free(w); w = mktwo(%d);", v))
+				}
+				return o
+			}},
+		"t": {decl: lit("var t = (arr_new(2, %d), 1);"), free: "{ let (w1, w2) = t; free(w1); }", param: "&(arr(int, nt), int)",
+			places: append([]place{intPlace("t", "t.1", "")}, arrPlaces("t", "t.0", "")...),
+			writes: func(g *gen, v int) []string {
+				o := []string{sf("tup_arr(t, %d);", v), sf("if len(t.0) > 0 { let z1 = replace(t.0, 0, %d); }", v), sf("if len(t.0) > 1 { t.0[1] = %d; }", v)}
+				o = append(o, g.arrWrites("t.0", v)...)
+				if !g.captured { // a captured tuple is written through its arrays only
+					o = append(o, sf("t.1 = %d;", v), sf("tup_int(t, %d);", v))
+				}
+				if g.owns && !g.captured {
+					o = append(o, sf("{ let (u1, u2) = t; free(u1); t = (arr_new(%d, %d), u2); }", g.val(), v))
+				}
+				return o
+			}},
+		"t2": {decl: lit("var t2 = (1, %d);"), only: notCaptured, places: []place{intPlace("t2", "t2.0", ""), intPlace("t2", "t2.1", "")},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("t2.0 = %d;", v), sf("t2.1 = %d;", v), sf("t2 = (t2.1, %d);", v)}
+			}},
+		"q": {decl: lit("var q = p2 { x: %d, y: 1 };"), only: notCaptured, places: []place{intPlace("q", "q.x", ""), intPlace("q", "q.y", "")},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("q.x = %d;", v), sf("q = p2 { x: %d, y: q.x };", v)}
+			}},
+		"ps": {decl: lit("var ps = arr_new(2, p2 { x: %d, y: 1 });"), free: "free(ps);", param: "&arr(p2, nps)",
+			places: []place{intPlace("ps", "ps[0].x", "len(ps) > 0"), intPlace("ps", "ps[1].y", "len(ps) > 1"), intPlace("ps", "ps[1].x", "len(ps) > 1")},
+			writes: func(g *gen, v int) []string {
+				i := g.r.Intn(2)
+				o := []string{sf("if len(ps) > %d { ps[%d].x = %d; }", i, i, v), sf("if len(ps) > 1 { ps[1] = p2 { x: 1, y: %d }; }", v), sf("put2(ps, p2 { x: %d, y: 2 });", v)}
+				return g.parallel(o, "ps", sf("ps[i].x = %d;", v))
+			}},
+		"g": {decl: lit("var g = rows(%d);"), free: "free(g);", param: "&arr(arr(int), ng)", places: rowPlaces("g", "g"),
+			writes: func(g *gen, v int) []string {
+				o := g.rowWrites("g", v)
+				if g.owns {
+					o = append(o, sf("free(g); g = rows(%d);", v))
+				}
+				return o
+			}},
+		"tg": {decl: lit("let tg = (rows(%d), 1);"), free: "{ let (w1, w2) = tg; free(w1); }", only: func(m string) bool { return m != "own" && m != "nest" }, places: rowPlaces("tg", "tg.0"),
+			writes: func(g *gen, v int) []string { return g.rowWrites("tg.0", v) }},
+		"x": {decl: lit("var x = mktext(%d);"), free: "free(x);", places: []place{intPlace("x", "len(x)", "")},
+			writes: func(g *gen, v int) []string { return []string{sf("free(x); x = mktext(%d);", v)} }},
+		"l": {decl: func(*gen) string { return "var l = Nil;" }, free: "free(l);",
+			places: []place{{of: "l", show: "if l == Nil { print(\"Nil\"); } else { print(\"Cons\"); }", claim: func(w string) string {
+				if w == "Nil" {
+					return "l == Nil"
+				}
+				return "l != Nil"
+			}}},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("l = Cons(%d, l);", v), "free(l); l = Nil;", "for y in l {}"}
+			}},
+		"it": {decl: lit("var it = iter_range(0, %d);"), free: "free(it);", param: "&range_iter", places: []place{intPlace("it", "it.pos", ""), intPlace("it", "it.hi", "")},
+			writes: func(g *gen, v int) []string {
+				o := []string{"eat(it);", "eat1(it);", "for y in it {}", "{ let z1 = iter_count(it); }"}
+				if !g.deferred {
+					o = append(o, sf("for y in it { if y == %d { break; } }", v))
+				}
+				if g.owns {
+					o = append(o, sf("free(it); it = iter_range(%d, 3);", v))
+				}
+				return o
+			}},
+		"tr": {decl: lit("let tr = (mkrec(2, %d), 1);"), free: "{ let (w1, w2) = tr; free(w1); }", param: "&(rec, int)",
+			places: append([]place{intPlace("tr", "tr.0.x", ""), intPlace("tr", "tr.0.k", "")}, arrPlaces("tr", "tr.0.g", "")...),
+			writes: func(g *gen, v int) []string {
+				return append(append(recWrites("tr.0", v), g.arrWrites("tr.0.g", v)...), sf("tup_rec(tr, %d);", v))
+			}},
+		"h": {decl: func(*gen) string { return "ghost var h = 1; var hm = 1;" }, only: notCaptured,
+			places: []place{{of: "h", show: "print(hm);", claim: func(w string) string { return "h == " + w }}},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("ghost h = %d; hm = %d;", v, v), "ghost h = h + 1; hm = hm + 1;"}
+			}},
+		"o": {decl: lit("var o = opt(%d, 1);"), only: notCaptured,
+			places: []place{{of: "o", show: "match o { None => print(\"None\"), Some(y) => print(y) }", claim: func(w string) string {
+				if w == "None" {
+					return "o == None"
+				}
+				return "o != None && o.value == " + w
+			}}},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("o = Some(%d);", v), "o = None;", sf("o = opt(c, %d);", v), sf("o = match o { Some(y) => None, None => Some(%d) };", v)}
+			}},
+		"oe": {decl: lit("var oe = orec(%d, 2);"), free: "free(oe);",
+			places: []place{{of: "oe", show: "show_orec(oe);", claim: func(w string) string {
+				p := strings.Split(w, ":")
+				if p[0] == "None" {
+					return "oe == None"
+				}
+				c := "oe != None && oe.value.k == " + p[1]
+				if p[2] == "_" {
+					return c + " && len(oe.value.g) == 0"
+				}
+				return c + " && len(oe.value.g) > 0 && oe.value.g[0] == " + p[2]
+			}}},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("free(oe); oe = Some(mkrec(1, %d));", v), "free(oe); oe = None;", sf("free(oe); oe = orec(c, %d);", v),
+					sf("match oe { Some(y) => { y.k = %d; oe = Some(y); } None => { oe = None; } }", v),
+					sf("match oe { Some(y) => { pokeg(y, %d); oe = Some(y); } None => { oe = None; } }", v)}
+			}},
+		"rs": {decl: lit("var rs = res(%d, 1);"), only: notCaptured,
+			places: []place{{of: "rs", show: "match rs { Ok(y) => { print(\"Ok:\"); print(y); } Err(y) => match y { Small(y2) => { print(\"Err:\"); print(y2); } } }",
+				claim: func(w string) string {
+					if v, ok := strings.CutPrefix(w, "Ok:"); ok {
+						return "y == " + v
+					}
+					return "y.code == " + strings.TrimPrefix(w, "Err:")
+				},
+				around: func(w string) (string, string) {
+					if strings.HasPrefix(w, "Ok:") {
+						return "match rs { Ok(y) => { ", " } Err(y) => {} }"
+					}
+					return "match rs { Err(y) => { ", " } Ok(y) => {} }"
+				}}},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("rs = Ok(%d);", v), sf("rs = Err(Small(%d));", v), sf("rs = res(c, %d);", v)}
+			}},
+		"bg": {decl: lit("var bg = mkbig(%d);"), free: "free(bg);", param: "&big",
+			places: append(append(append(rowPlaces("bg", "bg.g"), arrPlaces("bg", "bg.t.0", "")...),
+				intPlace("bg", "bg.t.1", ""), intPlace("bg", "bg.k", ""), intPlace("bg", "len(bg.s)", "")),
+				place{of: "bg", show: "match bg.o { None => print(\"None\"), Some(y) => print(y) }", claim: func(w string) string {
+					if w == "None" {
+						return "bg.o == None"
+					}
+					return "bg.o != None && bg.o.value == " + w
+				}}),
+			writes: func(g *gen, v int) []string {
+				o := []string{sf("bg.k = %d;", v), sf("bg.t.1 = %d;", v), sf("bg.o = Some(%d);", v), "bg.o = None;", sf("bg.o = opt(c, %d);", v),
+					sf("big_parts(bg, c, %d);", v), sf("big_parts(bg, %d, c);", v), sf("big_swap(bg, %d, %d);", g.val(), v)}
+				o = append(append(o, g.rowWrites("bg.g", v)...), g.arrWrites("bg.t.0", v)...)
+				if g.owns {
+					o = append(o, sf("free(bg); bg = mkbig(%d);", v))
+				}
+				return o
+			}},
+		"j": {decl: lit("var j = mknote(%d, 1);"), free: "free(j);", param: "&note", places: []place{intPlace("j", "len(j.s)", ""), intPlace("j", "j.k", "")},
+			writes: func(g *gen, v int) []string {
+				o := []string{sf("j.k = %d;", v), sf("j.poke(%d);", v)}
+				if g.owns {
+					o = append(o, sf("j = renote(j, %d);", v), sf("free(j); j = mknote(%d, c);", v))
+				}
+				return o
+			}},
+		"v": {decl: lit("var v = vec_push(vec_new(0), %d);"), free: "free(v);", places: arrPlaces("v", "v.data", "")[1:],
+			writes: func(g *gen, v int) []string {
+				return []string{sf("v = vec_push(v, %d);", v), sf("v = vec_push(v, %d);", v), "{ let (y, y2) = vec_try_pop(v); v = y2; }",
+					sf("if len(v.data) > 0 { v.data[0] = %d; }", v), sf("write_first(v.data, %d);", v)}
+			}},
+		"bx": {decl: lit("var bx = mkboxes(%d);"), free: "free(bx);", param: "&box[box[two]]",
+			places: []place{intPlace("bx", "bx.k", ""), intPlace("bx", "bx.v.k", ""), intPlace("bx", "bx.v.v.z", "")},
+			writes: func(g *gen, v int) []string {
+				o := []string{sf("bx.k = %d;", v), sf("bx.v.k = %d;", v), sf("bx.v.v.z = %d;", v), sf("boxk(bx, %d);", v), sf("boxk(bx.v, %d);", v),
+					sf("boxk2(bx, %d);", v), sf("zap2(bx.v.v, %d);", v), sf("bx.v.v.poke(%d);", v)}
+				if g.owns {
+					o = append(o, sf("free(bx); bx = mkboxes(%d);", v))
+				}
+				return o
+			}},
+		"d": {decl: func(g *gen) string {
+			return sf("let d: dyn Zap = dyn Zap(%s);", g.pick([]string{"mkrec(1, 2)", "mktwo(3)"}))
+		}, free: "free(d);", touch: "zap(d, 0);", param: "&dyn Zap",
+			writes: func(g *gen, v int) []string { return []string{sf("zap(d, %d);", v), sf("dyn_zap(d, %d);", v)} }},
+		// A counted endpoint, with its count mirrored by cm: every loop
+		// says so in its invariant (and that rx still has its messages:
+		// a '?' in the loop holds a copy of the 'defer' that takes them).
+		"tx": {decl: func(*gen) string { return "let (tx, rx) = channel[T = int, n = 4](8); var cm = 4;" }, only: notCaptured,
+			free:   "{ while cm > 0 invariant len(tx) == cm && len(rx) == 4 { send(tx, 0); cm = cm - 1; } close(tx); for i in 0..4 invariant len(rx) == 4 - i { let z1 = recv(rx); } close(rx); }",
+			places: []place{{of: "tx", show: "print(cm);", claim: func(w string) string { return "len(tx) == " + w }}},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("if cm > 0 { send(tx, %d); cm = cm - 1; }", v),
+					sf("{ var w1 = 0; while w1 < 2 && cm > 0 && { send(tx, %d); true } invariant len(tx) == cm && len(rx) == 4 { w1 = w1 + 1; cm = cm - 1; } }", v)}
+			}},
+	}
+}
+
+func sf(format string, args ...any) string { return fmt.Sprintf(format, args...) }
+
+func recWrites(r string, v int) []string {
+	return []string{sf("%s.k = %d;", r, v), sf("pokeg(%s, %d);", r, v), sf("zap(%s, %d);", r, v), sf("zap2(%s, %d);", r, v),
+		sf("if len(%s.g) > 0 { %s.g[0] = %d; }", r, r, v), sf("{ let z1 = c == %d && { %s.k = %d; true }; }", v, r, v)}
+}
+
+// arrWrites are the ways to write into the array at a place.
+func (g *gen) arrWrites(a string, v int) []string {
+	o := []string{sf("write_first(%s, %d);", a, v), sf("put2(%s, %d);", a, v),
+		sf("{ let k1: fn(&arr(int), int) -> int = write_ret; let z1 = k1(%s, %d); }", a, v),
+		sf("{ let k1 = |y: &arr(int, m), y2: int| -> int { if len(y) > 0 { y[0] = y2; } 0 }; let z1 = k1(%s, %d); }", a, v),
+		sf("{ let z1 = c == %d && { write_first(%s, %d); true }; }", g.val(), a, v)}
+	if strings.Contains(a, ".0") {
+		return o // a parallel loop owns arrays in vars and records
+	}
+	return g.parallel(o, a, sf("%s[i] = %d + i;", a, v))
+}
+
+// rowWrites are the ways to write into the rows of the array at a place.
+func (g *gen) rowWrites(a string, v int) []string {
+	i := g.r.Intn(2)
+	o := []string{sf("if len(%s) > 0 { write_first(%s[0], %d); }", a, a, v), sf("write_row(%s, %d);", a, v), sf("swap_row(%s, %d, %d);", a, g.val(), v)}
+	if !g.captured || g.mode == "once" { // an 'own fn' writes the rows it captured through calls only
+		o = append(o, sf("if len(%s) > %d { if len(%s[%d]) > %d { %s[%d][%d] = %d; } }", a, i, a, i, i, a, i, i, v),
+			sf("if len(%s) > %d { let z1 = replace(%s, %d, arr_new(%d, %d)); free(z1); }", a, i, a, i, g.val(), v),
+			sf("if len(%s) > 0 { if len(%s[0]) > 0 { let z1 = replace(%s[0], 0, %d); } }", a, a, a, v))
+	}
+	if strings.Contains(a, ".0") {
+		return o
+	}
+	return g.parallel(g.parallel(o, a, sf("write_first(%s[i], %d);", a, v)),
+		a, sf("if i == c { let z1 = replace(%s, i, arr_new(%d, i)); free(z1); }", a, g.val()))
+}
+
+// parallel adds to o a parallel loop over the array a, where one may stand.
+func (g *gen) parallel(o []string, a, body string) []string {
+	if g.captured {
+		return o
+	}
+	reduce := ""
+	if g.has("n") && g.r.Intn(2) == 0 {
+		reduce = " reduce n with +"
+		body += " if i == c { n += 2; }"
+	}
+	return append(o, sf("parallel for i in 0..len(%s) owns %s[i]%s { %s }", a, a, reduce, body))
+}
+
+// modes are the places the generated code stands in.
+var modes = []string{
+	"plain", // a function's own state
+	"param", // '&' parameters, shown by the caller too
+	"own",   // an 'own fn' closure's captured state, called several times
+	"once",  // a 'once fn' closure's
+	"nest",  // an 'own fn' built in another one
+	"task",  // a spawned task's
+}
+
+// gen makes one program; every choice comes from r.
+type gen struct {
+	r        *rand.Rand
+	mode     string
+	checked  bool
+	owns     bool // the code may free and replace the state
+	captured bool // it stands in a closure
+	result   bool // it returns a result, not an option
+	state    []string
+	// forms are the ways the program writes each var, as indices into
+	// what kind.writes gives: three only, for with all of them in use
+	// one that the checker sees hides one that it misses.
+	forms    map[string][3]int
+	extra    []place // the loop counters in scope
+	nprobes  int
+	depth    int
+	inLoop   bool
+	deferred bool // inside a 'defer'
+	noTry    int  // inside code that owns something a '?' would leak
+	uid      int
+}
+
+func (g *gen) val() int { return g.r.Intn(4) }
+
+func (g *gen) pick(s []string) string { return s[g.r.Intn(len(s))] }
+
+func (g *gen) has(k string) bool {
+	for _, s := range g.state {
+		if s == k {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *gen) id() int { g.uid++; return g.uid }
+
+func text(s string) *node { return &node{segs: []string{s}} }
+
+// program is a generated program: the skeleton around its body is made
+// when it is printed, from what is left of the state.
+type program struct {
+	seed    int64
+	mode    string
+	checked bool
+	result  bool
+	state   []string
+	decls   map[string]string
+	body    []*node
+	probes  int
+}
+
+// generate makes the program of a seed.
+func generate(seed int64) *program {
+	g := &gen{r: rand.New(rand.NewSource(seed))}
+	g.mode = modes[int(uint64(seed)%uint64(len(modes)))]
+	g.captured = g.mode == "own" || g.mode == "once" || g.mode == "nest"
+	g.owns = g.mode != "param"
+	g.checked = !g.captured && g.r.Intn(4) == 0
+	g.result = g.r.Intn(3) == 0
+	names := append([]string(nil), kindNames...)
+	g.r.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
+	want := 3 + g.r.Intn(4)
+	for _, k := range names {
+		kd := kinds[k]
+		if len(g.state) < want && (kd.only == nil || kd.only(g.mode)) && (g.mode != "param" || kd.param != "") {
+			g.state = append(g.state, k)
+		}
+	}
+	p := &program{seed: seed, mode: g.mode, checked: g.checked, result: g.result, state: g.state, decls: map[string]string{}}
+	g.forms = map[string][3]int{}
+	for _, k := range g.state {
+		g.forms[k] = [3]int{g.r.Intn(100), g.r.Intn(100), g.r.Intn(100)}
+		p.decls[k] = kinds[k].decl(g)
+	}
+	p.body = append(p.body, g.probe(g.state))
+	for i := 2 + g.r.Intn(3); i > 0; i-- {
+		p.body = append(p.body, g.stmt()...)
+	}
+	p.body = append(p.body, g.probe(g.state))
+	p.probes = g.nprobes
+	return p
+}
+
+// probe shows the state in vars.
+func (g *gen) probe(vars []string) *node {
+	g.nprobes++
+	pr := &probe{id: g.nprobes}
+	for _, k := range vars {
+		pr.places = append(pr.places, kinds[k].places...)
+	}
+	pr.places = append(pr.places, g.extra...)
+	return &node{probe: pr}
+}
+
+// some is a probe of up to three of the vars.
+func (g *gen) some() *node {
+	s := append([]string(nil), g.state...)
+	g.r.Shuffle(len(s), func(i, j int) { s[i], s[j] = s[j], s[i] })
+	return g.probe(s[:min(3, len(s))])
+}
+
+func (g *gen) write() *node {
+	k := g.pick(g.state)
+	all := kinds[k].writes(g, g.val())
+	return text(all[g.forms[k][g.r.Intn(3)]%len(all)])
+}
+
+// cleanup is what a 'defer' runs.
+func (g *gen) cleanup() []*node {
+	g.deferred = true
+	defer func() { g.deferred = false }()
+	return []*node{g.write()}
+}
+
+func (g *gen) block(n int) []*node {
+	var out []*node
+	for ; n > 0; n-- {
+		out = append(out, g.stmt()...)
+	}
+	return out
+}
+
+// few is a block of one or two statements.
+func (g *gen) few() []*node { return g.block(1 + g.r.Intn(2)) }
+
+// invariant is the loop clause that every loop needs.
+func (g *gen) invariant(more string) string {
+	s := ""
+	if g.has("tx") {
+		s = " invariant len(tx) == cm && len(rx) == 4"
+	}
+	if more != "" {
+		s += " invariant " + more
+	}
+	return s + " {"
+}
+
+func branch(segs []string, kids ...[]*node) *node { return &node{segs: segs, kids: kids} }
+
+func (g *gen) stmt() []*node {
+	if g.depth >= 3 || g.r.Intn(2) == 0 {
+		return []*node{g.write()}
+	}
+	g.depth++
+	defer func() { g.depth-- }()
+	out := []*node{g.compound()}
+	if g.r.Intn(3) == 0 {
+		out = append(out, g.some())
+	}
+	return out
+}
+
+// maybe is a probe, half of the time.
+func (g *gen) maybe() []*node {
+	if g.r.Intn(2) == 0 {
+		return nil
+	}
+	return []*node{g.some()}
+}
+
+// loop is the body of a loop.
+func (g *gen) loop() []*node {
+	in := g.inLoop
+	g.inLoop = true
+	defer func() { g.inLoop = in }()
+	return append(append(g.maybe(), g.few()...), g.maybe()...)
+}
+
+func (g *gen) compound() *node {
+	v := g.val()
+	switch g.r.Intn(18) {
+	case 0, 1:
+		return branch([]string{sf("if c == %d {", v), "}"}, g.few())
+	case 2, 3:
+		return branch([]string{sf("if yes(c, %d) {", v), "} else {", "}"}, g.few(), g.few())
+	case 4:
+		return branch([]string{"if c == 0 {", "} else if c == 1 {", "} else {", "}"}, g.block(1), append(g.block(1), g.some()), g.block(1))
+	case 5:
+		i := g.id()
+		return branch([]string{sf("match opt(c, %d) { None => {", v), sf("} Some(s%d) => {", i), "} }"}, g.few(), g.few())
+	case 6:
+		if !g.captured {
+			i, in := g.id(), g.inLoop
+			g.noTry++
+			g.inLoop = false // a jump would leak the endpoints too
+			defer func() { g.noTry--; g.inLoop = in }()
+			return branch([]string{sf("{ let (tx%d, rx%d) = channel[T = int](2); if c == %d { send(tx%d, 1); } select { m = recv(rx%d) => {", i, i, v, i, i),
+				"} after(0) => {", sf("} } close(tx%d); close(rx%d); }", i, i)}, g.few(), g.few())
+		}
+	case 7, 8, 9:
+		return branch([]string{sf("for i%d in 0..%d%s", g.id(), g.val(), g.invariant("")), "}"}, g.loop())
+	case 10: // a counter that only the invariant keeps
+		i := g.id()
+		k := sf("k%d", i)
+		g.extra = append(g.extra, intPlace(k, k, ""))
+		body := g.loop()
+		after := g.some()
+		g.extra = g.extra[:len(g.extra)-1]
+		return branch([]string{sf("{ var %s = 0; for i%d in 0..%d%s %s = %s + 1;", k, i, 1+g.r.Intn(3), g.invariant(k+sf(" == i%d", i)), k, k), "}", "}"},
+			body, []*node{after})
+	case 11:
+		i := g.id()
+		if g.has("tx") && g.r.Intn(2) == 0 { // the condition writes too
+			return branch([]string{sf("{ var i%d = 0; while i%d < 2 && cm > 0 && { send(tx, %d); true }%s i%d = i%d + 1; cm = cm - 1;", i, i, v, g.invariant(""), i, i), "} }"}, g.loop())
+		}
+		return branch([]string{sf("{ var i%d = 0; while i%d < 2%s i%d = i%d + 1;", i, i, g.invariant(""), i, i), "} }"}, g.loop())
+	case 12:
+		i := g.id()
+		g.noTry++
+		defer func() { g.noTry-- }()
+		return branch([]string{sf("{ let f%d = arr_new(2, %d); for i%d in f%d%s", i, v, i, i, g.invariant("")), sf("} free(f%d); }", i)}, g.loop())
+	case 13:
+		return branch([]string{"{ defer { ", " };", "}"}, g.cleanup(), append(g.few(), g.some()))
+	case 14:
+		if g.mode != "once" && g.noTry == 0 {
+			call := sf("opt(c, %d)", v)
+			if g.result {
+				call = sf("res(c, %d)", v)
+			}
+			if g.r.Intn(2) == 0 {
+				return branch([]string{"{ errdefer { ", sf(" }; let y%d = %s?;", g.id(), call), "}"}, g.cleanup(), g.few())
+			}
+			return text(sf("let y%d = %s?;", g.id(), call))
+		}
+	case 15:
+		if g.inLoop {
+			return branch([]string{sf("if yes(c, %d) {", v), g.pick([]string{"break; }", "continue; }"})}, []*node{g.write()})
+		}
+	case 16:
+		if g.has("n") {
+			return g.counterClosure(v)
+		}
+	case 17:
+		return branch([]string{sf("if c == %d { ", 70+v), " abort(\"no\"); }"}, []*node{g.write()})
+	}
+	return branch([]string{"{", "}"}, g.few())
+}
+
+// counterClosure is a closure with a copy of n as its state, sometimes
+// around another one with state of its own.
+func (g *gen) counterClosure(v int) *node {
+	i, w := g.id(), g.val()
+	body := sf("if u == %d { n = %d; } n", v, w)
+	if g.r.Intn(2) == 0 {
+		body = sf("var m = arr_new(2, u); let g%d: own fn(int) -> int = |y: int| -> int { if y == %d { free(m); m = arr_new(1, %d); n = n + 1; } if len(m) > 1 { m[1] } else { n } };"+
+			" let y1 = g%d(u); let y2 = g%d(%d); free(g%d); if u == %d { n = %d; } y1 + y2 + n", i, v, w, i, i, v, i, w, v)
+	}
+	return branch([]string{sf("{ let f%d: own fn(int) -> int = |u: int| -> int { %s }; let z1 = f%d(c);", i, body, i),
+		sf("let z2 = f%d(%d); free(f%d); }", i, v, i)}, []*node{g.write()})
+}

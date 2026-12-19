@@ -1,0 +1,28 @@
+// expect: cannot prove: t.0.k == 1
+// What a loop writes of a record inside a tuple is forgotten at its head.
+type rec(v) {
+  x: int(v),
+  k: int,
+}
+
+impl rec {
+  fn mkrec(v: int) -> rec(v)
+    ensures result.k == 1
+  {
+    rec { x: v, k: 1 }
+  }
+}
+
+fn hit(t: &(rec, int)) {
+  t.0.k = 3;
+}
+
+fn main() {
+  let t = (mkrec(2), 1);
+  for i in 0..2 {
+    assert t.0.k == 1;
+    hit(t);
+  }
+  let (r, n) = t;
+  free(r);
+}

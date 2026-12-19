@@ -109,7 +109,9 @@ func computeFieldWrites(decls []*syntax.FnDecl, writes map[string][]bool) fieldW
 			if len(index) == 0 {
 				continue
 			}
-			out.in(d.Body, syntax.DeclLocals(d), func(root, path string) {
+			locals := syntax.DeclLocals(d)
+			isFn := func(x *syntax.CallE) bool { return x.Field != nil || locals[x.Name] }
+			out.in(d.Body, isFn, func(root, path string) {
 				if i, ok := index[root]; ok && add(baseName(d.Name), i, path) {
 					changed = true
 				}
@@ -119,10 +121,10 @@ func computeFieldWrites(decls []*syntax.FnDecl, writes map[string][]bool) fieldW
 	return out
 }
 
-// in reports the writes inside e as a root variable and a path. A call of
-// one of locals may be through a function value, which may write whatever
-// it borrows.
-func (w fieldWrites) in(e syntax.Expr, locals map[string]bool, found func(root, path string)) {
+// in reports the writes inside e as a root variable and a path. A call
+// that isFn tells may be through a function value may write whatever it
+// borrows.
+func (w fieldWrites) in(e syntax.Expr, isFn func(*syntax.CallE) bool, found func(root, path string)) {
 	place := func(x syntax.Expr, q string) {
 		if root, parts := writePath(x); root != nil {
 			found(root.Name, joinPath(parts, q))
@@ -155,7 +157,7 @@ func (w fieldWrites) in(e syntax.Expr, locals map[string]bool, found func(root, 
 				}
 			}
 			for j, a := range x.Args {
-				if x.Field != nil || locals[x.Name] {
+				if isFn(x) {
 					place(a, "")
 				} else if j < len(ps) {
 					for q := range ps[j] {

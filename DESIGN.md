@@ -1665,6 +1665,10 @@ fact. So what is kept is also checked, as an invariant
 function ends, an index that was kept and is not the same term any more
 must be proved equal to it. The terms differ only where an analysis
 missed a write, so this costs no solver query in programs it got right.
+A parallel loop, after which everything but the owned parts is as before,
+gets the same check. `tests/fuzz` looks for what is still missed, with
+random programs whose runs refute what the checker proves
+(docs/internals.md, "The fuzzer").
 `break` records its path's facts and `continue` proves the
 invariant; after the loop a fresh exit index picks the normal exit or one
 of the breaks. `for i in lo..hi` is the same machinery with an immutable

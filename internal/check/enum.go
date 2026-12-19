@@ -680,6 +680,19 @@ func (fs *fstate) fieldTy(params []*static.Var, idx []static.Term, fd FieldDef, 
 	return fs.fieldTyIn(inst(params, idx), fd, display)
 }
 
+// assumeLens assumes that the length of the array t, or of every array
+// that the tuple t holds, is not negative.
+func (fs *fstate) assumeLens(t Ty) {
+	switch t := t.(type) {
+	case TyArr:
+		fs.assume(static.Bin(">=", t.Len, static.Int(0)))
+	case TyTup:
+		for _, e := range t.Elems {
+			fs.assumeLens(e)
+		}
+	}
+}
+
 // fieldTyIn is fieldTy where base maps the owner's indices (and a
 // variant's own indices) to terms.
 func (fs *fstate) fieldTyIn(base map[string]static.Term, fd FieldDef, display string) Ty {
@@ -696,9 +709,7 @@ func (fs *fstate) fieldTyIn(base map[string]static.Term, fd FieldDef, display st
 	}
 	t := substTy(fd.Ty, m)
 	fs.c.namePayloads(t, display, holes)
-	if a, ok := t.(TyArr); ok {
-		fs.assume(static.Bin(">=", a.Len, static.Int(0)))
-	}
+	fs.assumeLens(t)
 	for _, h := range fd.Hyps {
 		fs.assume(static.Subst(h, m))
 	}

@@ -743,15 +743,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		for _, h := range fs.c.tyInvariants(ret) {
 			fs.assume(h)
 		}
-		parts := []Ty{ret}
-		if tup, ok := ret.(TyTup); ok {
-			parts = tup.Elems
-		}
-		for _, p := range parts {
-			if a, ok := p.(TyArr); ok {
-				fs.assume(static.Bin(">=", a.Len, static.Int(0)))
-			}
-		}
+		fs.assumeLens(ret)
 	}
 	return ret
 }

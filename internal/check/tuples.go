@@ -3,6 +3,7 @@ package check
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/msorc/tygin/internal/diag"
 	"github.com/msorc/tygin/internal/static"
@@ -426,86 +427,33 @@ func (fs *fstate) intoTuple(b *binding, parts []string) (*binding, []string, fun
 	return b, parts, func() {}
 }
 
-// tupleWritesIn collects, per variable, the part paths written inside
-// e ('t.0 = v' gives [0], 't.1[i] = v' and 'fill(t.1)' give [1]): a
-// loop that does not reassign a tuple forgets only those parts
-// (havocParts). An empty path stands for the whole value.
-func (fs *fstate) tupleWritesIn(e syntax.Expr) map[string][][]string {
-	isFn := fs.fnValues(e)
-	out := map[string][][]string{}
-	add := func(x syntax.Expr) {
-		root, parts := fieldPath(x)
-		if root == nil {
-			if v := rootVar(x); v != nil {
-				out[v.Name] = append(out[v.Name], nil)
-			}
-			return
-		}
-		out[root.Name] = append(out[root.Name], parts)
-	}
-	walkWrites(e, func(x syntax.Expr) {
-		switch x := x.(type) {
-		case *syntax.BlockE:
-			for _, s := range x.Stmts {
-				switch s := s.(type) {
-				case *syntax.AssignIdxS:
-					add(s.Arr)
-				case *syntax.AssignFieldS:
-					add(s.Place)
-				}
-			}
-		case *syntax.CallE:
-			if (x.Name == "try_set" || x.Name == "replace") && len(x.Args) > 0 {
-				add(x.Args[0])
-			}
-			w := callWrites(fs.c.writeSets, x, baseName)
-			for j, a := range x.Args {
-				if j < len(w) && w[j] || isFn(x) {
-					add(a)
-				}
-			}
-		}
-	})
-	return out
-}
-
 // havocParts gives the parts of the tuple t, held by name, that paths
-// may write fresh values (a loop head that does not reassign it): an
-// array part keeps its length (only a whole new tuple changes it), any
-// other written part gets a fresh value of its type with its
-// invariants. Parts nothing writes keep theirs.
-func (fs *fstate) havocParts(name string, t TyTup, paths [][]string) TyTup {
+// (slotWritesIn) may write fresh values (a loop head that does not
+// reassign it): an array part keeps its length (only a whole new tuple
+// changes it), a record part keeps its indices (an assignment through a
+// tuple cannot change them) and the slots that nothing writes.
+func (fs *fstate) havocParts(name string, t TyTup, paths []string) TyTup {
 	es := append([]Ty(nil), t.Elems...)
 	for i, e := range t.Elems {
-		var sub [][]string
-		whole := false
+		k := strconv.Itoa(i)
+		var sub []string
 		for _, p := range paths {
-			if len(p) == 0 {
-				whole = true
-				continue
+			if first, rest, _ := strings.Cut(p, "."); p == "" || first == k {
+				sub = append(sub, rest)
 			}
-			if p[0] != strconv.Itoa(i) {
-				continue
-			}
-			if len(p) == 1 {
-				whole = true
-			}
-			sub = append(sub, p[1:])
 		}
-		if !whole && len(sub) == 0 {
+		if len(sub) == 0 {
 			continue
 		}
-		part := &binding{name: fmt.Sprintf("%s.%d", name, i), ty: e}
+		part := &binding{name: name + "." + k, ty: e}
 		switch e := e.(type) {
 		case TyTup:
-			if whole {
-				es[i] = fs.havocTuple(part.name, e)
-			} else {
-				es[i] = fs.havocParts(part.name, e, sub)
-			}
+			es[i] = fs.havocParts(part.name, e, sub)
 			continue
 		case TyArr:
 			fs.havoc(part, false) // contents only
+		case TyRec:
+			fs.havocKeep(part, false, &slotWrites{paths: map[string][]string{part.name: sub}})
 		default:
 			fs.havoc(part, true)
 		}
@@ -529,6 +477,7 @@ func (fs *fstate) havocParts(name string, t TyTup, paths [][]string) TyTup {
 type tupLeaf struct {
 	path string      // "1", "0.2"
 	term static.Term // its value, or an array's contents
+	rec  string      // the path of the record that it is a slot of, or ""
 }
 
 // tupLeaves lists the leaves of t in order (prefix is the path of t). The
@@ -546,11 +495,11 @@ func (c *checker) tupLeaves(t TyTup, prefix string) []tupLeaf {
 		case TyRec:
 			def := c.recs.at(e.Name)
 			for _, q := range def.Paths {
-				out = append(out, tupLeaf{path + "." + q, e.Idx[def.Slots[q]]})
+				out = append(out, tupLeaf{path + "." + q, e.Idx[def.Slots[q]], path})
 			}
 		default:
 			if x := leafTerm(e); x != nil {
-				out = append(out, tupLeaf{path, x})
+				out = append(out, tupLeaf{path, x, ""})
 			}
 		}
 	}
@@ -698,7 +647,11 @@ func (c *checker) tupPost(ps *ParamSig, t TyTup, te *syntax.TTuple, d *syntax.Fn
 	post := make([]*static.Var, len(leaves))
 	any := false
 	for j, l := range leaves {
-		if fixed[l.path] || !c.writesSlot(d, i, l.path) {
+		at := l.path
+		if l.rec != "" && !scalarSort(l.term.Sort()) {
+			at = l.rec // as for a '&R' (recPost): a write into the record forgets its contents
+		}
+		if fixed[l.path] || !c.writesSlot(d, i, at) {
 			continue
 		}
 		shown := ps.Name + "." + l.path

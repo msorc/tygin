@@ -195,8 +195,18 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 	fs.startShares(par)
 	ensures := trackedClauses(inInstanceOf(fs.sig.Decl), s.Par.Ensures, func(e syntax.Expr) { fs.clauseTerm(e) })
 	wrote := len(fs.wrote)
+	headTy := map[*binding]Ty{}
+	for b := range par.outer {
+		headTy[b] = b.ty
+	}
 	l := &loopCtx{start: start, scope: fs.scope, mark: len(fs.hyps), par: true}
 	l.end = func(cont string) {
+		for sc := outer; sc != nil; sc = sc.up {
+			if b := sc.b; par.reds[b] == nil {
+				fs.stillKept(b, par.pre[b], headTy[b], b.ty, s.Body.Pos, "the loop body changes '%s' in a way the code after the loop does not see", // kept.go
+					"write it directly in the body, not through another name")
+			}
+		}
 		at := ""
 		if cont != "" {
 			at = " (here: at " + cont + ")"

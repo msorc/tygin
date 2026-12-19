@@ -129,7 +129,7 @@ rm -rf "$newd"
 # task's graders, and wrong ones do not. Offline; no model is run.
 if out=$(TYGIN_BIN=$TYGIN_BIN evals/run.sh selftest 2>&1); then pass=$((pass+1)); else echo "FAIL (evals/run.sh selftest):"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/  /'; failn=$((failn+1)); fi
 # Examples and apps are kept in canonical 'tygin fmt' style.
-if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/*/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn tests/warn/*.tgn tests/warn/lib/*.tgn tests/pkg/*/*.tgn tests/pkg/*/*/*.tgn evals/tasks/*/*/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/*/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn tests/warn/*.tgn tests/warn/lib/*.tgn tests/fuzz/*.tgn tests/pkg/*/*.tgn tests/pkg/*/*/*.tgn evals/tasks/*/*/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 [ $skipped -eq 0 ] || echo "$skipped skipped (missing headers:$missing)"
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

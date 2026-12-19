@@ -229,6 +229,66 @@ fn walks() {
   free(it);
 }
 
+type tally(v) {
+  x: int(v),
+  k: int,
+  t: (arr(int), int),
+}
+
+impl tally {
+  fn mktally(v: int) -> tally(v)
+    ensures result.k == 1
+  {
+    tally { x: v, k: 1, t: (arr_new(2, 0), 1) }
+  }
+}
+
+fn hit(t: &(tally, int)) {
+  t.0.k = 3;
+}
+
+fn hits(t: &(tally, int)) {
+  for i in 0..2 {
+    hit(t);
+  }
+}
+
+fn length(a: &arr(int, n)) -> int = n
+
+// A loop forgets only what it writes of a record inside a tuple, and the
+// length of an array part is never negative.
+fn tuple_records() {
+  let t = (mktally(2), 1);
+  for i in 0..2 {
+    hits(t);
+  }
+  assert t.0.x == 2 && t.1 == 1;
+  println(t.0.k);
+  println(length(t.0.t.0));
+  let (c, n) = t;
+  free(c);
+}
+
+// A deferred expression may bind names of its own that are used again, and
+// assign a var that is not bound again.
+fn defers() {
+  var n = 1;
+  {
+    let it = iter_range(0, 2);
+    defer {
+      for y in it {
+        println(y);
+      }
+      free(it);
+      n = 5;
+    }
+    for y in 7..9 {
+      println(y);
+    }
+  }
+  println(n);
+}
+
 fn main() {
   branches();
   same_length();
@@ -238,4 +298,6 @@ fn main() {
   loops();
   tuples();
   walks();
+  tuple_records();
+  defers();
 }

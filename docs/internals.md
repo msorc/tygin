@@ -32,7 +32,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `fieldpaths.go` | Which fields of a `&` record a function may write, so that a caller keeps the others |
 | | `structarr.go` | Elements of arrays of extern structs: the struct's sort, `a[k].x` in contracts, writes through an element, a whole struct in `same_value` (the solver side is `internal/static/struct.go`) |
 | | `freenames.go` | The names a closure body takes from around it, with those it assigns: what the closure captures, before its body is checked |
-| | `kept.go` | What a loop head, a closure's next call or a caller keeps because the syntactic write analyses found no write to it, proved unchanged at the end of the iteration, call or function |
+| | `kept.go` | What a loop head, a closure's next call or a caller keeps because the syntactic write analyses found no write to it, proved unchanged at the end of the iteration (of a parallel loop too), call or function |
 | | `tuples.go` | Tuples as places: part reads and writes (`t.0 = v`), tuple stand-ins for writes through parts, loop havoc of written parts, `&(..)` parameters and their post-states, parts of record fields and payloads |
 | | `tuparr.go` | Arrays of tuples: the element type (`RTup`, named by its type text), the struct sort of scalar tuples, reads, writes of parts, calls that write an element, channel messages of tuples |
 | | `valueeq.go` | Structural `==`, `<` and whole-value `same_value` on records and enums as terms over their tracked parts (`valWalk`), and the contract form between named values (`valueView`) |
@@ -189,3 +189,46 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   "stack overflow". With tasks, the runtime gives the main task the same
   size and spawned tasks `TYGIN_TASK_STACK`. Tail calls are left to the C
   compiler, which turns them into jumps at `-O2`.
+
+## The fuzzer
+
+`tests/fuzz` looks for holes in the checker: facts that it proves and a
+run refutes. A seed gives one program (`gen.go`), in one of six shapes (a
+function, one with `&` parameters, an `own fn`, a `once fn`, a closure
+inside a closure, a spawned task), some of them `checked`. Its state is a
+few vars of different kinds, its body random statements that write them in
+every way the language has, and at some points (probes) it prints them.
+
+The oracle needs nothing from the compiler but `check -json` (`run.go`):
+
+1. The program is verified, built with ASan and UBSan and run. It must
+   exit cleanly, without a leak.
+2. At each probe, one or two of the states that the run printed are put
+   back as a claim that they never happen:
+   `assert !((len(a) == 2) && (a[0] == 1) && (n == 3));`. The run refutes
+   each claim, so the checker must report every one. One that it proves
+   is a hole: it used a fact from before a write, or took a path that
+   runs for dead.
+
+The checker assumes an assert it could not prove, so claims that are not
+reported are asked again without the ones that were. A failing program is
+made smaller (`shrink.go`) and saved twice: with the false facts, and as
+it was run. C that does not compile and a checker that crashes are
+failures too; a program that the checker rejects is only counted.
+
+```sh
+make fuzz N=500 JOBS=4 TIME=10m          # go run ./tests/fuzz -h: all flags
+go run ./tests/fuzz -seed 1234 -n 1 -v   # one program again
+go run ./tests/fuzz -tygin ./old-tygin   # another compiler
+```
+
+`go test ./tests/fuzz` runs a few fixed seeds, and the `fuzz` workflow new
+ones every night. A new kind of value or statement belongs in
+the generator: state in `kinds`, statements in `compound` (`gen.go`),
+declarations in `prelude.tgn`. Run with `-keep` afterwards and look at the
+rejected programs: each is a mistake of the generator or an imprecision
+of the checker.
+
+The write analyses are syntactic, so a new kind of expression or statement
+must be taught to them. `internal/check/kinds_test.go` fails until it is
+listed there and `walkExpr` and `freeNames` look into all of its fields.
