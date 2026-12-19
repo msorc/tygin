@@ -1,0 +1,45 @@
+{
+  "task": "numberlines",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 3,
+  "commit": "197c877",
+  "started": "2026-12-19T13:33:07Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 1
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 16,
+  "tool_calls": {
+    "Bash": 10,
+    "Grep": 1,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 16,
+  "check_errors": [
+    "expected a name for the field (or '_'), found '('",
+    "text 'prefix' is never freed",
+    "argument index may be out of range"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 436371,
+    "cache_write": 34846,
+    "output": 10723
+  },
+  "cost_usd": 0.01669721,
+  "wall_seconds": 68.22306983
+}

@@ -1,0 +1,45 @@
+{
+  "task": "parsum",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 3,
+  "commit": "197c877",
+  "started": "2026-12-19T13:33:40Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 13,
+  "tool_calls": {
+    "Bash": 6,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 4,
+  "check_errors": [
+    "the loop invariant may not be preserved by the loop body",
+    "unknown function 'parallel_sum'"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 18,
+    "cache_read": 287062,
+    "cache_write": 36914,
+    "output": 12387
+  },
+  "cost_usd": 0.016448720000000003,
+  "wall_seconds": 66.502924122
+}

@@ -118,6 +118,12 @@ func TestParseSession(t *testing.T) {
 	if !reflect.DeepEqual(s, want) {
 		t.Errorf("got %+v\nwant %+v", s, want)
 	}
+	// The usage of a second result is only its own; the totals are by model.
+	s = parseSession(strings.NewReader(`{"type":"result","subtype":"success","usage":{"output_tokens":90}}
+{"type":"result","subtype":"success","usage":{"output_tokens":4},"modelUsage":{"a":{"inputTokens":1,"cacheReadInputTokens":2,"cacheCreationInputTokens":3,"outputTokens":94},"b":{"outputTokens":6}}}`))
+	if want := (tokens{1, 2, 3, 100}); s.Tokens != want {
+		t.Errorf("tokens %+v, want %+v", s.Tokens, want)
+	}
 	if s := parseSession(strings.NewReader(transcript)); s.Status != "error" {
 		t.Errorf("status %q for a transcript without a result", s.Status)
 	}

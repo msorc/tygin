@@ -1,0 +1,51 @@
+{
+  "task": "bank",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:38:04Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 44,
+  "tool_calls": {
+    "Bash": 25,
+    "Edit": 10,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 5
+  },
+  "denied": null,
+  "checks": 22,
+  "check_errors": [
+    "slice bounds may be out of range",
+    "postcondition may not hold",
+    "old(...) is only allowed in 'ensures', on a borrowed array parameter",
+    "'q' is used up in the 'then' branch but not in the 'else' branch",
+    "expected ')', found '::'",
+    "this temporary text would be leaked; bind it with 'let' first",
+    "'s' was already used up at line 137:23"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 50,
+    "cache_read": 3123861,
+    "cache_write": 168365,
+    "output": 105950
+  },
+  "cost_usd": 0.35616421000000004,
+  "wall_seconds": 501.425625529
+}

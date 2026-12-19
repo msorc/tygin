@@ -1,0 +1,42 @@
+{
+  "task": "kvserver",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:24:16Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 13,
+  "tool_calls": {
+    "Bash": 9,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 5,
+  "check_errors": [
+    "'l' is used up in the 'then' branch but not in the 'else' branch"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 24,
+    "cache_read": 417403,
+    "cache_write": 42575,
+    "output": 17945
+  },
+  "cost_usd": 0.021663929999999998,
+  "wall_seconds": 108.945503064
+}

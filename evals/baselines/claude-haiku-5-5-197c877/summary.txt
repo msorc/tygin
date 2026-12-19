@@ -1,0 +1,50 @@
+tygin by claude-haiku-5-5, tygin 197c877
+
+easy             pass   first ok  checks  output  cost    seconds  runtime  failed parts
+csvsum           3/3    1/3       12      25916   $0.026  130      4        
+fix_bsearch      3/3    0/3       2       4113    $0.007  28       0        
+fix_leaks        3/3    0/3       4       7520    $0.013  45       2        
+invoice          3/3    0/3       5       18958   $0.026  123      0        
+kvserver         3/3    2/3       5       17945   $0.023  122      0        
+logstats         3/3    2/3       7       4983    $0.009  36       0        
+numberlines      3/3    1/3       16      10723   $0.017  68       1        
+parsum           3/3    2/3       4       13532   $0.016  69       0        
+prove_partition  3/3    3/3       6       5129    $0.010  34       0        
+ringbuf          3/3    0/3       7       20956   $0.026  110      0        
+rle              3/3    0/3       7       14387   $0.019  84       0        
+rpn              3/3    2/3       9       28441   $0.028  151      0        
+stock            3/3    2/3       6       7621    $0.013  55       0        
+twosum           3/3    2/3       4       6580    $0.009  40       0        
+upperserver      3/3    2/3       7       7432    $0.014  56       3        
+wordfreq         3/3    1/3       9       11920   $0.016  74       1        
+wrap             3/3    2/3       12      18758   $0.024  162      6        
+all 17           51/51  22/51     7       11991   $0.016  69       17       
+
+easy, held-out  pass   first ok  checks  output  cost    seconds  runtime  failed parts
+all 5           14/15  7/15      7       16272   $0.021  98       8        behaviour 1
+
+Compiler errors (the first of each failed check) by cause:
+  easy  easy, held-out
+     8               3  unknown API
+     6               6  syntax
+    11               1  ownership
+     4               1  overflow
+     7               0  invariant
+    23               4  other proof
+     4               6  types and rules
+    63              21  total
+
+The first error of a session, without names (37 of 51 sessions had one; held-out tasks left out):
+   4  the loop invariant may not hold when the loop starts  (fix_bsearch, invoice)
+   3  cannot move borrowed text '_'  (fix_leaks)
+   3  unknown function '_'  (logstats, numberlines, prove_partition)
+   2  '_' is used up in the '_' branch but not in the '_' branch  (kvserver, wrap)
+   2  array index may be out of bounds  (csvsum, kvserver)
+   2  postcondition may not hold  (stock, twosum)
+   2  the loop invariant may not be preserved by the loop body  (parsum, rle)
+   2  this '_' may overflow int64  (invoice, rle)
+   1  '_' would drop the field '_' of '_' without freeing it  (rle)
+   1  a TCP port must be in 1..65535  (upperserver)
+   1  a byte must be in 0..255  (invoice)
+   1  a parameter of a '_' must be plain '_', '_', '_', '_', '_', a simple enum, an extern struct without a str field, or array contents  (ringbuf)
+      and 13 other messages

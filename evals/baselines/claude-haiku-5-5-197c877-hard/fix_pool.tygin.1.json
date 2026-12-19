@@ -1,0 +1,45 @@
+{
+  "task": "fix_pool",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:38:04Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 20,
+  "tool_calls": {
+    "Bash": 12,
+    "Edit": 1,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 17,
+  "check_errors": [
+    "precondition of 'pool_new' may not hold"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 26,
+    "cache_read": 664025,
+    "cache_write": 74671,
+    "output": 43142
+  },
+  "cost_usd": 0.04314805,
+  "wall_seconds": 201.36192688
+}

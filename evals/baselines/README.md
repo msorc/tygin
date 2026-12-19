@@ -11,6 +11,8 @@ their totals.
 | `claude-haiku-5-5-46187e5` | easy | claude-haiku-5-5 | 46187e5 | 2.1.352 | 3 |
 | `claude-haiku-5-5-1ecc847` | easy | claude-haiku-5-5 | 1ecc847 | 2.1.353 | 3 |
 | `claude-haiku-5-5-1ecc847-hard` | hard | claude-haiku-5-5 | 1ecc847 | 2.1.353 | 2 |
+| `claude-haiku-5-5-197c877` | easy | claude-haiku-5-5 | 197c877 | 2.1.353 | 3 |
+| `claude-haiku-5-5-197c877-hard` | hard | claude-haiku-5-5 | 197c877 | 2.1.353 | 1 |
 | `claude-sonnet-5-5-hard` | hard | claude-sonnet-5-5 | see below | 2.1.353 | 1 |
 
 46187e5 is the tree before `std/text`, `tygin doc` and the import hints, with
@@ -100,6 +102,30 @@ Haiku on the hard tier, 2 runs of each task: 11/12, and 5/6 held out, for $7.45 
 17 and 28 checks, $0.33 and $0.67). There is no earlier tree to compare with: this is the
 baseline. The failures: a contract of `ranges` that is too weak, and the behaviour of
 one held-out program.
+
+## After the language changes: 197c877 against 1ecc847
+
+197c877 adds `"""` strings, a `str` lent as a `&text`, `derive Json`, inferred loop
+invariants, views `a[i..j]` and borrowed locals. Haiku 5.5, the same CLI; $4.50 in all.
+
+| | pass | first ok | checks | output tokens | cost |
+|---|---|---|---|---|---|
+| easy, 17 tasks (3 runs each) | 51/51 -> 51/51 | 17/51 -> 22/51 | +9% | +4% | +5% |
+| easy, 5 held out | 15/15 -> 14/15 | 8/15 -> 7/15 | -33% | +4% | 0% |
+| hard, 6 tasks (2 runs -> 1) | 11/12 -> 5/6 | 7/12 -> 3/6 | +5% | -17% | -15% |
+| hard, 3 held out | 5/6 -> 2/3 | 2/6 -> 1/3 | +30% | -3% | -13% |
+
+- **No measurable effect.** None of these totals is beyond the noise. The hard tier has one
+  run of each task, too few to show anything but a large change.
+- **The programs hardly use the new features.** In the 67 files of the tasks that are not held
+  out there is no `"""` and no `derive`, views are in one file and borrowed locals in two. No
+  task is about printing JSON or a long text, so the suite cannot say what those are worth.
+- Errors about loop invariants did not become fewer (easy: 5 -> 7; hard, per run: 10 -> 13).
+  Inference finds the bounds of counters; what is left is about contents.
+- The wall time of the easy tier grew by about 23%, but the machine was also running other
+  checks for the first third of it: do not read that as slower checking.
+- `holds` failed: the agent could not state that the money held is the sum of the live
+  holds, said so, and left two functions unproved rather than use an escape hatch.
 
 ## The hard tier
 

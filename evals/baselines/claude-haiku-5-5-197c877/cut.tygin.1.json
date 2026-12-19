@@ -1,0 +1,47 @@
+{
+  "task": "cut",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:13:17Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 3
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 16,
+    "Edit": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 10,
+  "check_errors": [
+    "expected a name for the field (or '_'), found '('",
+    "unknown type 'vec'",
+    "'import' must come before all declarations",
+    "this '+' may overflow int64",
+    "a type argument of 'result' is a plain int, nat, bool, str, float, enum, record, text, arr(T) or function type, without indices"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 38,
+    "cache_read": 1063776,
+    "cache_write": 76121,
+    "output": 41909
+  },
+  "cost_usd": 0.04682025999999999,
+  "wall_seconds": 227.20911704
+}

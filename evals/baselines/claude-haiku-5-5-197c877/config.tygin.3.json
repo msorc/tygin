@@ -1,0 +1,44 @@
+{
+  "task": "config",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 3,
+  "commit": "197c877",
+  "started": "2026-12-19T13:29:17Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 13,
+  "tool_calls": {
+    "Bash": 9,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "'from_json' is also declared in std/json.tgn, which this file imports",
+    "cannot move the field 'c.host' out of 'c': reading a field only borrows it"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 22,
+    "cache_read": 413845,
+    "cache_write": 41301,
+    "output": 16272
+  },
+  "cost_usd": 0.02053685,
+  "wall_seconds": 82.860989149
+}

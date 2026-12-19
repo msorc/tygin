@@ -1,0 +1,67 @@
+{
+  "task": "packed",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:41:27Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 61,
+  "tool_calls": {
+    "Bash": 53,
+    "Edit": 1,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 64,
+  "check_errors": [
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "expected ';' or '}' after expression, found 'as'",
+    "a parameter of a 'spec fn' ('seq(T)') must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "cannot infer the index of this packed",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "assertion may not hold",
+    "expected '{', found '('",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "array index may be out of bounds",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 116,
+    "cache_read": 9556164,
+    "cache_write": 234590,
+    "output": 164778
+  },
+  "cost_usd": 0.9043078399999999,
+  "wall_seconds": 1304.331595529
+}

@@ -1,0 +1,55 @@
+{
+  "task": "holds",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:38:04Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {
+      "audit": "error: precondition of 'ledger_capture' may not hold",
+      "behaviour": "does not build",
+      "check": "error: precondition of 'ledger_capture' may not hold"
+    },
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 37,
+  "tool_calls": {
+    "Bash": 19,
+    "Edit": 8,
+    "Read": 5,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 18,
+  "check_errors": [
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "writing 'l.balance' may break the invariant of 'l' (ledger)",
+    "option[hold] '_' is never used up",
+    "precondition of 'ledger_capture' may not hold",
+    "precondition of 'ledger_capture' may not hold",
+    "precondition of 'ledger_capture' may not hold",
+    "array index may be out of bounds"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 44,
+    "cache_read": 1875045,
+    "cache_write": 122771,
+    "output": 80614
+  },
+  "cost_usd": 0.18579237,
+  "wall_seconds": 571.572287154
+}

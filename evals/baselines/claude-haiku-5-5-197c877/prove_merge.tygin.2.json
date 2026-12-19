@@ -1,0 +1,47 @@
+{
+  "task": "prove_merge",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:26:07Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 14,
+  "tool_calls": {
+    "Bash": 7,
+    "Edit": 1,
+    "Glob": 1,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "array index may be out of bounds",
+    "'sorted' cannot be called in a static expression (only len(a) and 'spec fn's)"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 24,
+    "cache_read": 306764,
+    "cache_write": 23538,
+    "output": 7437
+  },
+  "cost_usd": 0.011496139999999998,
+  "wall_seconds": 60.415440353
+}

@@ -1,0 +1,45 @@
+{
+  "task": "upperserver",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:20:30Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 1
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 12,
+  "tool_calls": {
+    "Bash": 4,
+    "Grep": 2,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "unknown escape \\x",
+    "a TCP port must be in 1..65535"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 22,
+    "cache_read": 302450,
+    "cache_write": 29689,
+    "output": 8287
+  },
+  "cost_usd": 0.013108,
+  "wall_seconds": 55.514984319
+}

@@ -1,0 +1,45 @@
+{
+  "task": "parsum",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:25:35Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 12,
+  "tool_calls": {
+    "Bash": 6,
+    "Edit": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 5,
+  "check_errors": [
+    "slice bounds may be out of range",
+    "precondition of 'parallel_sum' may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 16,
+    "cache_read": 242370,
+    "cache_write": 36320,
+    "output": 13532
+  },
+  "cost_usd": 0.0164553,
+  "wall_seconds": 69.482305749
+}

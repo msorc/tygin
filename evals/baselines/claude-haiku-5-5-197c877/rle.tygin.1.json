@@ -1,0 +1,43 @@
+{
+  "task": "rle",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:18:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 13,
+  "tool_calls": {
+    "Bash": 8,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "'_' would drop the field 'value' of 'Some' without freeing it"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 20,
+    "cache_read": 350237,
+    "cache_write": 42216,
+    "output": 14387
+  },
+  "cost_usd": 0.01914107,
+  "wall_seconds": 84.241430512
+}

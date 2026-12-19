@@ -1,0 +1,43 @@
+{
+  "task": "fix_leaks",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 3,
+  "commit": "197c877",
+  "started": "2026-12-19T13:31:11Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 1
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 16,
+  "tool_calls": {
+    "Bash": 7,
+    "Edit": 6,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 8,
+  "check_errors": [
+    "cannot move borrowed text 'line'",
+    "text 'tail' is never freed"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 22,
+    "cache_read": 326042,
+    "cache_write": 29544,
+    "output": 7520
+  },
+  "cost_usd": 0.012931419999999999,
+  "wall_seconds": 44.709118867
+}

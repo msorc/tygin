@@ -1,0 +1,49 @@
+{
+  "task": "uncheck",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:56:43Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 27,
+  "tool_calls": {
+    "Bash": 20,
+    "Edit": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 20,
+  "check_errors": [
+    "this '+' may overflow int64",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "this expression is not allowed in a static (compile-time) position",
+    "postcondition may not hold",
+    "precondition of 'lz_pack' may not hold",
+    "array 'vals' is never freed"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 46,
+    "cache_read": 1847317,
+    "cache_write": 104434,
+    "output": 74472
+  },
+  "cost_usd": 0.14210613,
+  "wall_seconds": 351.318679008
+}

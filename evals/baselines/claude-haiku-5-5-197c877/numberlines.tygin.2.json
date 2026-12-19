@@ -1,0 +1,43 @@
+{
+  "task": "numberlines",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:24:56Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 20,
+  "tool_calls": {
+    "Bash": 15,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 16,
+  "check_errors": [
+    "unknown function 'read_rest'",
+    "unknown function 'text_split'"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 36,
+    "cache_read": 694727,
+    "cache_write": 48305,
+    "output": 16553
+  },
+  "cost_usd": 0.02488837,
+  "wall_seconds": 115.876638122
+}

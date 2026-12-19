@@ -1,0 +1,46 @@
+{
+  "task": "config",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:21:26Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 12,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 11,
+  "check_errors": [
+    "expected ',' or '}' after a match arm, found '::'",
+    "'from_json' is also declared in std/json.tgn, which this file imports",
+    "expected an expression, found '['"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 32,
+    "cache_read": 769125,
+    "cache_write": 56306,
+    "output": 20483
+  },
+  "cost_usd": 0.029197150000000005,
+  "wall_seconds": 110.654835686
+}

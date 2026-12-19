@@ -1,0 +1,49 @@
+{
+  "task": "ranges",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:44:48Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 2,
+  "tool_calls": {
+    "Bash": 18,
+    "Edit": 11,
+    "Read": 4,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 20,
+  "check_errors": [
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 76,
+    "cache_read": 4440095,
+    "cache_write": 161185,
+    "output": 108472
+  },
+  "cost_usd": 0.4520707500000001,
+  "wall_seconds": 1167.869348919
+}

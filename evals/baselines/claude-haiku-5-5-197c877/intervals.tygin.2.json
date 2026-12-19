@@ -1,0 +1,45 @@
+{
+  "task": "intervals",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:23:42Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {
+      "behaviour": "case extremes: line 1: got \"bad input\", want \"-9223372036854775808 0\""
+    },
+    "escapes": null,
+    "runtime_checks": 2
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 15,
+  "tool_calls": {
+    "Bash": 9,
+    "Edit": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 14,
+  "check_errors": [
+    "'match' arms have different types: (bool, int, int) and (bool, u64, u64)"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 22,
+    "cache_read": 376257,
+    "cache_write": 40750,
+    "output": 15770
+  },
+  "cost_usd": 0.01979977,
+  "wall_seconds": 111.268455762
+}

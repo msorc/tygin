@@ -1,0 +1,44 @@
+{
+  "task": "cut",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:21:55Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 3
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 9,
+    "Edit": 6,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 11,
+  "check_errors": [
+    "in a static expression, '.0' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'",
+    "cannot show this loop terminates"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 26,
+    "cache_read": 526745,
+    "cache_write": 49389,
+    "output": 25749
+  },
+  "cost_usd": 0.028022349999999998,
+  "wall_seconds": 140.582113595
+}

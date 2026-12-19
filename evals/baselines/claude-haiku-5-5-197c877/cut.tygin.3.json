@@ -1,0 +1,44 @@
+{
+  "task": "cut",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 3,
+  "commit": "197c877",
+  "started": "2026-12-19T13:29:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 13,
+  "tool_calls": {
+    "Bash": 8,
+    "Edit": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 19,
+  "check_errors": [
+    "expected a name for the field (or '_'), found '('",
+    "unknown type 'vec'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 24,
+    "cache_read": 527256,
+    "cache_write": 59457,
+    "output": 35179
+  },
+  "cost_usd": 0.034755860000000006,
+  "wall_seconds": 172.207778224
+}

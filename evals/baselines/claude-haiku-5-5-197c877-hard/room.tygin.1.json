@@ -1,0 +1,52 @@
+{
+  "task": "room",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "197c877",
+  "started": "2026-12-19T13:46:29Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {
+      "behaviour": "error: 'Line' is private to room.tgn"
+    },
+    "escapes": null,
+    "runtime_checks": 10
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 53,
+  "tool_calls": {
+    "Bash": 44,
+    "Edit": 1,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 34,
+  "check_errors": [
+    "record fields cannot hold channel endpoints in this version",
+    "array elements are int, bool, float, str, a fixed-width int (u8, ..., i32), an enum, a record, text, an array or a function type, written without indices",
+    "variant fields cannot hold channel endpoints in this version",
+    "array index may be out of bounds",
+    "only functions inside 'impl seat' can create a seat",
+    "cannot move the field 'old.name' out of 'old': reading a field only borrows it",
+    "'deque_new' takes 1 argument(s), got 0"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 100,
+    "cache_read": 6679570,
+    "cache_write": 193882,
+    "output": 135274
+  },
+  "cost_usd": 0.61574398,
+  "wall_seconds": 1053.660836169
+}

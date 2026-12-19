@@ -1,0 +1,46 @@
+{
+  "task": "upperserver",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:28:19Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 1
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 13,
+    "Edit": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 9,
+  "check_errors": [
+    "conn 'c' is never closed",
+    "a TCP port must be in 1..65535",
+    "a TCP port must be in 1..65535",
+    "Tygin has no 'return': a function's result is the last expression of its body, written without ';' (choose it with if/else or match, end a loop with 'break', or pass an Err on early with '?')"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 34,
+    "cache_read": 525567,
+    "cache_write": 29893,
+    "output": 6785
+  },
+  "cost_usd": 0.014630170000000001,
+  "wall_seconds": 57.184287778
+}

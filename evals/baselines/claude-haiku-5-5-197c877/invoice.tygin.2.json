@@ -1,0 +1,45 @@
+{
+  "task": "invoice",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "197c877",
+  "started": "2026-12-19T13:24:10Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 18,
+  "tool_calls": {
+    "Bash": 9,
+    "Edit": 2,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 4,
+  "check_errors": [
+    "the loop invariant may not hold when the loop starts",
+    "unknown variable 'amount'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 26,
+    "cache_read": 650425,
+    "cache_write": 59763,
+    "output": 18958
+  },
+  "cost_usd": 0.027938449999999997,
+  "wall_seconds": 122.869108868
+}

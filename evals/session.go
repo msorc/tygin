@@ -229,6 +229,14 @@ type event struct {
 		CacheWrite int `json:"cache_creation_input_tokens"`
 		Output     int `json:"output_tokens"`
 	} `json:"usage"`
+	// Models has the totals of the session: Usage has only those since the
+	// last result, and a session with background work has several.
+	Models map[string]struct {
+		Input      int `json:"inputTokens"`
+		CacheRead  int `json:"cacheReadInputTokens"`
+		CacheWrite int `json:"cacheCreationInputTokens"`
+		Output     int `json:"outputTokens"`
+	} `json:"modelUsage"`
 	Denials []struct {
 		Tool  string          `json:"tool_name"`
 		Input json.RawMessage `json:"tool_input"`
@@ -335,6 +343,15 @@ func (s *session) add(e event, checks map[string]bool) {
 			s.Denied = append(s.Denied, d.Tool+" "+string(d.Input))
 		}
 		s.Tokens = tokens{e.Usage.Input, e.Usage.CacheRead, e.Usage.CacheWrite, e.Usage.Output}
+		if len(e.Models) > 0 {
+			s.Tokens = tokens{}
+		}
+		for _, m := range e.Models {
+			s.Tokens.Input += m.Input
+			s.Tokens.CacheRead += m.CacheRead
+			s.Tokens.CacheWrite += m.CacheWrite
+			s.Tokens.Output += m.Output
+		}
 		if e.IsError || e.Subtype != "success" {
 			s.Error = strings.TrimSpace(e.Subtype + ": " + firstLine(e.Result))
 		} else {

@@ -1,0 +1,44 @@
+{
+  "task": "kvserver",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 3,
+  "commit": "197c877",
+  "started": "2026-12-19T13:32:07Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 18,
+  "tool_calls": {
+    "Bash": 13,
+    "Edit": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "array index may be out of bounds",
+    "a TCP port must be in 1..65535"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 34,
+    "cache_read": 606283,
+    "cache_write": 43106,
+    "output": 15956
+  },
+  "cost_usd": 0.022665430000000004,
+  "wall_seconds": 125.899674715
+}
