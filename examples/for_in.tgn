@@ -110,9 +110,7 @@ fn main() {
   clear_from_end(a);
   println(sum(a));
   free(a);
-  let t = text_of("a b c d");
-  println(spaces(t));
-  free(t);
+  println(spaces("a b c d"));
   let s = new_scores("ann", 3);
   s.marks[1] = 9;
   println(best(s));

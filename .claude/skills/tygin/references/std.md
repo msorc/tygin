@@ -59,8 +59,7 @@ at the end starts no further line; an empty needle is found at once.
 
 - `text_find(t, p)` gives `-1` or `r` with `0 <= r <= n - len(p)`: after `if r
   >= 0` both `slice(t, 0, r)` and `slice(t, r + len(p), len(t))` prove
-  themselves. Needles are texts: `let comma = text_of(",");`, freed after use;
-  `text_is(t, "GET")` takes a str.
+  themselves. A needle may be a str: `text_find(t, ",")`.
 - `text_words(t)`, `text_lines(t)` and `text_split(t, sep)` (needs `len(sep) >
   0`) give a `vec[text]` (`import "std/vec"` for `vec_len(v)`; read
   `v.data[i]`, one `free(v)`); `text_join(v, sep)` undoes a split. Also
@@ -91,8 +90,7 @@ value (recursion `decreases n`).
 import "std/json"
 
 fn main() {
-  let t = text_of("{\"items\": [1, 2, 3], \"ok\": true}");
-  match json_parse(t) {
+  match json_parse("{\"items\": [1, 2, 3], \"ok\": true}") {
     Err(e) => {
       let msg = json_error_text(e);
       println(msg);
@@ -109,7 +107,6 @@ fn main() {
       json_free(doc);
     }
   }
-  free(t);
 }
 ```
 
@@ -191,7 +188,7 @@ fn load(out: log_handle, table: &text(n)) {
 
 fn main() {
   let out = log_new(LogInfo);
-  let target = text_of("/find?q=a%20b");
+  let target = "/find?q=a%20b";
   match param(target, "q") {
     Some(q) => {
       out.log_info("request").log_text("q", q).log_int("status", 200).log_end();
@@ -200,10 +197,7 @@ fn main() {
     }
     None => {}
   }
-  free(target);
-  let table = text_of("x,1\ny\nz,\"2, 3\"\n");
-  load(out, table);
-  free(table);
+  load(out, "x,1\ny\nz,\"2, 3\"\n");
 }
 ```
 

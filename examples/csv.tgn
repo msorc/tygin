@@ -10,17 +10,13 @@ fn write_stock(path: &text(n)) -> bool =
   match open_write(path) {
     OpenFailed(_) => false,
     Opened(f) => {
-      let lines = text_of("name/size/count\nbolt/M8, long/120\nnut/5\" hex/80\nwasher/a/many");
-      let rows = text_lines(lines);
-      let slash = text_of("/");
+      let rows = text_lines("name/size/count\nbolt/M8, long/120\nnut/5\" hex/80\nwasher/a/many");
       for i in 0..vec_len(rows) {
-        let row = text_split(rows.data[i], slash);
+        let row = text_split(rows.data[i], "/");
         write_text(f, csv_row_text(row));
         free(row);
       }
-      free(slash);
       free(rows);
-      free(lines);
       close_file(f)
     }
   }
@@ -77,13 +73,9 @@ fn main() {
 
 // t with every '$' made a carriage return (strs have no escape for it).
 fn with_returns(s: str) -> text {
-  let t = text_of(s);
-  let mark = text_of("$");
   let cr = append_byte(text_of(""), 13);
-  let r = text_replace(t, mark, cr);
+  let r = text_replace(s, "$", cr);
   free(cr);
-  free(mark);
-  free(t);
   r
 }
 
@@ -167,10 +159,10 @@ test fn errors() {
 
 test fn settings() {
   let t = all("a;b,c\nd", 59, -1);
-  expect(text_is(t, "[a][b,c];[d];"));
+  expect(text_eq(t, "[a][b,c];[d];"));
   free(t);
   let u = all("a,b\nd", 44, 1);
-  expect(text_is(u, "(line 1: 1 fields expected, 2 found)[d];"));
+  expect(text_eq(u, "(line 1: 1 fields expected, 2 found)[d];"));
   free(u);
 }
 
@@ -194,13 +186,11 @@ test fn round_trip() {
   free(r);
   free(line);
   free(pieces);
-  let none = text_of("");
-  let one = text_split(none, bar);
+  let one = text_split("", bar);
   let quoted = csv_row_text(one);  // one empty field is not a blank line
   expect_eq(len(quoted), 4);
   free(quoted);
   free(one);
-  free(none);
   free(rows);
   free(bar);
 }

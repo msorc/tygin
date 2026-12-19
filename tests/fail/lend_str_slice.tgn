@@ -1,0 +1,5 @@
+// expect: slice(t, i, j) needs 0 <= i <= j <= len(t); '"abc"' has length 3
+fn main() {
+  let t = slice("abc", 1, 4);  // a str is lent as a text; the bounds are proved as for one
+  free(t);
+}

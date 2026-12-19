@@ -87,10 +87,8 @@ fn report(path: &text) {
 }
 
 fn main() {
-  let base = text_of("/tmp/tygin_defer_");
   let id = int_to_text(process_id());
-  let path = concat(base, id);
-  free(base);
+  let path = concat("/tmp/tygin_defer_", id);
   free(id);
   defer free(path);
   if write_lines(path, "3\n4\n35\n") {

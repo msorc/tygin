@@ -1,4 +1,4 @@
-// expect: str values cannot be compared; texts can
+// expect: compare their bytes as texts: text_eq(a, "x")
 fn main() {
   let a = "x";
   if a == "x" {

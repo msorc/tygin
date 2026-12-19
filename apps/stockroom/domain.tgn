@@ -242,11 +242,11 @@ pub fn phase_name(p: phase) -> str =
 
 // phase_of reads what phase_name gives.
 pub fn phase_of(t: &text(n)) -> option[phase] =
-  if text_is(t, "held") {
+  if text_eq(t, "held") {
     Some(Held)
-  } else if text_is(t, "shipped") {
+  } else if text_eq(t, "shipped") {
     Some(Shipped)
-  } else if text_is(t, "cancelled") {
+  } else if text_eq(t, "cancelled") {
     Some(Cancelled)
   } else {
     None

@@ -19,7 +19,6 @@
 // next request.
 import "std/http"
 import "std/http_wire"
-import "std/text"
 import "std/url"
 
 // The options of a client. The times are in milliseconds.
@@ -169,16 +168,16 @@ fn exchange(r: &http_request, next: &option[own fn() -> option[text]], o: http_c
     }
   }
 
-fn no_path(r: &http_request) -> bool = text_is(r.path, "")
+fn no_path(r: &http_request) -> bool = text_eq(r.path, "")
 
-fn is_head(r: &http_request) -> bool = text_is(r.method, "HEAD")
+fn is_head(r: &http_request) -> bool = text_eq(r.method, "HEAD")
 
 fn connect(target: &text(n), o: http_client, until: int) -> result[http_wire, http_failure] =
   match url_parse(target) {
     Err(_) => Err(HttpNoUrl),
     Ok(u) => {
       let host = url_host_name(u);
-      let tls = text_is(u.scheme, "https");
+      let tls = text_eq(u.scheme, "https");
       let port = if u.port >= 0 {
         u.port
       } else if tls {
@@ -295,7 +294,7 @@ fn same_origin(a: &text(n), b: &text(m)) -> bool =
 fn port_of(u: &url) -> int =
   if u.port >= 0 {
     u.port
-  } else if text_is(u.scheme, "https") {
+  } else if text_eq(u.scheme, "https") {
     443
   } else {
     80
@@ -303,7 +302,7 @@ fn port_of(u: &url) -> int =
 
 // The request that follows r after an answer with this status.
 fn redirected(r: http_request, target: text, status: int) -> http_request {
-  let post = text_is(r.method, "POST");
+  let post = text_eq(r.method, "POST");
   let head = is_head(r);
   let plain = status == 303 && !head || post && (status == 301 || status == 302);
   let away = !same_origin(r.target, target);

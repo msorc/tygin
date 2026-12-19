@@ -113,6 +113,16 @@ func cstr(e syntax.Expr, c string) string {
 	return c
 }
 
+// strAsText is a str lent where a text is borrowed (check/lend.go): the
+// text's struct around the bytes of the str, which nobody writes.
+func (g *gen) strAsText(e syntax.Expr) string {
+	g.text = true
+	if s, ok := e.(*syntax.StrE); ok {
+		return fmt.Sprintf("((tl_text){ %d, (uint8_t *)%s })", len(s.Val), cstring(s.Val))
+	}
+	return fmt.Sprintf("tl_text_lend(%s)", g.expr0(e))
+}
+
 func (g *gen) textCall(e *syntax.CallE, args []string) string {
 	g.text = true
 	g.counter++
@@ -311,6 +321,8 @@ static tl_text tl_text_bytes(const void *p, int64_t n) {
 	return t;
 }
 static tl_text tl_text_of(const char *s) { return tl_text_bytes(s, (int64_t)strlen(s)); }
+/* The bytes of a str as a borrowed text. */
+static inline tl_text tl_text_lend(const char *s) { return (tl_text){ (int64_t)strlen(s), (uint8_t *)s }; }
 /* t with length n, keeping its bytes; grown in place when it can be. */
 static tl_text tl_text_grow(tl_text t, int64_t n) {
 	if (tl_text_cap(n) > tl_text_cap(t.len)) {

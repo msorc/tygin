@@ -341,7 +341,11 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 			return
 		}
 		if ok && syntax.TypeString(prev) != syntax.TypeString(te) {
-			errf(pos, "type parameter '%s' of '%s' would be both %s and %s", name, fn, syntax.TypeString(prev), syntax.TypeString(te))
+			err := diag.Errorf(pos, "type parameter '%s' of '%s' would be both %s and %s", name, fn, syntax.TypeString(prev), syntax.TypeString(te))
+			if a, b := syntax.TypeString(prev), syntax.TypeString(te); a == "text" && b == "str" || a == "str" && b == "text" {
+				err.Note("a parameter of type '%s' takes a str as a str; only a '&text' parameter borrows one as a text. Make a text of it: text_of(s)", name)
+			}
+			throw(err)
 		}
 		out[name] = te
 	}
@@ -578,7 +582,7 @@ func (fs *fstate) widthsFromResult(d *syntax.FnDecl, tys []Ty, isTP, given map[s
 
 // genericCall infers the type arguments of a call to a generic function
 // from the arguments' types (computed with argTy) and instantiates it.
-func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow, copyOK bool, want expect) Ty) (*Sig, []Ty) {
+func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow bool, how lending, want expect) Ty) (*Sig, []Ty) {
 	d := g.decl
 	if fs.ghost {
 		errf(e.Pos, "lemmas cannot call runtime function '%s'", e.Name)
@@ -618,10 +622,16 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			r, ref := p.Ty.(*syntax.TRef)
 			// '&T' for a T that turns out copyable (int) is a copy.
 			copyOK := false
+			how := lending(0)
 			if ref {
 				n, ok := r.Inner.(*syntax.TNamed)
 				_, proj := r.Inner.(*syntax.TProj) // '&I.Item' at Item = int
 				copyOK = ok && isTP[n.Name] || proj
+				if copyOK {
+					how = lendCopy
+				} else if ok && n.Name == "text" {
+					how = lendStr
+				}
 			}
 			want := ""
 			if copyOK {
@@ -642,7 +652,7 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 				x.arg = targs[n.Name] // vec_push(v, default()), T known from v
 				x.parts = fs.c.typeArgParts(targs[n.Name])
 			}
-			tys[i] = argTy(i, ref, copyOK, x)
+			tys[i] = argTy(i, ref, how, x)
 			fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)
 		}
 	}

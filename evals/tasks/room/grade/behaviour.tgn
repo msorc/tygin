@@ -1,5 +1,4 @@
 import "room"
-import "std/text"
 
 fn say(c: &conn, s: str) {
   write_text(c, s);
@@ -13,7 +12,7 @@ fn gets(c: &conn, want: str) -> bool {
       false
     }
     Line(t) => {
-      let r = text_is(t, want);
+      let r = text_eq(t, want);
       if !r {
         println(f"got {t}, want {want}");
       }

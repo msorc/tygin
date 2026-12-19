@@ -109,9 +109,7 @@ test fn names_are_replaced() {
     a = arr_push(a, text_of(""));
   }
   names(a);
-  let want = text_of("item 47 has 7 digits");
-  expect(a[47] == want);
-  free(want);
+  expect(text_eq(a[47], "item 47 has 7 digits"));
   free(a);
 }
 

@@ -59,8 +59,7 @@ fn main() {
   let hello = text_of("hello");
   assert len(hello) == 5;
   assert hello[0] == 104;  // text_of on a literal knows the bytes
-  let world = text_of(", world");
-  let both = concat(hello, world);
+  let both = concat(hello, ", world");
   println(both);
   println(len(both));
 
@@ -83,13 +82,10 @@ fn main() {
   line = append_text(line, hello);
   println(line);
 
-  let csv = text_of("id,price,state");
-  print_fields(csv);
+  print_fields("id,price,state");
 
-  let pair = text_of("color=blue");
-  let key = text_of("color");
-  println(lookup(pair, key));
-  println(text_cmp(hello, world));
+  println(lookup("color=blue", "color"));
+  println(text_cmp(hello, ", world"));
 
   // int_to_text and parse_int: parsing gives a 'maybe_int' to match on.
   let n = int_to_text(-1234);
@@ -106,13 +102,9 @@ fn main() {
     NotInt => println("hello is not a number"),
   }
   free(n);
-  free(pair);
-  free(key);
-  free(csv);
   free(line);
   free(swapped);
   free(digits);
   free(both);
-  free(world);
   free(hello);
 }

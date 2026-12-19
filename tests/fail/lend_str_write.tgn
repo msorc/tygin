@@ -1,0 +1,8 @@
+// expect: cannot write into the text 't': texts are immutable
+fn shout(t: &text(n)) requires n > 0 {
+  t[0] = 65;
+}
+
+fn main() {
+  shout("abc");  // so nothing can write into a literal
+}

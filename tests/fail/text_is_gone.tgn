@@ -1,0 +1,6 @@
+// expect: text_eq
+import "std/text"
+
+fn main() {
+  println(text_is("a", "a"));
+}

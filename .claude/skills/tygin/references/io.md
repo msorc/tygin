@@ -16,9 +16,8 @@ fn upper(t: &text(n)) -> text(n) {
 }
 
 fn main() {
-  let base = text_of("/tmp/tygin_skill_");
   let id = int_to_text(process_id());
-  let path = concat(base, id);  // borrows both
+  let path = concat("/tmp/tygin_skill_", id);  // borrows both
   match open_write(path) {
     OpenFailed(code) => println(code),  // a failed open must be handled
     Opened(f) => {
@@ -47,25 +46,24 @@ fn main() {
     }
   }
   remove_file(path);
-  let mid = slice(path, 5, 10);  // needs 0 <= 5 <= 10 <= len(path)
-  println(mid);                  // tygin
-  if !text_eq(mid, base) {       // or mid != base; mid < base orders by bytes
-    println("different");
-  }
+  let mid = slice(path, 5, 10);    // needs 0 <= 5 <= 10 <= len(path)
+  println(text_eq(mid, "tygin"));  // true
+  println(mid < path);             // two texts also compare with == and <, by bytes
   free(mid);
   free(path);
   free(id);
-  free(base);
 }
 ```
 
 - `text(n)` is linear like an array; `&text(n)` borrows. Texts are
   immutable (`t[i] = v` is an error); build them with `append_byte` /
   `append_text`, which use up their first argument.
-- `str` literals are not texts: `text_of("...")` makes one. Paths and
-  `write_text`/`print` accept either.
-- Arguments to borrowing parameters must be names, not temporaries
-  (`concat(text_of("a"), t)` is an error).
+- A `str` is lent as a text where one is borrowed (`concat("a", t)`,
+  `f("x")` for `t: &text(n)`); the length and bytes of a literal are known,
+  those of another str are not. `text_of("...")` makes an owned one. Paths
+  and `write_text`/`print` accept either.
+- Other arguments to borrowing parameters must be names, not temporaries
+  (`concat(int_to_text(n), t)` is an error).
 - File writes are buffered: `flush(f)` writes them out early, and
   `close_file(f)` always does.
 

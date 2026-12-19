@@ -60,7 +60,8 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `stop.go` | `abort`, `todo` and `exit`: their type from the context (`expect.ty`, or `TyNever`), the dead path after them (`deadKind`), the join of branches where some are dead (`joinArms`) |
 | | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |
 | | `goal.go` | How a failed goal is printed: spec fn calls as calls, the values one name had told apart (`b.n#1`), a callee's result under the caller's name, long notes cut |
-| | `howto.go` | Notes that state a fix as code in the program's names: binding a temporary, a text from a str, an owned copy, the field that gives an index, a loop's measure (proved before it is suggested) |
+| | `lend.go` | What a `&` parameter accepts that names no place: a str lent as a text (`Node.AsText`, wrapped by cgen), with the reasons that this is sound |
+| | `howto.go` | Notes that state a fix as code in the program's names: binding a temporary, an owned copy, the field that gives an index, a loop's measure (proved before it is suggested) |
 | | `vacuous.go` | Warnings for contracts that can never hold: one query per function and record with a `requires` (instances grouped by declaration), then the conflicting conjuncts for the message |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
 | | `audit.go` | `tygin audit` (`CheckAudit`): after the bodies are checked, collects the runtime-check marks, trusted fns, `assume`s, reachable axioms, extern fns, functions with `ensures` not proved to terminate and the dropped clauses of instances (`Sig.Dropped`, `Sig.ReqDropped`, `RecDef.InvDropped`); `cmd/tygin/audit.go` adds the overflow modes, names, text, JSON and baselines |

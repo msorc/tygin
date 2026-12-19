@@ -1,0 +1,9 @@
+// expect: cannot prove: 4 == len(s)
+fn verb(t: &text(4)) -> int = t[0]
+
+// Only a literal has a known length: another str is measured at the call.
+fn f(s: str) -> int = verb(s)
+
+fn main() {
+  println(f("GET "));
+}

@@ -1,7 +1,6 @@
 // URLs with std/url: the parts, percent-encoding, and the parameters of a
 // query. Run the tests with:
 //   tygin test examples/urls.tgn
-import "std/text"
 import "std/url"
 import "std/vec"
 
@@ -12,7 +11,7 @@ fn port_to_use(u: &url) -> (r: int)
   let p = u.port;  // -1 to 65535 is the invariant of url
   if p >= 0 {
     p
-  } else if text_is(u.scheme, "https") {
+  } else if text_eq(u.scheme, "https") {
     443
   } else {
     80
@@ -20,8 +19,7 @@ fn port_to_use(u: &url) -> (r: int)
 }
 
 fn show(s: str) {
-  let t = text_of(s);
-  match url_parse_ref(t) {
+  match url_parse_ref(s) {
     Err(e) => {
       let why = url_error_text(e);
       println(f"{s}: {why}");
@@ -32,7 +30,6 @@ fn show(s: str) {
       free(u);
     }
   }
-  free(t);
 }
 
 // The address of a search, with whatever the user typed.
@@ -54,8 +51,7 @@ fn main() {
   show("http://example.org/a b");    // a space
   show("http://[1:2:3]/");           // half an address
   show("http://example.org:99999");  // no port
-  let words = text_of("fish & chips + peas");
-  let address = search_url(words, 2);
+  let address = search_url("fish & chips + peas", 2);
   println(address);  // https://example.org/search?q=fish%20%26%20chips%20%2B%20peas&page=2
   match url_parse(address) {
     Err(_) => println("not a URL"),
@@ -77,14 +73,13 @@ fn main() {
     }
   }
   free(address);
-  free(words);
 }
 
 // ---- Tests ----
 
 // Is t exactly want? Uses t up.
 fn is(t: text, want: str) {
-  let r = text_is(t, want);
+  let r = text_eq(t, want);
   if !r {
     println(f"got '{t}', want '{want}'");
   }
@@ -94,8 +89,7 @@ fn is(t: text, want: str) {
 
 // The parts of a URL or a reference, between bars; '-' is an absent one.
 fn parts(s: str) -> text {
-  let t = text_of(s);
-  let r = match url_parse_ref(t) {
+  let r = match url_parse_ref(s) {
     Err(_) => text_of("error"),
     Ok(u) => {
       let user = or_dash(u.user);
@@ -109,7 +103,6 @@ fn parts(s: str) -> text {
       r
     }
   };
-  free(t);
   r
 }
 
@@ -158,15 +151,13 @@ test fn addresses() {
 }
 
 fn fails_at(s: str, part: url_part, at: int) {
-  let t = text_of(s);
-  match url_parse(t) {
+  match url_parse(s) {
     Ok(u) => {
       free(u);
       expect(false);
     }
     Err(e) => expect_eq(e, UrlBadByte(part, at)),
   }
-  free(t);
 }
 
 test fn errors() {
@@ -179,28 +170,24 @@ test fn errors() {
   fails_at("http://a/\"", UrlPath, 9);
   fails_at("http://a/?\n", UrlQuery, 10);
   fails_at("http://a/#b#", UrlFragment, 11);
-  let t = text_of("//example.org/");
-  match url_parse(t) {
+  match url_parse("//example.org/") {
     Ok(u) => {
       free(u);
       expect(false);
     }
     Err(e) => expect_eq(e, UrlNoScheme),
   }
-  free(t);
 }
 
 // Uses nothing up: printing gives the text that was parsed.
 fn same(s: str) {
-  let t = text_of(s);
-  match url_parse_ref(t) {
+  match url_parse_ref(s) {
     Ok(u) => {
       is(url_text(u), s);
       free(u);
     }
     Err(_) => expect(false),
   }
-  free(t);
 }
 
 test fn printing() {
@@ -209,8 +196,7 @@ test fn printing() {
   same("mailto:John.Doe@example.com");
   same("//h?");
   same("/a#");
-  let t = text_of("http://[::1]:080/");
-  match url_parse(t) {
+  match url_parse("http://[::1]:080/") {
     Ok(u) => {
       is(url_text(u), "http://[::1]:80/");
       is(url_host_name(u), "::1");
@@ -218,13 +204,12 @@ test fn printing() {
     }
     Err(_) => expect(false),
   }
-  free(t);
 }
 
 test fn percent() {
   let t = text_of("a/b c~é%");
   let e = url_encode(t);
-  expect(text_is(e, "a%2Fb%20c~%C3%A9%25"));
+  expect(text_eq(e, "a%2Fb%20c~%C3%A9%25"));
   match url_decode(e) {
     Ok(d) => {
       expect(d == t);
@@ -234,20 +219,17 @@ test fn percent() {
   }
   free(e);
   free(t);
-  let bad = text_of("ab%4");
-  match url_decode(bad) {
+  match url_decode("ab%4") {
     Ok(d) => {
       free(d);
       expect(false);
     }
     Err(e) => expect_eq(e, UrlBadEscape(2)),
   }
-  free(bad);
 }
 
 test fn query() {
-  let t = text_of("a=1&b&&a=x+y%2B&=z&c=d=e");
-  match url_query_parse(t) {
+  match url_query_parse("a=1&b&&a=x+y%2B&=z&c=d=e") {
     Ok(v) => {
       expect_eq(vec_len(v), 5);
       is(url_query_text(v), "a=1&b=&a=x%20y%2B&=z&c=d%3De");
@@ -266,5 +248,4 @@ test fn query() {
     }
     Err(_) => expect(false),
   }
-  free(t);
 }

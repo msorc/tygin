@@ -184,10 +184,7 @@ fn dashes(t: &text(n)) -> (r: int)
 fn equals_sign(t: &text(n)) -> (r: int)
   ensures -1 <= r && r < n
 {
-  let eq = text_of("=");
-  let r = text_find(t, eq);
-  free(eq);
-  r
+  text_find(t, "=")
 }
 
 fn copy(t: &text(n)) -> text(n) = slice(t, 0, len(t))
@@ -204,7 +201,7 @@ fn lookup(opts: &arr(args_opt, m), name: &text(n), long: bool) -> (r: int)
 {
   var r = -1;
   for k in 0..len(opts) invariant r == -1 {
-    if n > 0 && text_is(name, if long { opts[k].name } else { opts[k].letter }) {
+    if n > 0 && text_eq(name, if long { opts[k].name } else { opts[k].letter }) {
       r = k;
       break;
     }
@@ -240,9 +237,7 @@ fn give(opts: &arr(args_opt, m), k: int, v: text)
 fn declared(opts: &arr(args_opt, m), name: str) -> (r: int)
   ensures 0 <= r && r < m
 {
-  let t = text_of(name);
-  let r = lookup(opts, t, true);
-  free(t);
+  let r = lookup(opts, name, true);
   if r < 0 {
     abort("std/args: a name was read that is not declared");
   }
@@ -293,9 +288,7 @@ pub fn args_usage(a: &args) -> text {
     free(l);
   }
   if len(a.opts) > 0 {
-    let title = text_of("\n\noptions:");
-    r = append_text(r, title);
-    free(title);
+    r = append_text(r, "\n\noptions:");
   }
   for k in 0..len(a.opts) {
     var l = left_column(a.opts[k]);
@@ -312,18 +305,11 @@ pub fn args_usage(a: &args) -> text {
 
 // "-n, --name META" of one declaration.
 fn left_column(o: &args_opt) -> text {
-  let letter = if is_empty(o.letter) { f"    " } else { f"-{o.letter}, " };
+  let letter = if len(o.letter) == 0 { f"    " } else { f"-{o.letter}, " };
   let meta = if o.takes { f" {o.meta}" } else { text_of("") };
   let r = f"{letter}--{o.name}{meta}";
   free(letter);
   free(meta);
-  r
-}
-
-fn is_empty(s: str) -> bool {
-  let t = text_of(s);
-  let r = len(t) == 0;
-  free(t);
   r
 }
 

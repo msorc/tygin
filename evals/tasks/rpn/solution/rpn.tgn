@@ -72,12 +72,10 @@ fn eval(line: &text(n)) {
       let tok = slice(line, i, j);
       let (s, w) = step(st, tok);
       st = s;
-      let e = text_of(w);
-      if len(e) > 0 {
+      if len(w) > 0 {
         failed = true;
         why = w;
       }
-      free(e);
       free(tok);
       any = true;
       i = j;

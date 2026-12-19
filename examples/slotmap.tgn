@@ -133,9 +133,7 @@ test fn handles_of_removed_values_are_stale() {
   expect_eq(gone == None, true);
   free(gone);
   let old = slotmap_replace(m5, b, text_of("2nd"));
-  let want = text_of("second");
-  expect(old == want);
-  free(want);
+  expect(text_eq(old, "second"));
   free(old);
   expect_eq(slotmap_len(m5), 2);
   free(m5);

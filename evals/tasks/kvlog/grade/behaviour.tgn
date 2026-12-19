@@ -1,6 +1,5 @@
 import "kvlog"
 import "std/files"
-import "std/text"
 
 fn path_of(name: str) -> text = f"store_{name}_{process_id()}"
 
@@ -67,7 +66,7 @@ fn got(s: &store, key: str, want: str) -> bool {
   let r = match store_get(s, k) {
     None => false,
     Some(v) => {
-      let same = text_is(v, want);
+      let same = text_eq(v, want);
       free(v);
       same
     }

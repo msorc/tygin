@@ -69,6 +69,10 @@ type Node struct {
 	// in the type it names ("u8", ...): the C code tests the value at
 	// run time (gradual verification).
 	RTFit string
+	// AsText is set by the checker on a str that is lent where a text is
+	// borrowed (RT stays RStr): cgen makes the text's struct around its
+	// bytes (check/lend.go).
+	AsText bool
 }
 
 func (n *Node) Info() *Node { return n }

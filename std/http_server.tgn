@@ -184,7 +184,7 @@ fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error],
   };
   let piped = match a.stream { Some(_) => r.old, None => false };
   a.close = a.close || r.close || last || piped;
-  let head = text_is_head(r.method);
+  let head = text_eq(r.method, "HEAD");
   let sent = http_write_response(w, a, head, r.old, wall_time_s(), at_least_0(o.write_ms));
   if log_enabled(o.log, LogInfo) {
     o.log.log_info("request")
@@ -198,13 +198,6 @@ fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error],
   let more = sent && !a.close;
   free(a);
   more
-}
-
-fn text_is_head(t: &text(n)) -> bool {
-  let h = text_of("HEAD");
-  let r = text_eq(t, h);
-  free(h);
-  r
 }
 
 // Answers what could not be read, and closes the connection.

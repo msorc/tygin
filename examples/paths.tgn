@@ -2,7 +2,6 @@
 // the results of Go's package path. Run the tests with:
 //   tygin test examples/paths.tgn
 import "std/path"
-import "std/text"
 
 // src/lib/a.tgn with ".c" for its extension, below out: out/a.c
 fn object_path(out: &text(n), src: &text(m)) -> text {
@@ -19,23 +18,20 @@ fn object_path(out: &text(n), src: &text(m)) -> text {
 }
 
 fn main() {
-  let out = text_of("build/../out/");
-  let src = text_of("src/lib/a.tgn");
-  let o = object_path(out, src);
+  let src = "src/lib/a.tgn";
+  let o = object_path("build/../out/", src);
   println(o);  // out/a.c
   let d = path_dir(src);
   println(d);  // src/lib
   free(d);
   free(o);
-  free(src);
-  free(out);
 }
 
 // ---- Tests ----
 
 // Is t exactly want? Uses t up.
 fn is(t: text, want: str) {
-  let r = text_is(t, want);
+  let r = text_eq(t, want);
   if !r {
     println(f"got '{t}', want '{want}'");
   }
@@ -44,9 +40,7 @@ fn is(t: text, want: str) {
 }
 
 fn cleans(p: str, want: str) {
-  let t = text_of(p);
-  is(path_clean(t), want);
-  free(t);
+  is(path_clean(p), want);
 }
 
 test fn clean() {
@@ -67,11 +61,7 @@ test fn clean() {
 }
 
 fn joins(a: str, b: str, want: str) {
-  let x = text_of(a);
-  let y = text_of(b);
-  is(path_join(x, y), want);
-  free(x);
-  free(y);
+  is(path_join(a, b), want);
 }
 
 test fn join_two() {
@@ -86,11 +76,9 @@ test fn join_two() {
 
 // The directory, the last element and the extension of p.
 fn parts(p: str, dir: str, base: str, ext: str) {
-  let t = text_of(p);
-  is(path_dir(t), dir);
-  is(path_base(t), base);
-  is(path_ext(t), ext);
-  free(t);
+  is(path_dir(p), dir);
+  is(path_base(p), base);
+  is(path_ext(p), ext);
 }
 
 test fn dir_base_ext() {

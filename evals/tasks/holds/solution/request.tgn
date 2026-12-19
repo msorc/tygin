@@ -83,8 +83,7 @@ fn text_field(doc: &json, key: str, min: int, max: int, errs: vec[text]) -> (tex
 
 // Whether key is "op" or one of the words in allowed.
 fn known(key: &text, allowed: str) -> bool {
-  let t = text_of(allowed);
-  let words = text_words(t);
+  let words = text_words(allowed);
   var r = false;
   for i in 0..vec_len(words) {
     if words.data[i] == key {
@@ -92,7 +91,6 @@ fn known(key: &text, allowed: str) -> bool {
     }
   }
   free(words);
-  free(t);
   r
 }
 
@@ -124,7 +122,7 @@ fn finish(doc: &json, allowed: str, r: request, errs0: vec[text]) -> result[requ
 
 fn read_request(doc: &json, op: &text) -> result[request, vec[text]] {
   let none = vec_empty[T = text]();
-  if text_is(op, "open") {
+  if text_eq(op, "open") {
     let (name, e1) = text_field(doc, "name", 1, 20, none);
     let (limit, e2) = if json_has(doc, "limit") {
       amount_field(doc, "limit", 0, e1)
@@ -132,15 +130,15 @@ fn read_request(doc: &json, op: &text) -> result[request, vec[text]] {
       (0, e1)
     };
     finish(doc, "op name limit", Open(name, limit), e2)
-  } else if text_is(op, "deposit") {
+  } else if text_eq(op, "deposit") {
     let (account, e1) = int_field(doc, "account", none);
     let (amount, e2) = amount_field(doc, "amount", 1, e1);
     finish(doc, "op account amount", Deposit(account, amount), e2)
-  } else if text_is(op, "withdraw") {
+  } else if text_eq(op, "withdraw") {
     let (account, e1) = int_field(doc, "account", none);
     let (amount, e2) = amount_field(doc, "amount", 1, e1);
     finish(doc, "op account amount", Withdraw(account, amount), e2)
-  } else if text_is(op, "transfer") {
+  } else if text_eq(op, "transfer") {
     let (from, e1) = int_field(doc, "from", none);
     let (to, e2) = int_field(doc, "to", e1);
     let (amount, e3) = amount_field(doc, "amount", 1, e2);
@@ -150,7 +148,7 @@ fn read_request(doc: &json, op: &text) -> result[request, vec[text]] {
       (text_of(""), e3)
     };
     finish(doc, "op from to amount note", Transfer(from, to, amount, note), e4)
-  } else if text_is(op, "history") {
+  } else if text_eq(op, "history") {
     let (account, e1) = int_field(doc, "account", none);
     let before = vec_len(e1);
     let (last, e2) = if json_has(doc, "last") {
@@ -165,11 +163,11 @@ fn read_request(doc: &json, op: &text) -> result[request, vec[text]] {
     } else {
       1
     }), e3)
-  } else if text_is(op, "hold") {
+  } else if text_eq(op, "hold") {
     let (account, e1) = int_field(doc, "account", none);
     let (amount, e2) = amount_field(doc, "amount", 1, e1);
     finish(doc, "op account amount", Hold(account, amount), e2)
-  } else if text_is(op, "capture") {
+  } else if text_eq(op, "capture") {
     let (hold, e1) = int_field(doc, "hold", none);
     let (to, e2) = int_field(doc, "to", e1);
     let (amount, e3) = if json_has(doc, "amount") {
@@ -178,13 +176,13 @@ fn read_request(doc: &json, op: &text) -> result[request, vec[text]] {
       (0, e2)
     };
     finish(doc, "op hold to amount", Capture(hold, to, amount), e3)
-  } else if text_is(op, "release") {
+  } else if text_eq(op, "release") {
     let (hold, e1) = int_field(doc, "hold", none);
     finish(doc, "op hold", Release(hold), e1)
-  } else if text_is(op, "close") {
+  } else if text_eq(op, "close") {
     let (account, e1) = int_field(doc, "account", none);
     finish(doc, "op account", Close(account), e1)
-  } else if text_is(op, "accounts") {
+  } else if text_eq(op, "accounts") {
     finish(doc, "op", Accounts, none)
   } else {
     Err(complain(none, "op", "unknown"))

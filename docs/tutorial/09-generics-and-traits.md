@@ -443,15 +443,13 @@ fn main() {
     Err(e) => println(e),
   }
 
-  let line = text_of("ship 3 boxes");
-  match first_word(line) {
+  match first_word("ship 3 boxes") {
     Some(w) => {
       println(w);  // ship
       free(w);
     }
     None => println("blank line"),
   }
-  free(line);
 }
 ```
 

@@ -2079,7 +2079,7 @@ endpoint.
 `str` is a copyable literal; an owned string is `text(n)`, which
 internally *is* a byte array, so every array rule (linearity, borrows,
 `var`, fields, joins, channels) applies without new code. Texts are
-immutable; literals made by `text_of` have known bytes. A `file` is a
+immutable; literals have known bytes. A `file` is a
 linear handle with no indices, so a forgotten close is a compile error.
 Operations that can fail return enums declared in Tygin source
 (`opened`, `line`, `maybe_int`) and added only to programs that use
@@ -2117,6 +2117,21 @@ token keeps its source form, as numbers do, for `tygin fmt`, which
 re-indents a block with the code around it and cannot change its value;
 the holes of an `f"""` keep their own lines and columns, so the editor
 finds them on later lines.
+
+A `str` argument is lent as a text wherever a `&text` is expected, so a
+search for a fixed string needs no `text_of`/`free` pair. The call gets
+the C struct of a text around the str's own bytes. Three facts make that
+sound: the bytes of a str are never changed or freed, so they outlive
+the call, and a borrowed text cannot; nothing writes through a borrowed
+text; and a str ends at its first zero byte, which the lexer keeps out
+of literals, so the length measured in C is the one the checker assumes
+and a zero follows the last byte, as after every text. A str is a copied
+value and not a place, so the rules on aliasing have nothing to check.
+The length of a literal is known. That of another str is a new unknown
+at each reading, because a str has no index to carry it. The conversion
+happens only where the parameter is written `&text`: for a generic `&T`
+the argument decides `T`, and guessing `text` there would change which
+instance a call means.
 
 File writes are buffered in the C support code; the buffer goes out
 when full, at `flush` and at `close_file`. Linearity makes this safe

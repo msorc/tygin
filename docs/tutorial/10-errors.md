@@ -114,12 +114,10 @@ checked fn line_total(t: &text(n)) -> result[int, import_error] {
 }
 
 fn show(s: str) {
-  let t = text_of(s);
-  match line_total(t) {
+  match line_total(s) {
     Ok(cents) => println(f"{s}: {cents} cents"),
     Err(e) => println(f"{s}: {e}"),
   }
-  free(t);
 }
 
 fn main() {
@@ -441,14 +439,8 @@ checked fn product(a: &text(i), b: &text(j)) -> option[int] {
 }
 
 fn main() {
-  let a = text_of("6");
-  let b = text_of("7");
-  let c = text_of("seven");
-  println(product(a, b));  // Some(42)
-  println(product(a, c));  // None
-  free(a);
-  free(b);
-  free(c);
+  println(product("6", "7"));      // Some(42)
+  println(product("6", "seven"));  // None
 }
 ```
 

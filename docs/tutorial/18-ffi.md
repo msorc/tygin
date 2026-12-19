@@ -59,7 +59,7 @@ fn digits(t: &text(n)) -> int {
 }
 
 fn main() {
-  let t = text_of("route 66, exit 9");
+  let t = "route 66, exit 9";
   let loud = shout(t);
   println(loud);
   println(digits(t));
@@ -68,7 +68,6 @@ fn main() {
   println(len(table));
   free(table);
   free(loud);
-  free(t);
 }
 ```
 
@@ -192,17 +191,13 @@ impl scratch {
 }
 
 fn main() {
-  let a = text_of("hello, ");
-  let b = text_of("world");
-  let s = scratch_put(scratch_put(scratch_new(), a), b);
+  let s = scratch_put(scratch_put(scratch_new(), "hello, "), "world");
   print(f"{s.size} bytes:");
   for i in 0..s.size {
     print(f" {scratch_at(s, i)}");
   }
   println();
   free(s);  // closes the FILE
-  free(a);
-  free(b);
 }
 ```
 
@@ -385,11 +380,9 @@ fn main() {
   let counts = arr_new(n, 0);  // n >= 0 from the ensures
   println(len(counts));
   free(counts);
-  let t = text_of("abc");
-  let s = scratch_put(scratch_new(), t);
+  let s = scratch_put(scratch_new(), "abc");
   println(scratch_last(s));
   free(s);
-  free(t);
 }
 ```
 

@@ -64,13 +64,12 @@ checked fn sum(a: &text(i), b: &text(j)) -> result[int, parse_error] {
 }
 
 fn main() {
-  let a = text_of("12");
-  let b = text_of("x");
+  let a = "12";
   match sum(a, a) {
     Ok(v) => println(v),  // 24
     Err(_) => println("error"),
   }
-  match sum(a, b) {
+  match sum(a, "x") {
     Ok(v) => println(v),
     Err(e) => match e {
       Empty => println("empty"),
@@ -78,8 +77,6 @@ fn main() {
       TooBig(v) => println(v),
     }
   }
-  free(a);
-  free(b);
 }
 ```
 
@@ -191,15 +188,13 @@ fn size(path: &text(n)) -> result[int, text] {
 }
 
 fn main() {
-  let p = text_of("/no/such/file");
-  match size(p) {
+  match size("/no/such/file") {
     Ok(k) => println(k),
     Err(e) => {
       println(e);  // size of /no/such/file: reading the file: FileNotOpened(2)
       free(e);
-    },
+    }
   }
-  free(p);
 }
 ```
 
@@ -249,12 +244,10 @@ checked fn sum2(t: &text(n)) -> result[int, app_error] {
 }
 
 fn main() {
-  let t = text_of("3x");
-  match sum2(t) {
+  match sum2("3x") {
     Ok(v) => println(v),
     Err(e) => println(e),  // Parse(NotDigit(1))
   }
-  free(t);
 }
 ```
 

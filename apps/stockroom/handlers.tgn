@@ -242,7 +242,7 @@ fn ask(a: &app, method: str, target: str, body: str) -> text {
 fn expect_answer(a: &app, method: str, target: str, body: str, want: str) {
   let t = ask(a, method, target, body);
   println(t);
-  expect(text_is(t, want));
+  expect(text_eq(t, want));
   free(t);
 }
 

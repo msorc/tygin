@@ -253,23 +253,9 @@ func (fs *fstate) strOrTextOut(e syntax.Expr, fn string) {
 	fs.wantStrOrText(e, fs.outArg(e), fn)
 }
 
-// textRef borrows a text argument of fn.
+// textRef borrows a text argument of fn; a str is lent as one.
 func (fs *fstate) textRef(e syntax.Expr, fn string) TyArr {
-	notText := func(what string) {
-		throw(diag.Errorf(e.Info().Pos, "'%s' expects a text, found %s", fn, what).
-			Note("%s", fs.strAsText(e)))
-	}
-	switch x := e.(type) {
-	case *syntax.StrE:
-		notText("a str literal")
-	case *syntax.VarE:
-		if b := fs.lookupBinding(x.Name); b != nil {
-			if _, isStr := b.ty.(TyStr); isStr {
-				notText("the str '" + x.Name + "'")
-			}
-		}
-	}
-	t := fs.borrowAny(e)
+	t := fs.borrowIn(e, lendStr)
 	if hasErr(t) {
 		return fs.newText(nil, nil)
 	}
@@ -280,24 +266,10 @@ func (fs *fstate) textRef(e syntax.Expr, fn string) TyArr {
 	return a
 }
 
-// sliceRef borrows the array or text that 'slice' copies from; false if
-// it is poisoned.
+// sliceRef borrows the array or text (or str) that 'slice' copies from;
+// false if it is poisoned.
 func (fs *fstate) sliceRef(e syntax.Expr) (TyArr, bool) {
-	notArr := func(what string) {
-		throw(diag.Errorf(e.Info().Pos, "'slice' expects an array or a text, found %s", what).
-			Note("%s", fs.strAsText(e)))
-	}
-	switch x := e.(type) {
-	case *syntax.StrE:
-		notArr("a str literal")
-	case *syntax.VarE:
-		if b := fs.lookupBinding(x.Name); b != nil {
-			if _, isStr := b.ty.(TyStr); isStr {
-				notArr("the str '" + x.Name + "'")
-			}
-		}
-	}
-	t := fs.borrowAny(e)
+	t := fs.borrowIn(e, lendStr)
 	if hasErr(t) {
 		return TyArr{}, false
 	}
@@ -348,6 +320,9 @@ func (fs *fstate) ownedText(e syntax.Expr, fn string) TyArr {
 	}
 	a, ok := t.(TyArr)
 	if !ok || !isText(a) {
+		if _, isStr := t.(TyStr); isStr {
+			throw(diag.Errorf(e.Info().Pos, "'%s' expects an owned text, found a str", fn).Note("%s", ownedStr(e)))
+		}
 		errf(e.Info().Pos, "'%s' expects a text, found %s", fn, shape(t))
 	}
 	return a
@@ -419,23 +394,12 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 	case "text_of":
 		// text_of("abc") is a text(3) whose bytes are known.
 		fs.arity(e, 1)
-		if s, ok := e.Args[0].(*syntax.StrE); ok {
-			fs.infer(s)
-			var data static.Term
-			if len(s.Val) <= maxLiteralFacts {
-				data = static.Const(static.Int(0))
-				for i := 0; i < len(s.Val); i++ {
-					data = static.Store(data, static.Int(int64(i)), static.Int(int64(s.Val[i])))
-				}
-			}
-			return fs.newText(static.Int(int64(len(s.Val))), data)
-		}
 		if t := fs.infer(e.Args[0]); !hasErr(t) {
 			if _, ok := t.(TyStr); !ok {
 				errf(e.Args[0].Info().Pos, "'text_of' expects a str, found %s", shape(t))
 			}
 		}
-		return fs.newText(nil, nil)
+		return fs.textOfStr(e.Args[0])
 	case "concat":
 		fs.arity(e, 2)
 		a := fs.textRef(e.Args[0], e.Name)

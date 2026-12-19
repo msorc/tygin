@@ -116,8 +116,7 @@ fn show(z: &zone(k), t: int)
 }
 
 fn main() {
-  let path = text_of("examples/data/Berlin.tzif");
-  match tz_load_file(path) {
+  match tz_load_file("examples/data/Berlin.tzif") {
     Err(e) => println("could not load the fixture (run from the repository root)"),
     Ok(z) => {
       println(f"{tz_count(z)} transitions");
@@ -127,12 +126,10 @@ fn main() {
       free(z);
     }
   }
-  free(path);
 }
 
 test fn berlin_fixture() {
-  let path = text_of("examples/data/Berlin.tzif");
-  match tz_load_file(path) {
+  match tz_load_file("examples/data/Berlin.tzif") {
     Err(e) => {}  // not run from the repository root: nothing to test
     Ok(z) => {
       expect_eq(tz_offset(z, 1796983200), 3600);
@@ -148,12 +145,10 @@ test fn berlin_fixture() {
       free(z);
     }
   }
-  free(path);
 }
 
 test fn sydney_fixture() {
-  let path = text_of("examples/data/Sydney.tzif");
-  match tz_load_file(path) {
+  match tz_load_file("examples/data/Sydney.tzif") {
     Err(e) => {}
     Ok(z) => {
       expect_eq(tz_offset(z, 1796983200), 39600);  // December: +11
@@ -163,12 +158,10 @@ test fn sydney_fixture() {
       free(z);
     }
   }
-  free(path);
 }
 
 test fn footer_rules() {
-  let foot = text_of("CET-1CEST,M3.5.0,M10.5.0/3");
-  let f = footed(3600, foot);
+  let f = footed(3600, "CET-1CEST,M3.5.0,M10.5.0/3");
   match tz_parse(f) {
     Err(e) => expect(false),
     Ok(z) => {
@@ -185,12 +178,10 @@ test fn footer_rules() {
     }
   }
   free(f);
-  free(foot);
 }
 
 test fn no_daylight_saving() {
-  let foot = text_of("<+0530>-5:30");
-  let f = footed(19800, foot);
+  let f = footed(19800, "<+0530>-5:30");
   match tz_parse(f) {
     Err(e) => expect(false),
     Ok(z) => {
@@ -199,7 +190,6 @@ test fn no_daylight_saving() {
     }
   }
   free(f);
-  free(foot);
 }
 
 test fn transitions_without_footer() {
@@ -220,11 +210,8 @@ test fn transitions_without_footer() {
 }
 
 test fn rejects_bad_data() {
-  let empty = text_of("");
-  expect_eq(code(tz_parse(empty)), 4);
-  free(empty);
-  let foot = text_of("");
-  let f = footed(100000, foot);  // an offset beyond 18 hours
+  expect_eq(code(tz_parse("")), 4);
+  let f = footed(100000, "");  // an offset beyond 18 hours
   expect_eq(code(tz_parse(f)), 4);
   if len(f) >= 60 {
     let cut = slice(f, 0, 60);
@@ -232,22 +219,15 @@ test fn rejects_bad_data() {
     free(cut);
   }
   free(f);
-  let ok = footed(3600, foot);
+  let ok = footed(3600, "");
   expect_eq(code(tz_parse(ok)), 0);
   free(ok);
-  free(foot);
 }
 
 test fn rejects_bad_names() {
-  let a = text_of("../etc/passwd");
-  expect_eq(code(tz_load(a)), 2);
-  free(a);
-  let b = text_of("/etc/passwd");
-  expect_eq(code(tz_load(b)), 2);
-  free(b);
-  let c = text_of("No/Such_Zone");
-  expect_eq(code(tz_load(c)), 1);
-  free(c);
+  expect_eq(code(tz_load("../etc/passwd")), 2);
+  expect_eq(code(tz_load("/etc/passwd")), 2);
+  expect_eq(code(tz_load("No/Such_Zone")), 1);
 }
 
 // abbr_is: whether the zone's abbreviation at t is want.
@@ -290,54 +270,36 @@ fn at(z: &zone(k), y: int, mo: int, d: int, h: int, mi: int) -> (kind: int, a: i
 }
 
 test fn abbreviations() {
-  let path = text_of("examples/data/Berlin.tzif");
-  match tz_load_file(path) {
+  match tz_load_file("examples/data/Berlin.tzif") {
     Err(e) => {}
     Ok(z) => {
-      let cet = text_of("CET");
-      let cest = text_of("CEST");
-      let lmt = text_of("LMT");
-      expect(abbr_is(z, 1796983200, cet));
-      expect(abbr_is(z, 1782864000, cest));
-      expect(abbr_is(z, -3000000000, lmt));
-      expect(abbr_is(z, 4102444800, cet));  // from the footer
-      expect(abbr_is(z, 4118000000, cest));
-      free(cet);
-      free(cest);
-      free(lmt);
+      expect(abbr_is(z, 1796983200, "CET"));
+      expect(abbr_is(z, 1782864000, "CEST"));
+      expect(abbr_is(z, -3000000000, "LMT"));
+      expect(abbr_is(z, 4102444800, "CET"));  // from the footer
+      expect(abbr_is(z, 4118000000, "CEST"));
       free(z);
     }
   }
-  free(path);
-  let foot = text_of("<+0530>-5:30");
-  let f = footed(19800, foot);
+  let f = footed(19800, "<+0530>-5:30");
   match tz_parse(f) {
     Err(e) => expect(false),
     Ok(z) => {
-      let w = text_of("+0530");
-      expect(abbr_is(z, 1796983200, w));
-      free(w);
+      expect(abbr_is(z, 1796983200, "+0530"));
       free(z);
     }
   }
   free(f);
-  free(foot);
-  let foot2 = text_of("AAA-1BBB,M3.5.0,M10.5.0/3");
-  let g = footed(3600, foot2);
+  let g = footed(3600, "AAA-1BBB,M3.5.0,M10.5.0/3");
   match tz_parse(g) {
     Err(e) => expect(false),
     Ok(z) => {
-      let a = text_of("AAA");
-      let b = text_of("BBB");
-      expect(abbr_is(z, 1796983200, a));
-      expect(abbr_is(z, 1782864000, b));
-      free(a);
-      free(b);
+      expect(abbr_is(z, 1796983200, "AAA"));
+      expect(abbr_is(z, 1782864000, "BBB"));
       free(z);
     }
   }
   free(g);
-  free(foot2);
 }
 
 // plain: a version 2 file with no transitions whose one type is called
@@ -381,8 +343,7 @@ test fn rejects_bad_abbreviations() {
 }
 
 test fn berlin_wall_clock() {
-  let path = text_of("examples/data/Berlin.tzif");
-  match tz_load_file(path) {
+  match tz_load_file("examples/data/Berlin.tzif") {
     Err(e) => {}
     Ok(z) => {
       // the clocks jumped from 02:00 to 03:00 on 2026-03-29 (01:00 UTC)
@@ -426,12 +387,10 @@ test fn berlin_wall_clock() {
       free(z);
     }
   }
-  free(path);
 }
 
 test fn sydney_wall_clock() {
-  let path = text_of("examples/data/Sydney.tzif");
-  match tz_load_file(path) {
+  match tz_load_file("examples/data/Sydney.tzif") {
     Err(e) => {}
     Ok(z) => {
       let (k1, a1, b1) = at(z, 2026, 4, 5, 2, 30);  // back to standard time
@@ -448,13 +407,11 @@ test fn sydney_wall_clock() {
       free(z);
     }
   }
-  free(path);
 }
 
 test fn julian_rules() {
   // J60 / J300: Mar 1 and Oct 27, never counting February 29
-  let jf = text_of("AAA-1BBB,J60/0,J300/0");
-  let a = footed(3600, jf);
+  let a = footed(3600, "AAA-1BBB,J60/0,J300/0");
   match tz_parse(a) {
     Err(e) => expect(false),
     Ok(z) => {
@@ -470,10 +427,8 @@ test fn julian_rules() {
     }
   }
   free(a);
-  free(jf);
   // 59 / 299: zero-based days of the year, February 29 counted
-  let nf = text_of("AAA-1BBB,59/0,299/0");
-  let b = footed(3600, nf);
+  let b = footed(3600, "AAA-1BBB,59/0,299/0");
   match tz_parse(b) {
     Err(e) => expect(false),
     Ok(z) => {
@@ -492,15 +447,10 @@ test fn julian_rules() {
     }
   }
   free(b);
-  free(nf);
-  let bad = text_of("AAA-1BBB,J0,J300");  // J counts from 1: invalid
-  let c = footed(3600, bad);
+  let c = footed(3600, "AAA-1BBB,J0,J300");  // J counts from 1: invalid
   expect_eq(code(tz_parse(c)), 4);
   free(c);
-  free(bad);
-  let bad2 = text_of("AAA-1BBB,366,J300");
-  let d = footed(3600, bad2);
+  let d = footed(3600, "AAA-1BBB,366,J300");
   expect_eq(code(tz_parse(d)), 4);
   free(d);
-  free(bad2);
 }

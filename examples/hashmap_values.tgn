@@ -35,9 +35,7 @@ fn word_counts(line: &text(n)) -> hashmap[text, int] requires n < 1000000 {
 
 fn main() {
   // Text keys: hashmap_get_or and hashmap_has borrow the key.
-  let line = text_of("to be or not to be");
-  let counts = word_counts(line);
-  free(line);
+  let counts = word_counts("to be or not to be");
   let to = text_of("to");
   println(hashmap_get_or(counts, to, 0));  // 2
   free(to);

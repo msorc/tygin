@@ -280,12 +280,8 @@ pub fn sql_open(path: &text(n), o: sql_options) -> result[sql_db, sql_error] {
 
 // sql_memory makes an empty database in memory, which is gone once it is
 // closed: for tests, and for data that only this connection uses.
-pub fn sql_memory() -> result[sql_db, sql_error] {
-  let path = text_of(":memory:");
-  let r = sql_open(path, sql_defaults());
-  free(path);
-  r
-}
+pub fn sql_memory() -> result[sql_db, sql_error] =
+  sql_open(":memory:", sql_defaults())
 
 // sql_last_id is the id (the rowid) of the last row that was inserted.
 pub fn sql_last_id(db: &sql_db) -> int = c_last_id(db.h)
@@ -379,12 +375,8 @@ fn prepare(db: &sql_db(d), sql: &text(n), from: int, only: bool) -> (o: result[s
 // sql_exec runs the statements in sql, which have no parameters, one after
 // the other, and drops their rows: to make tables, or for a PRAGMA. It gives
 // the number of rows changed, with those of triggers and foreign keys.
-pub fn sql_exec(db: &sql_db(d), sql: str) -> result[int, sql_error] {
-  let t = text_of(sql);
-  let r = sql_exec_dynamic(db, t);
-  free(t);
-  r
-}
+pub fn sql_exec(db: &sql_db(d), sql: str) -> result[int, sql_error] =
+  sql_exec_dynamic(db, sql)
 
 // sql_exec_dynamic is sql_exec for SQL that is not in the program, such as a
 // file of migrations. Never put a value into it: whoever chose the value
@@ -408,10 +400,7 @@ pub fn sql_exec_dynamic(db: &sql_db(d), sql: &text(n)) -> result[int, sql_error]
 pub fn sql_prepare(db: &sql_db(d), sql: str) -> (o: result[sql_stmt, sql_error])
   ensures o == Ok ==> o.value.db == d
 {
-  let t = text_of(sql);
-  let r = sql_prepare_dynamic(db, t);
-  free(t);
-  r
+  sql_prepare_dynamic(db, sql)
 }
 
 // sql_prepare_dynamic is sql_prepare for SQL that the program puts together,

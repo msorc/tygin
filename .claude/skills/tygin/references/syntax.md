@@ -102,7 +102,7 @@ Built-ins:
 | `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |
 | `read_byte()` | `-1..255`, `-1` at end of input |
 | `read_line()`, `read_line_from(f)` | `Eof` or `Line(t)` (owned text) |
-| `text_of(s)`, `concat(a, b)`, `append_text(a, b)`, `append_byte(t, b)`, `byte_at(t, i)`, `t[i]`, `text_eq`, `text_cmp`, `int_to_text(x)`, `parse_int(t)` | texts; `parse_int` gives `IsInt(value)` or `NotInt` |
+| `text_of(s)`, `concat(a, b)`, `append_text(a, b)`, `append_byte(t, b)`, `byte_at(t, i)`, `t[i]`, `text_eq`, `text_cmp`, `int_to_text(x)`, `parse_int(t)` | texts, or a str where one is only borrowed; `parse_int` gives `IsInt(value)` or `NotInt` |
 | `open_read(p)`, `open_write(p)`, `open_append(p)`, `open_update(p)`, `open_new(p)` | `OpenFailed(code)` or `Opened(f)`; write truncates, append writes at the end, update reads and writes in place (no truncation), new is update for a file that must not exist (`OpenFailed(17)`) |
 | `lock_file(f, exclusive)`, `try_lock_file(f, exclusive)`, `unlock_file(f)` | `bool`; whole-file `flock`, exclusive or shared; a waiting task sleeps and retries; unlock flushes first; `close_file` releases |
 | `file_perms(p)`, `chmod(p, mode)` | `PermsFailed(code)` or `Perms(mode, uid, gid)` (mode: permission bits); `bool`, `0 <= mode <= 0o7777` proved (`0o644`, or mask: `m & 0o7777`) |

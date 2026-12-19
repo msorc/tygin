@@ -57,9 +57,7 @@ fn number(t: &text(n)) -> option[int] =
 // A benchmark that returns an option or a result can use '?': a None or an
 // Err fails it.
 bench fn parse_number() -> option[int] {
-  let t = text_of("123456");
-  defer free(t);
-  let v = number(t)?;
+  let v = number("123456")?;
   Some(black_box(v))
 }
 

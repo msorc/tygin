@@ -67,10 +67,8 @@ fn main() {
   xs[0] = 1;
   println(sum_c(xs));
   println(sum_free(xs));  // xs moves into C, which frees it
-  let t = text_of("banana");
-  let k = count_byte(t, 97);
+  let k = count_byte("banana", 97);
   println(k);
-  free(t);
   println(is_even(k));
   println(c_pow(2.0, 10.0));
   println(c_cos(0.0));

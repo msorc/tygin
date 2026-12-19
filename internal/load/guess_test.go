@@ -122,7 +122,7 @@ func TestGuesses(t *testing.T) {
 		{"text_to_int", "", 1, "parse_int"},
 		{"text_from_int", "", 1, "int_to_text"},
 		{"text_free", "", 1, "free"},
-		{"textis", "", 2, "text_is"},
+		{"textis", "", 2, "text_eq"},
 		{"string_split", "", 2, "text_split"},
 		{"str_split", "", 2, "text_split"},
 		{"substring", "text", 3, "slice"},

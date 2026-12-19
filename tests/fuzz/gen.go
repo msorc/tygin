@@ -195,7 +195,9 @@ func init() {
 		"tg": {decl: lit("let tg = (rows(%d), 1);"), free: "{ let (w1, w2) = tg; free(w1); }", only: func(m string) bool { return m != "own" && m != "nest" }, places: rowPlaces("tg", "tg.0"),
 			writes: func(g *gen, v int) []string { return g.rowWrites("tg.0", v) }},
 		"x": {decl: lit("var x = mktext(%d);"), free: "free(x);", places: []place{intPlace("x", "len(x)", "")},
-			writes: func(g *gen, v int) []string { return []string{sf("free(x); x = mktext(%d);", v)} }},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("free(x); x = mktext(%d);", v), sf("free(x); x = copied(%q);", strings.Repeat("z", v%5))}
+			}},
 		"l": {decl: func(*gen) string { return "var l = Nil;" }, free: "free(l);",
 			places: []place{{of: "l", show: "if l == Nil { print(\"Nil\"); } else { print(\"Cons\"); }", claim: func(w string) string {
 				if w == "Nil" {

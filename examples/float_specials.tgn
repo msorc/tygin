@@ -82,8 +82,7 @@ fn main() {
   assert is_nan(m);
   println(f"{m} {mean(7.0, 2)}");
   println(f"{reads_back(inf())} {reads_back(-inf())} {reads_back(nan())}");
-  let t = text_of("0x1.8p3");
-  match parse_float(t) {
+  match parse_float("0x1.8p3") {
     IsFloat(v) => {
       println(v);
     }
@@ -91,7 +90,6 @@ fn main() {
       println("not a float");
     }
   }
-  free(t);
   free(a);
   free(e);
 }

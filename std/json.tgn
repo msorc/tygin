@@ -98,12 +98,7 @@ pub fn jfields_clone(l: &jfields(n)) -> jfields(n) decreases n =
 // ---- printing ----
 
 // put appends the literal s to out.
-pub fn put(out: text, s: str) -> text {
-  let t = text_of(s);
-  let r = append_text(out, t);
-  free(t);
-  r
-}
+pub fn put(out: text, s: str) -> text = append_text(out, s)
 
 fn hex_digit(d: int) -> (c: int)
   requires 0 <= d && d < 16
@@ -562,20 +557,18 @@ fn parse_number(t: &text(n), i: int) -> pval(i, n) requires 0 <= i && i < n {
 }
 
 // word_end is the position after the literal w when it is at i, else -1.
-pub fn word_end(t: &text(n), i: int, w: str) -> (r: int)
+pub fn word_end(t: &text(n), i: int, w: &text(m)) -> (r: int)
   requires 0 <= i
   ensures r == -1 || (i < r && r <= n)
 {
-  let wt = text_of(w);
   var r = -1;
-  if len(wt) > 0 && len(wt) <= n - i {
-    let s = slice(t, i, i + len(wt));
-    if text_eq(s, wt) {
-      r = i + len(wt);
+  if 0 < m && m <= n - i {
+    let s = slice(t, i, i + m);
+    if text_eq(s, w) {
+      r = i + m;
     }
     free(s);
   }
-  free(wt);
   r
 }
 
@@ -913,12 +906,7 @@ pub fn json_get_key(v: &json, key: &text(m)) -> option[json] =
   }
 
 // json_get is json_get_key with a literal key.
-pub fn json_get(v: &json, key: str) -> option[json] {
-  let k = text_of(key);
-  let r = json_get_key(v, k);
-  free(k);
-  r
-}
+pub fn json_get(v: &json, key: str) -> option[json] = json_get_key(v, key)
 
 pub fn json_has(v: &json, key: str) -> bool =
   match json_get(v, key) {

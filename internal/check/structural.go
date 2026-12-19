@@ -252,7 +252,11 @@ func (fs *fstate) textCompare(e *syntax.BinE, lt, rt Ty) Ty {
 		return TyBool{fs.fresh("", static.SBool)}
 	}
 	if !isText(rt) {
-		errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
+		err := diag.Errorf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
+		if _, isStr := rt.(TyStr); isStr {
+			err.Note("a str is lent to a '&text' parameter: write %s", strEq(e))
+		}
+		throw(err)
 	}
 	switch e.Op {
 	case "==", "!=":

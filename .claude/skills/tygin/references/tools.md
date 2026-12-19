@@ -61,7 +61,7 @@ bench fn halves() {
   can use `?`: `test fn t() -> result[unit, E] { .. Ok(()) }`; an `Err` or
   `None` fails it, and the error is printed.
 - `expect_eq(got, want)` compares ints, bools, floats, strs, enums and records;
-  two texts: `expect(text_eq(a, b))`, with a literal `expect(text_is(a, "x"))`.
+  two texts: `expect(text_eq(a, b))`, with a literal `expect(text_eq(a, "x"))`.
 - Test what the solver cannot know: floats, `extern fn` results, input, and
   that a contract says what you meant. `assert` in a test that a caller learns
   the fact it needs from `ensures`.

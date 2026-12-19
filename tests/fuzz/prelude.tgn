@@ -276,6 +276,9 @@ fn mktext(n: int) -> (t: text)
   }
 }
 
+// A str lent as a text: t is as long as the literal at the call.
+fn copied(s: &text(n)) -> text(n) = slice(s, 0, n)
+
 fn rows(v: int) -> (g: arr(arr(int), 2))
   ensures len(g[0]) == 2 && len(g[1]) == 2 && g[0][0] == v
 {

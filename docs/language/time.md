@@ -173,8 +173,7 @@ import "std/time"
 import "std/tz"
 
 fn main() {
-  let name = text_of("Europe/Berlin");
-  match tz_load(name) {
+  match tz_load("Europe/Berlin") {
     Err(e) => println("no such zone (is the tz database installed?)"),
     Ok(z) => {
       let t = 1782864000;  // 2026-07-01T00:00:00Z
@@ -185,7 +184,6 @@ fn main() {
       free(z);
     }
   }
-  free(name);
 }
 ```
 
@@ -195,8 +193,7 @@ import "std/tz"
 
 // 2026-10-25 02:30 on a Berlin clock: the clocks went back at 03:00.
 fn main() {
-  let name = text_of("Europe/Berlin");
-  match tz_load(name) {
+  match tz_load("Europe/Berlin") {
     Err(e) => println("no such zone"),
     Ok(z) => {
       match date_check(2026, 10, 25, 2, 30, 0) {
@@ -221,7 +218,6 @@ fn main() {
       free(z);
     }
   }
-  free(name);
 }
 ```
 

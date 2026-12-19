@@ -4,8 +4,7 @@ import "std/json"
 
 // show parses src and prints the compact form, or the error.
 fn show(src: str) {
-  let t = text_of(src);
-  match json_parse(t) {
+  match json_parse(src) {
     Ok(v) => {
       let out = json_to_text(v);
       println(out);
@@ -18,7 +17,6 @@ fn show(src: str) {
       free(msg);
     }
   }
-  free(t);
 }
 
 // total adds up the ints of an array of ints, in place: a borrowed match
@@ -68,8 +66,7 @@ fn main() {
   show("");
 
   // look inside a parsed document
-  let src = text_of("{\"user\": {\"name\": \"Ana\", \"age\": 31}, \"scores\": [4, 5, 6], \"ok\": true}");
-  match json_parse(src) {
+  match json_parse("{\"user\": {\"name\": \"Ana\", \"age\": 31}, \"scores\": [4, 5, 6], \"ok\": true}") {
     Err(_) => println("unexpected"),
     Ok(doc) => {
       println(f"members: {json_len(doc)}");
@@ -113,7 +110,6 @@ fn main() {
       json_free(doc);
     }
   }
-  free(src);
 
   // build a value with the constructors and print it
   let built = JObj(JFCons(text_of("id"), JInt(7), JFCons(text_of("tags"), JArr(JCons(JStr(text_of("x\"y")), JNil)), JFNil)));
@@ -125,8 +121,7 @@ fn main() {
 
 // parse_print is the round trip: parse, print compact.
 fn parse_print(src: str) -> text {
-  let t = text_of(src);
-  let r = match json_parse(t) {
+  let r = match json_parse(src) {
     Ok(v) => {
       let out = json_to_text(v);
       json_free(v);
@@ -134,16 +129,10 @@ fn parse_print(src: str) -> text {
     }
     Err(e) => json_error_text(e),
   };
-  free(t);
   r
 }
 
-fn same(t: &text(n), s: str) -> bool {
-  let b = text_of(s);
-  let r = text_eq(t, b);
-  free(b);
-  r
-}
+fn same(t: &text(n), s: str) -> bool = text_eq(t, s)
 
 test fn compact_round_trip() {
   let a = parse_print("{ \"a\" : [ 1 , 2 ] , \"b\" : null }");

@@ -431,7 +431,7 @@ test fn a_statement_freed_last() {
       }
       Ok(q) => match outlive(db, q) {
         Ok(t) => {
-          expect(text_is(t, "still here"));
+          expect(text_eq(t, "still here"));
           free(t);
         }
         Err(e) => {

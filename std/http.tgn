@@ -127,9 +127,7 @@ pub fn http_find_header(v: &vec[http_header](n, c), name: &text(m)) -> (r: int)
 
 // The value of the first header with this name.
 fn value_of(v: &vec[http_header](n, c), name: str) -> option[text] {
-  let want = text_of(name);
-  let i = http_find_header(v, want);
-  free(want);
+  let i = http_find_header(v, name);
   if i >= 0 { Some(text_copy(v.data[i].value)) } else { None }
 }
 
@@ -139,15 +137,7 @@ fn is_framing(name: &text(n)) -> bool =
     || is_one_of(name, "host", "te", "upgrade")
 
 fn is_one_of(name: &text(n), a: str, b: str, c: str) -> bool {
-  let x = text_of(a);
-  let y = text_of(b);
-  let z = text_of(c);
-  let r = http_same_name(name, x) || http_same_name(name, y)
-    || http_same_name(name, z);
-  free(x);
-  free(y);
-  free(z);
-  r
+  http_same_name(name, a) || http_same_name(name, b) || http_same_name(name, c)
 }
 
 // What describes a body that is not sent after all.
@@ -373,7 +363,7 @@ pub fn http_split_target(t: &text(n)) -> option[(text, text, text)] {
 }
 
 fn split_url(u: &url) -> option[(text, text, text)] {
-  let web = text_is(u.scheme, "http") || text_is(u.scheme, "https");
+  let web = text_eq(u.scheme, "http") || text_eq(u.scheme, "https");
   let named = match u.user { Some(_) => true, None => false };
   let marked = match u.fragment { Some(_) => true, None => false };
   if !web || named || marked || length(u.host) == 0 {
@@ -631,7 +621,7 @@ pub fn http_route(r: &http_request, pattern: str) -> bool {
   let method = slice(p, 0, if space < len(p) { space } else { 0 });
   let fits = path_fits(p, from, r.path);
   let same = len(method) == 0 || text_eq(method, r.method)
-    || text_is(method, "GET") && text_is(r.method, "HEAD");
+    || text_eq(method, "GET") && text_eq(r.method, "HEAD");
   if fits {
     if same {
       r.route = pattern;
@@ -733,10 +723,8 @@ fn element_is(p: &text(n), i: int, pe: int, t: &text(m), j: int, te: int) -> boo
 // part of a file name. It is empty if the pattern has no such place.
 pub fn http_path_value(r: &http_request, name: str) -> text {
   let p = text_of(r.route);
-  let want = text_of(name);
   let at = find_byte(p, 32);
-  let v = path_value(p, if at < len(p) { at + 1 } else { 0 }, r.path, want);
-  free(want);
+  let v = path_value(p, if at < len(p) { at + 1 } else { 0 }, r.path, name);
   free(p);
   v
 }
@@ -799,7 +787,7 @@ fn method_name(i: int) -> str =
 fn method_bit(t: &text(n)) -> int {
   var r = 0;
   for i in 0..7 {
-    if text_is(t, method_name(i)) {
+    if text_eq(t, method_name(i)) {
       r = 1 << i;
       break;
     }
@@ -813,12 +801,11 @@ fn methods_text(bits: int) -> text {
   var r = text_of("");
   for i in 0..7 {
     if all >> i & 1 == 1 {
-      let name = text_of(method_name(i));
+      let name = method_name(i);
       if len(r) > 0 {
         r = append_byte(append_byte(r, 44), 32);
       }
       r = append_text(r, name);
-      free(name);
     }
   }
   r
@@ -928,9 +915,8 @@ pub fn http_date(unix_s: int) -> text =
     let iso = date_format(d);  // "1994-11-06T08:49:37Z"
     let day = text_of(weekday_name(date_weekday(d)));
     free(d);
-    let months = text_of("JanFebMarAprMayJunJulAugSepOctNovDec");
     let (_, mo, _) = civil_from_days(unix_s / 86400);
-    let month = slice(months, 3 * mo - 3, 3 * mo);
+    let month = slice("JanFebMarAprMayJunJulAugSepOctNovDec", 3 * mo - 3, 3 * mo);
     let name = if len(day) >= 3 { slice(day, 0, 3) } else { text_copy(day) };
     let dom = slice(iso, 8, 10);
     let year = slice(iso, 0, 4);
@@ -941,7 +927,6 @@ pub fn http_date(unix_s: int) -> text =
     free(dom);
     free(name);
     free(month);
-    free(months);
     free(day);
     free(iso);
     r

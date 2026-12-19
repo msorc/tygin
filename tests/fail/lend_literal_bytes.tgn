@@ -1,0 +1,9 @@
+// expect: precondition of 'small' may not hold
+fn small(t: &text(n)) -> int
+  requires n == 1 && t[0] <= 90
+= t[0]
+
+fn main() {
+  println(small("A"));
+  println(small("a"));  // the bytes of a literal are known too
+}

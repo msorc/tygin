@@ -94,8 +94,8 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			}
 		}
 		fs.parPlace(e.Args[0]) // no iteration changes a length
-		a := fs.borrow(e.Args[0])
-		if _, named := e.Args[0].(*syntax.VarE); !named && !fs.ghost && fs.erased == 0 {
+		a := fs.borrowArr(e.Args[0], lendStr)
+		if _, named := e.Args[0].(*syntax.VarE); (!named || e.Args[0].Info().AsText) && !fs.ghost && fs.erased == 0 {
 			// A run-time int, like a named array's length, which
 			// assumeRuntimeInts knows: 'if k < len(v.data[i]) { k + 1 }'.
 			fs.assume(static.Bin("<=", a.Len, static.Int(maxInt64)))
@@ -324,13 +324,13 @@ func (fs *fstate) callOf(e *syntax.CallE) Ty {
 	borrowed := map[*binding]bool{}
 	before := copyConsumed(fs.consumed)
 	var places []argPlace // the borrowed arguments
-	argTy := func(i int, borrow, copyOK bool, want expect) Ty {
+	argTy := func(i int, borrow bool, how lending, want expect) Ty {
 		arg := e.Args[i]
-		if !borrow || copyOK && signedLiteral(arg) { // a literal has no place
+		if !borrow || how&lendCopy != 0 && signedLiteral(arg) { // a literal has no place
 			return fs.inferExpect(arg, want)
 		}
-		t := fs.borrowIn(arg, copyOK)
-		if v, parts := placePath(arg); v != nil {
+		t := fs.borrowIn(arg, how)
+		if v, parts := placePath(arg); v != nil && !arg.Info().AsText {
 			b := fs.lookupBinding(v.Name)
 			borrowed[b] = true
 			places = append(places, argPlace{b: b, parts: parts, arg: arg, i: i, at: len(fs.wrote)})
@@ -449,7 +449,7 @@ func (fs *fstate) callOf(e *syntax.CallE) Ty {
 					}
 				}
 			}
-			tys[i] = argTy(i, borrow, false, expect{name: wantOf(p.Ty), arg: argOf(p.Ty), ty: func() Ty { return p.Ty }})
+			tys[i] = argTy(i, borrow, lendingFor(p.Ty), expect{name: wantOf(p.Ty), arg: argOf(p.Ty), ty: func() Ty { return p.Ty }})
 		}
 	}
 	for _, pl := range places {
@@ -627,6 +627,9 @@ func (fs *fstate) callOf(e *syntax.CallE) Ty {
 		got := tys[i]
 		if hasErr(got) {
 			got = fs.poisonLike(p.Ty) // reported already; go on with unknown indices
+		}
+		if _, isStr := got.(TyStr); isStr && isText(p.Ty) { // by value: a borrowed one is lent (lend.go)
+			throw(diag.Errorf(pos, "argument '%s' of '%s' should be an owned text, found a str", p.Name, e.Name).Note("%s", ownedStr(e.Args[i])))
 		}
 		argMatch(p.Name, p.Ty, got, pos)
 	}

@@ -130,9 +130,7 @@ fn main() {
   println(corners(Square));
   println(total(a));
   println(offset_in(10, 25));
-  let t = text_of("checked");
-  println(tail_len(t, 3));
-  free(t);
+  println(tail_len("checked", 3));
   println(first_or(a, -1));
   println(second(a));
   let r = isqrt(17);

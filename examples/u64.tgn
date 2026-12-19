@@ -71,9 +71,7 @@ fn bucket_counts(seed: u64, n: int, rounds: int) -> (counts: arr(u64, n))
 }
 
 fn main() {
-  let t = text_of("hello");
-  println(fnv1a(t));
-  free(t);
+  println(fnv1a("hello"));
   var s: u64 = 88172645463325252;
   for i in 0..3 {
     s = xorshift(s);
@@ -95,15 +93,9 @@ fn main() {
 }
 
 test fn fnv_vectors() {
-  let e = text_of("");
-  expect_eq(fnv1a(e), 0xcbf2_9ce4_8422_2325);
-  free(e);
-  let a = text_of("a");
-  expect_eq(fnv1a(a), 0xaf63_dc4c_8601_ec8c);
-  free(a);
-  let f = text_of("foobar");
-  expect_eq(fnv1a(f), 0x8594_4171_f739_67e8);
-  free(f);
+  expect_eq(fnv1a(""), 0xcbf2_9ce4_8422_2325);
+  expect_eq(fnv1a("a"), 0xaf63_dc4c_8601_ec8c);
+  expect_eq(fnv1a("foobar"), 0x8594_4171_f739_67e8);
 }
 
 test fn carries() {
@@ -135,18 +127,13 @@ fn parse_or(t: &text(n), d: u64) -> u64 = match parse_u64(t) {
 }
 
 test fn parse_and_print() {
-  let a = text_of("18446744073709551615");
+  let a = "18446744073709551615";
   expect_eq(parse_or(a, 7), 0xffff_ffff_ffff_ffff);
   let s = u64_to_text(parse_or(a, 7));
   expect(text_eq(a, s));
   free(s);
-  free(a);
-  let b = text_of("18446744073709551616");
-  expect_eq(parse_or(b, 7), 7);
-  free(b);
-  let c = text_of("-1");
-  expect_eq(parse_or(c, 7), 7);
-  free(c);
+  expect_eq(parse_or("18446744073709551616", 7), 7);
+  expect_eq(parse_or("-1", 7), 7);
 }
 
 test fn indexed_and_float() {

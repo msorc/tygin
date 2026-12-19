@@ -114,16 +114,12 @@ fn who(v: &vec[client], x: &client) -> text {
 
 // Runs one line of x; the others are in v.
 fn run(x: client, v: &vec[client], line: &text(n)) -> (client, next) {
-  let name_word = text_of("NAME ");
-  defer free(name_word);
-  let say_word = text_of("SAY ");
-  defer free(say_word);
-  if text_is(line, "STOP") {
+  if text_eq(line, "STOP") {
     (x, Stop)
-  } else if text_is(line, "QUIT") {
+  } else if text_eq(line, "QUIT") {
     write_text(x.link, "BYE\n");
     (x, Leave)
-  } else if text_starts_with(line, name_word) {
+  } else if text_starts_with(line, "NAME ") {
     let name = slice(line, 5, n);
     if !name_ok(name) {
       free(name);
@@ -147,7 +143,7 @@ fn run(x: client, v: &vec[client], line: &text(n)) -> (client, next) {
   } else if len(x.name) == 0 {
     write_text(x.link, "NAME FIRST\n");
     (x, Stay)
-  } else if text_starts_with(line, say_word) && n > 4 {
+  } else if text_starts_with(line, "SAY ") && n > 4 {
     let words = slice(line, 4, n);
     let t = f"{x.name}: {words}";
     tell(v, t);
@@ -156,7 +152,7 @@ fn run(x: client, v: &vec[client], line: &text(n)) -> (client, next) {
     write_text(x.link, "OK\n");
     (x, Stay)
   } else {
-    if text_is(line, "WHO") {
+    if text_eq(line, "WHO") {
       let names = who(v, x);
       write_text(x.link, f"{names}\n");
       free(names);

@@ -202,19 +202,19 @@ fn main() {
 }
 
 test fn lower_text_keeps_the_length() {
-  let t = text_of("Ab-Z");  // a borrowed argument needs a name
-  let r = lower_text(t);
-  assert len(r) == len(t);     // proved, then erased
-  expect(text_is(r, "ab-z"));  // checked when the test runs
+  let r = lower_text("Ab-Z");    // a str is lent as a text
+  assert len(r) == len("Ab-Z");  // proved, then erased
+  expect(text_eq(r, "ab-z"));    // checked when the test runs
   free(r);
-  free(t);
 }
 ```
 
-- A `str` is a literal; everything built or read is an owned `text`.
-  `text_of("x")` makes one; `text_is(t, "x")` compares with a literal, `a ==
-  b` two texts. `print`, `println`, `write_text` take both, and a temporary
-  `f"{n} {x:.2}"` too. Bytes are ints: `t[i]`, 0..255, `65` for `A`.
+- A `str` is a literal; everything built or read is an owned `text`. A str is
+  lent where a `&text` is only read: `text_find(t, ",")`, `concat("/", t)`,
+  `text_eq(t, "x")`. `text_of("x")` makes an owned text, for a field, a `text`
+  parameter or a map key. `a == b` compares two texts. `print`, `println`,
+  `write_text` take both, and a temporary `f"{n} {x:.2}"` too. Bytes are ints:
+  `t[i]`, 0..255, `65` for `A`.
 - Quotes or several lines in a literal (SQL, JSON, usage text): write it
   between `"""`, with the opening `"""` ending its line and the closing one
   alone on its line. The whitespace before the closing quotes is removed from
@@ -285,8 +285,8 @@ proved where a value is stored (`append_byte` needs 0..255: give your helper
 | Symptom | Fix |
 |---|---|
 | `expected an expression, found '&'` | Pass `x`, not `&x`: borrowing is in the parameter's type |
-| `this temporary text would be leaked` | A borrowed argument needs a name: `let s = text_of("x"); f(s); free(s);` (the note gives the lines) |
-| `'text_eq' expects a text, found a str literal` | `text_is(t, "GET")` from `std/text` |
+| `this temporary text would be leaked` | A literal is passed as it is: `f("x")`. Another borrowed argument needs a name: `let s = int_to_text(n); f(s); free(s);` (the note gives the lines) |
+| `cannot compare text with str` | `text_eq(t, "GET")` |
 | `cannot move borrowed text 'line'` | Copy it, `slice(line, 0, len(line))`, or take it by value |
 | `text 't' is never freed`, `'t' would leak if this '?' returns early` | Use it up on every path, or write `defer free(t);` right after it is made |
 | `'a' was already used up` | It was moved (passed by value, sent, matched). Use what that call returned, or make the callee borrow `&T` |

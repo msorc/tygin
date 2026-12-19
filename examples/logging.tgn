@@ -3,7 +3,6 @@
 // tests with:
 //   tygin test examples/logging.tgn
 import "std/log"
-import "std/text"
 
 // A logger is a small value: each task gets a copy.
 fn worker(out: log_handle, id: int, path: text) -> bool {
@@ -47,7 +46,7 @@ fn main() {
 
 // Is t exactly want? Uses t up.
 fn is(t: text, want: str) {
-  let r = text_is(t, want);
+  let r = text_eq(t, want);
   if !r {
     println(f"got '{t}', want '{want}'");
   }
@@ -57,10 +56,8 @@ fn is(t: text, want: str) {
 
 test fn a_line() {
   let out = log_new(LogInfo);
-  let path = text_of("/a b");
   let line = log_start_at(out, LogWarn, 1_700_000_000, "slow request");
-  is(line.log_text("path", path).log_int("ms", -5).log_float("load", 0.5).log_bool("cached", false).log_str("by", "me").log_end_text(), "time=2023-11-14T22:13:20Z level=warn msg=\"slow request\" path=\"/a b\" ms=-5 load=0.5 cached=false by=me");
-  free(path);
+  is(line.log_text("path", "/a b").log_int("ms", -5).log_float("load", 0.5).log_bool("cached", false).log_str("by", "me").log_end_text(), "time=2023-11-14T22:13:20Z level=warn msg=\"slow request\" path=\"/a b\" ms=-5 load=0.5 cached=false by=me");
 }
 
 test fn names_and_levels() {
@@ -73,9 +70,7 @@ test fn names_and_levels() {
 }
 
 fn shown(s: str, want: str) {
-  let t = text_of(s);
-  is(log_value_onto(text_of(""), t), want);
-  free(t);
+  is(log_value_onto(text_of(""), s), want);
 }
 
 test fn quoting() {
@@ -92,16 +87,12 @@ test fn quoting() {
 }
 
 test fn level_names() {
-  let t = text_of("Warn");
-  match log_level_of(t) {
+  match log_level_of("Warn") {
     Some(l) => expect_eq(l, LogWarn),
     None => expect(false),
   }
-  free(t);
-  let u = text_of("loud");
-  match log_level_of(u) {
+  match log_level_of("loud") {
     Some(_) => expect(false),
     None => {}
   }
-  free(u);
 }

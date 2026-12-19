@@ -576,12 +576,18 @@ See [Collections](language/collections.md),
 - **Texts are bytes**: `len`/`slice`/`byte_at` count bytes, and UTF-8 is
   `std/utf8` (decoding forward only, no normalization or case mapping, no
   `\u{..}` escapes, and validity is proved kept by `utf8_append` only,
-  not by `slice`/`concat`). Only `text_of` literals and `append_byte`
+  not by `slice`/`concat`). Only literals and `append_byte`
   results have known contents, and an `arr(text, n)` knows only each
   element's length.
+- **A `str` lent as a text**
+  ([Texts](language/text-and-files.md#a-str-where-a-text-is-borrowed)): the
+  length of one that is not a literal is unknown and new at each reading,
+  so `slice(s, 0, len(s))` is not proved; a `&T` parameter of a generic
+  takes it as a `str`, so the key of a lookup in a `map` or `hashmap` with
+  texts as keys is still made with `text_of`; and `==` does not compare
+  one (`text_eq` does).
 - **Text tools** (`std/text`, `std/path`, `std/args`;
-  [Text tools](language/text-tools.md)): needles and separators are texts
-  made with `text_of`, not strs; contracts give positions, counts and
+  [Text tools](language/text-tools.md)): contracts give positions, counts and
   lengths, but not what the pieces of a split hold (that a join undoes a
   split is tested, not proved). No regular expressions, case mapping for
   ASCII only, splitting copies. `std/args` has no subcommands and no

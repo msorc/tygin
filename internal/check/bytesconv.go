@@ -32,12 +32,12 @@ func init() {
 }
 
 // convArg borrows the argument of fn, which must be an array of elem
-// (a text when elem is textElem).
+// (a text or a str when elem is textElem).
 func (fs *fstate) convArg(e syntax.Expr, fn string, elem Elem, what string) (TyArr, bool) {
-	if _, ok := e.(*syntax.StrE); ok {
+	if _, ok := e.(*syntax.StrE); ok && elem != textElem {
 		errf(e.Info().Pos, "'%s' expects %s, found a str literal", fn, what)
 	}
-	t := fs.borrowAny(e)
+	t := fs.borrowIn(e, lendingFor(TyArr{Elem: elem}))
 	if hasErr(t) {
 		return TyArr{}, false
 	}

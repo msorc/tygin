@@ -6,7 +6,6 @@
 // so counts that break the rule cannot be written; a row that breaks it
 // (someone edited the file) is Corrupt when it is read.
 import "std/sqlite"
-import "std/text"
 import "std/vec"
 import "domain"
 
@@ -205,8 +204,7 @@ pub fn store_reserve(db: &sql_db(d), o: order) -> (r: result[reservation, store_
 fn insert_reservation(db: &sql_db(d), o: &order) -> result[int, sql_error] {
   let st = db.sql_prepare("INSERT INTO reservations (sku, units, phase) VALUES (?, ?, ?)")?;
   defer free(st);
-  let held = text_of(phase_name(Held));
-  defer free(held);
+  let held = phase_name(Held);
   st.sql_bind_text(1, o.item.code);
   st.sql_bind_int(2, o.units);
   st.sql_bind_text(3, held);
@@ -273,8 +271,7 @@ pub fn store_settle(db: &sql_db(d), id: int, to: phase) -> (r: result[reservatio
 fn write_phase(db: &sql_db(d), r: &reservation) -> result[int, sql_error] {
   let st = db.sql_prepare("UPDATE reservations SET phase = ? WHERE id = ?")?;
   defer free(st);
-  let word = text_of(phase_name(r.now));
-  defer free(word);
+  let word = phase_name(r.now);
   st.sql_bind_text(1, word);
   st.sql_bind_int(2, r.id);
   st.sql_run(db)
@@ -331,7 +328,7 @@ fn expect_error[T: type](r: result[T, store_error], want: str) {
     Err(e) => {
       let t = store_error_text(e);
       println(t);
-      expect(text_is(t, want));
+      expect(text_eq(t, want));
       free(t);
     }
   }
@@ -375,15 +372,13 @@ test fn items_are_listed_by_code_in_pages() -> result[unit, store_error] {
   defer free(db);
   free(store_add_item(db, code(f"INK")?, f"Ink; DROP TABLE items; --")?);
   free(store_add_item(db, code(f"NIB")?, f"A nib")?);
-  let start = text_of("");
-  defer free(start);
-  let all = store_items(db, start, 2)?;
+  let all = store_items(db, "", 2)?;
   defer free(all);
   expect_eq(vec_len(all), 2);
   if vec_len(all) == 2 {
     let rest = store_items(db, all.data[1].code.code, 10)?;
     defer free(rest);
-    expect(vec_len(rest) == 1 && text_is(rest.data[0].code.code, "PEN"));
+    expect(vec_len(rest) == 1 && text_eq(rest.data[0].code.code, "PEN"));
   }
   Ok(())
 }

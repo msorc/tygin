@@ -70,9 +70,7 @@ fn main() {
   println(red(c));
   println(-20 >> 2);  // -5: rounds down
   println(~0);        // -1
-  let t = text_of("abc");
-  println(hash(t));
-  free(t);
+  println(hash("abc"));
   let px = arr_new[T = u8](3, 7);
   px[1] = 250;
   println(brightest(px));

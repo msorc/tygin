@@ -1,0 +1,5 @@
+// expect: 'append_text' expects an owned text, found a str
+fn main() {
+  let t = append_text("a", "b");  // it grows its first argument in place
+  free(t);
+}

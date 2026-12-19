@@ -156,6 +156,9 @@ error: type 'str' does not satisfy 'Ord' required by 'max'
   = str values cannot be compared; texts can, with text_eq and text_cmp
 ```
 
+A `str` argument for a `&T` parameter makes `T = str`. Only a parameter
+written `&text` takes it [as a text](text-and-files.md#a-str-where-a-text-is-borrowed).
+
 **In the declaration.** A generic with at least one bound is also checked
 once on its own, even if it is never called, against its bounds: inside
 it a value of type `T` supports exactly what the bounds say. Using `<` on
@@ -527,15 +530,13 @@ fn checked(id: int, price: int) -> result[order, str] =
   if price >= 0 { Ok(new_order(id, price)) } else { Err("negative price") }
 
 fn main() {
-  let t = text_of("hello world");
-  match prefix(t, 5) {
+  match prefix("hello world", 5) {
     Some(w) => {
       println(w);
       free(w);
     }
     None => println("too short"),
   }
-  free(t);
   match checked(1, 40) {
     Ok(o) => println(close_order(o)),
     Err(e) => println(e),

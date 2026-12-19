@@ -1,0 +1,7 @@
+// expect: 'size' borrows 't', so it cannot be spawned
+fn size(t: &text) -> int = len(t)
+
+fn main() {
+  let h = spawn size("abc");
+  println(join(h));
+}

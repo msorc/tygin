@@ -59,11 +59,6 @@ func (fs *fstate) tempLeak(e syntax.Expr, t Ty) *diag.Error {
 		Note("%s", fs.bindFirst(srcText(e), t)), t)
 }
 
-// strAsText is the note for a str e where a text is borrowed.
-func (fs *fstate) strAsText(e syntax.Expr) string {
-	return "a str is not a text; make one: " + fs.bindFirst("text_of("+srcText(e)+")", TyArr{Elem: Elem{Kind: syntax.RByte}})
-}
-
 // ownInstead is the note for a '&' parameter that is moved: how to copy
 // it or to own it.
 func (fs *fstate) ownInstead(b *binding) string {

@@ -29,10 +29,8 @@ fn writer(path: text, lines: int, done: sender[text])
 }
 
 fn main() {
-  let base = text_of("/tmp/tygin_files_task_");
   let id = int_to_text(process_id());
-  let path = concat(base, id);
-  free(base);
+  let path = concat("/tmp/tygin_files_task_", id);
   free(id);
   let (tx, rx) = channel[T = text](1);
   spawn writer(path, 5, tx);

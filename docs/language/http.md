@@ -228,7 +228,7 @@ test fn ping_answers() {
   match ping(r) {
     Ok(a) => {
       expect_eq(a.status, 200);
-      expect(text_is(a.body, "pong"));
+      expect(text_eq(a.body, "pong"));
       free(a);
     }
     Err(e) => {

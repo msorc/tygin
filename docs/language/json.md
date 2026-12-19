@@ -9,8 +9,7 @@ parsed value is linear, so it is freed exactly once.
 import "std/json"
 
 fn main() {
-  let src = text_of("{\"name\": \"Ana\", \"tags\": [\"a\", \"b\"], \"age\": 31}");
-  match json_parse(src) {
+  match json_parse("{\"name\": \"Ana\", \"tags\": [\"a\", \"b\"], \"age\": 31}") {
     Err(e) => {
       let msg = json_error_text(e);
       println(msg);
@@ -27,7 +26,6 @@ fn main() {
       json_free(doc);
     }
   }
-  free(src);
 }
 ```
 
@@ -128,15 +126,13 @@ fn sum_items(v: &json) -> int =
   }
 
 fn main() {
-  let t = text_of("[1, 2, [3], 4]");
-  match json_parse(t) {
+  match json_parse("[1, 2, [3], 4]") {
     Ok(v) => {
       println(sum_items(v));  // 7
       json_free(v);
     }
     Err(_) => println("bad json"),
   }
-  free(t);
 }
 ```
 

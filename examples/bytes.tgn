@@ -416,15 +416,13 @@ test fn seek_then_write() {
       expect(close_file(f));
     }
   }
-  let want = text_of("01ab45678cde");
   match read_file(path, 100) {
     Ok(t) => {
-      expect(t == want);
+      expect(text_eq(t, "01ab45678cde"));
       free(t);
     }
     Err(_) => expect(false),
   }
-  free(want);
   remove_file(path);
   free(path);
 }
@@ -477,15 +475,14 @@ test fn seek_then_read() {
 }
 
 test fn errors_are_not_the_end() {
-  let dir = text_of("/tmp");
-  match read_file(dir, 100) {
+  match read_file("/tmp", 100) {
     Ok(t) => {
       free(t);
       expect(false);
     }
     Err(e) => expect(e == FileNotRead(21)),  // EISDIR
   }
-  match open_read(dir) {
+  match open_read("/tmp") {
     OpenFailed(_) => expect(false),
     Opened(f) => {
       let b = arr_new[T = u8](5000, 0);
@@ -498,7 +495,6 @@ test fn errors_are_not_the_end() {
       close_file(f);
     }
   }
-  free(dir);
 }
 
 test fn full_disk() {

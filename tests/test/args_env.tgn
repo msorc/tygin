@@ -22,7 +22,7 @@ fn value(line: text, env: str) -> text {
 
 fn is(t: text, want: str) -> bool {
   defer free(t);
-  text_is(t, want)
+  text_eq(t, want)
 }
 
 test fn the_option_comes_first() {

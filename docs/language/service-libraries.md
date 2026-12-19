@@ -39,8 +39,7 @@ contracts, as `hex_there_and_back` in
 import "std/base64"
 
 fn main() {
-  let pair = text_of("Aladdin:open sesame");
-  let coded = base64_encode(pair);
+  let coded = base64_encode("Aladdin:open sesame");
   println(f"Authorization: Basic {coded}");
   match base64_decode(coded) {
     Ok(t) => {
@@ -50,7 +49,6 @@ fn main() {
     Err(e) => println(base64_error_text(e)),
   }
   free(coded);
-  free(pair);
 }
 ```
 
@@ -105,13 +103,8 @@ fn signed(key: &text(n), message: &text(m), signature: &text(k)) -> bool =
   }
 
 fn main() {
-  let key = text_of("Jefe");
-  let message = text_of("what do ya want for nothing?");
-  let signature = text_of("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
-  println(signed(key, message, signature));  // true
-  free(signature);
-  free(message);
-  free(key);
+  let signature = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843";
+  println(signed("Jefe", "what do ya want for nothing?", signature));  // true
 }
 ```
 
@@ -140,8 +133,7 @@ import "std/url"
 import "std/vec"
 
 fn main() {
-  let t = text_of("https://example.org:8443/find?q=a+b&lang=en#top");
-  match url_parse(t) {
+  match url_parse("https://example.org:8443/find?q=a+b&lang=en#top") {
     Err(e) => println(url_error_text(e)),
     Ok(u) => {
       println(f"{u.scheme} {u.host} {u.port} {u.path}");  // https example.org 8443 /find
@@ -160,7 +152,6 @@ fn main() {
       free(u);
     }
   }
-  free(t);
 }
 ```
 
@@ -218,8 +209,7 @@ matter; `csv_text(t)` reads a text. `csv_next(r)` gives `CsvRow(row)` with a
 import "std/csv"
 
 fn main() {
-  let t = text_of("name,price\n\"nut, M8\",12\nbolt\nwasher,3\n");
-  let r = csv_text(t);
+  let r = csv_text("name,price\n\"nut, M8\",12\nbolt\nwasher,3\n");
   r.width = 2;
   var more = true;
   while more invariant r.width == 2 {
@@ -235,7 +225,6 @@ fn main() {
     }
   }
   free(r);  // a csv_file is closed too
-  free(t);
 }
 ```
 

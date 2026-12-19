@@ -103,15 +103,13 @@ fn total(ids: int) -> result[int, order_error]
 }
 
 fn main() {
-  let line = text_of("hello world");
-  match first_word(line) {
+  match first_word("hello world") {
     Some(w) => {
       println(w);
       free(w);
     }
     None => println("(empty)"),
   }
-  free(line);
   // A text's length flows through T: or_else gives back a text(3).
   let t = or_else(Some(text_of("abc")), text_of(""));
   assert len(t) == 3;

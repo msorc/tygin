@@ -1,5 +1,4 @@
 import "packed"
-import "std/text"
 
 checked fn bytes_of(x: int) -> text {
   let a = arr_new(3, 1);
@@ -25,7 +24,7 @@ checked fn bytes_of(x: int) -> text {
 
 fn check(x: int, want: str) {
   let t = bytes_of(x);
-  expect(text_is(t, want));
+  expect(text_eq(t, want));
   free(t);
 }
 

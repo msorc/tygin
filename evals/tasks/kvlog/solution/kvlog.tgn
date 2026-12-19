@@ -121,9 +121,7 @@ impl store {
         Err(_) => Err(NotOpened),
         Ok(t) => {
           defer free(t);
-          let head = text_of(HEADER);
-          defer free(head);
-          if text_starts_with(t, head) && len(t) >= HEADER_LEN {
+          if text_starts_with(t, HEADER) && len(t) >= HEADER_LEN {
             let (end, m) = replay(t, HEADER_LEN);
             let kept = slice(t, 0, end);
             let ok = end == len(t) || rewrite(path, kept);
@@ -134,8 +132,8 @@ impl store {
               free(m);
               Err(NotOpened)
             }
-          } else if text_starts_with(head, t) {
-            if rewrite(path, head) {
+          } else if text_starts_with(HEADER, t) {
+            if rewrite(path, HEADER) {
               start(path, map_empty[K = text, V = text]())
             } else {
               Err(NotOpened)
@@ -146,9 +144,7 @@ impl store {
         }
       }
     } else {
-      let head = text_of(HEADER);
-      let ok = rewrite(path, head);
-      free(head);
+      let ok = rewrite(path, HEADER);
       if ok {
         start(path, map_empty[K = text, V = text]())
       } else {
@@ -180,9 +176,7 @@ impl store {
   pub fn store_delete(s: store, key: &text) -> (bool, store) {
     if map_has(s.entries, key) && len(key) <= MAX_KEY {
       let store { log: f, path, entries: m } = s;
-      let none = text_of("");
-      let r = record(2, key, none);
-      free(none);
+      let r = record(2, key, "");
       let ok = write_text(f, r) && flush(f);
       free(r);
       (ok, store { log: f, path: path, entries: if ok {

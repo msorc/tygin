@@ -268,7 +268,9 @@ are immutable.
 
 ## Implementation steps
 
-1. **Literals.** `borrowIn` (`internal/check/infer.go`) and the text built-ins
+1. **Literals.** Done (`internal/check/lend.go`, `Node.AsText`;
+   [docs](docs/language/text-and-files.md#a-str-where-a-text-is-borrowed)).
+   `borrowIn` (`internal/check/infer.go`) and the text built-ins
    (`check/text.go`) accept a `str` for a text; mark the node; `cgen.go` prints
    the struct. Replace needles in `std/`, `examples/`, `docs/` and the skill,
    and delete `text_is`.

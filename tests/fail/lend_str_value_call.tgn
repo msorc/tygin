@@ -1,0 +1,8 @@
+// expect: argument '_1' of 'h' has the wrong index
+fn first(t: &text(4)) -> int = t[0]
+
+fn main() {
+  let h: fn(&text(4)) -> int = first;
+  println(h("abcd"));
+  println(h("abc"));  // the function type's contract holds for a str too
+}

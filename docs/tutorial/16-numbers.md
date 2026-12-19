@@ -151,10 +151,9 @@ fn brighten(v: u8, k: int) -> u8 requires -1000000 <= k && k <= 1000000 =
   if v + k > 255 { 255 } else if v + k < 0 { 0 } else { v + k }
 
 fn main() {
-  let msg = text_of("abcde");
   let d: arr(u8, 5) = arr_new(5, 0);
   for i in 0..5 {
-    d[i] = byte_at(msg, i);  // a byte is known to be in 0..255
+    d[i] = byte_at("abcde", i);  // a byte is known to be in 0..255
   }
   println(fletcher16(d));
   println(brighten(200, 100));
@@ -167,7 +166,6 @@ fn main() {
     println("too big for a byte");
   }
   free(d);
-  free(msg);
 }
 ```
 

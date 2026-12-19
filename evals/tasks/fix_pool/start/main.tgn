@@ -16,7 +16,7 @@ fn run(b: blocks(n), line: &text) -> blocks(n) {
   let w = text_words(line);
   defer free(w);
   let k = vec_len(w);
-  if k == 3 && text_is(w.data[0], "take") {
+  if k == 3 && text_eq(w.data[0], "take") {
     let size = number(w.data[2]);
     if size < 1 || size > MAX_CELLS {
       println("bad command");
@@ -30,12 +30,12 @@ fn run(b: blocks(n), line: &text) -> blocks(n) {
       }
       b2
     }
-  } else if k == 2 && text_is(w.data[0], "give") {
+  } else if k == 2 && text_eq(w.data[0], "give") {
     let (a, b2) = blocks_give(b, w.data[1]);
     println(if a == Given { "ok" } else { "no such block" });
     b2
   } else {
-    if k == 1 && text_is(w.data[0], "show") {
+    if k == 1 && text_eq(w.data[0], "show") {
       println(blocks_show(b));
     } else {
       println("bad command");

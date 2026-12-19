@@ -1,5 +1,0 @@
-// expect: 'slice' expects an array or a text, found a str
-fn main() {
-  let s = slice("abc", 0, 1);
-  free(s);
-}

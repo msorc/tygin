@@ -91,7 +91,7 @@ fn decoded(t: &text(n), i: int) -> int =
   }
 
 test fn decodes_each_width() {
-  let t = text_of("aé€𝄞");
+  let t = "aé€𝄞";
   expect_eq(utf8_width_at(t, 0), 1);
   expect_eq(utf8_width_at(t, 1), 2);
   expect_eq(utf8_width_at(t, 3), 3);
@@ -102,7 +102,6 @@ test fn decodes_each_width() {
   expect_eq(utf8_width_at(t, 2), 0);  // a continuation byte starts nothing
   expect_eq(utf8_count(t), 4);
   expect(utf8_check(t));
-  free(t);
 }
 
 test fn round_trips() {

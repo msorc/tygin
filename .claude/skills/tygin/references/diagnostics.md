@@ -142,7 +142,7 @@ error: array index may be out of bounds
 | `the 'errdefer' on line n runs only where a '?' returns early` (a note) | A branch has `Err(x)` as its value | `Err(x)?` there, or free the value in that branch |
 | `the bytes of the text 't' cannot be named here` | An invariant or contract about `r.t[i]`: proofs know only `len(r.t)` | Hold the bytes as `arr(int, n)`, or check them in the function that makes the record |
 | `a counted endpoint cannot be borrowed` | Every `send` or `recv` changes its count | Take it by value and return it: `-> sender[int](k - 1)` |
-| `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
+| `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | A literal: pass `"x"` itself. Else `let s = int_to_text(n);`, pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
 | `task 't' (task[int]) is never joined` | A `let t = spawn f(x);` handle is never used up | `let r = join(t);` (also for a `task[unit]`), or pass `t` to a function that joins it |
 | `a spawned function must return nothing, but 'f' returns int` | The statement `spawn f(x);` would drop a result | `let t = spawn f(x);` and later `join(t)` |
@@ -159,7 +159,6 @@ error: array index may be out of bounds
 | `in a static expression, '.0' names an index of an enum or record variable` | `result.0` in a contract of a function that returns a tuple | Name the parts: `-> (a: int, b: int) ensures a == ..` |
 | `'checked' applies only to 'fn', found 'pub'` | Word order | `pub checked fn f(..)` |
 | `expected a declaration at top level, found 'requires'` | Clauses after the body | `fn f(..) -> (r: int) requires P ensures Q { .. }` |
-| `'text_eq' expects a text, found a str literal` | Two texts are compared | `text_is(t, "GET")` (`std/text`) |
 | `a byte must be in 0..255` | `append_byte(t, b)` with an unbounded `b` | Test it, or add `ensures 0 <= r && r <= 255` to the function that made it |
 | `'n' is a static index, not a runtime value` | An index of a record's type used in code | Read a field, keep the number in one (`cap: int(n)`), or use `len(r.buf)` |
 | `'close' is a built-in and cannot be redefined` | Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`, `replace`, `print`, ...) are reserved | Rename (`close_account`) |
@@ -211,7 +210,7 @@ error: array index may be out of bounds
 | `'ghost x = ...' assigns only a ghost var` | `ghost x = e;` on a runtime `var` | Drop `ghost`, or keep the value in a `ghost var` |
 | `the slice 'a[0..2]' is a contents value for specifications` | `a[i..j]` in runtime code | Use `slice(a, i, j)` for an owned copy at run time |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
-| `'==' compares ints, bools, enums, texts or records, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `ta == tb` (or `text_eq(ta, tb)`), free both; or an enum |
+| `'==' compares ints, bools, enums, texts or records, not str` | `==` does not take a str | `text_eq(a, "x")`, `text_cmp(a, b) < 0`; or an enum |
 | `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |
 | `expected int, found float` | A float as an index, length or int argument | `to_int(x)` (truncates toward zero) |
 | `'x' is a float: a float cannot be an index, a length or a measure` | A float as an array length, index or `decreases` | Convert with `to_int(x)`; floats may appear in contracts as values (`x >= 0.0`) |

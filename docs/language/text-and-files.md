@@ -1,7 +1,8 @@
 # Texts and files
 
 A `str` is a literal: copied freely, never freed, and it cannot grow.
-Programs that read lines, build output or name files need strings they
+It can be lent wherever a text is only read
+([below](#a-str-where-a-text-is-borrowed)). Programs that read lines, build output or name files need strings they
 own. That is `text(n)`: an owned, immutable byte string of length `n`.
 Files are `file` handles, and operations that can fail give back enums
 the program must match on. TCP sockets are the same kind of handle
@@ -93,7 +94,8 @@ fn main() {
 
 In `requires`, `ensures` and invariants, `len(t)` and `t[i]` work as for
 int arrays, and `n` names the length of a `t: &text(n)`. The checker
-knows the contents of `text_of` literals, of `append_byte` results and
+knows the contents of literals (`text_of("ab")`, or `"ab"` lent to a
+parameter), of `append_byte` results and
 of a `slice` (byte `k` of `slice(t, i, j)` is `t[i + k]`); `concat` and
 the others give texts whose length is known but whose bytes are not.
 
@@ -146,9 +148,65 @@ See [`examples/block_strings.tgn`](../../examples/block_strings.tgn).
   `f"""{{"units": {n}}}"""`.
 - The result is a `str` (or an owned `text` with `f`) like any other, with
   its length and bytes known to the checker as for `"..."`: it may be a
-  `const` or the argument of `text_of`. `import`, `link` and the C names of
+  `const` or lent where a `&text` is read. `import`, `link` and the C names of
   `extern` keep to `"..."`. `tygin fmt` keeps the form and indents the
   block with the code around it; it never changes a `"..."` into a `"""`.
+
+## A `str` where a text is borrowed
+
+An argument for a `&text` parameter may be a `str`. It is lent as a
+text, without a copy and with nothing to free:
+
+```tygin
+fn spaces(t: &text(n)) -> (r: nat)
+  ensures r <= n
+{
+  var k: nat = 0;
+  for i in 0..n invariant k <= i {
+    if t[i] == 32 {
+      k = k + 1;
+    }
+  }
+  k
+}
+
+fn verb(t: &text(4)) -> int = t[0]
+
+fn main() {
+  println(spaces("a b c"));  // 2
+  println(verb("GET "));     // the length of a literal is known: 4
+  let method = text_of("PUT");
+  println(text_eq(method, "PUT"));  // the built-ins take one too
+  let line = concat(method, " /");
+  println(line);
+  free(line);
+  free(method);
+  let words = "one two";
+  println(spaces(words));  // a str variable: measured at the call
+}
+```
+
+- This holds for every parameter written `&text` or `&text(n)`: of your
+  functions, the standard library, methods and trait functions, function
+  values, `extern fn`s, and of the built-ins that borrow a text
+  (`text_eq`, `text_cmp`, `concat`, the second argument of
+  `append_text`, `byte_at`, `slice`, `parse_int`, ...). `len(s)` is the
+  number of bytes.
+- **Of a literal** (or a [constant](basics.md#constants)) the checker
+  knows the length and the bytes, as after `text_of`.
+- **Of another `str`**, in a variable, a field or a parameter, it knows
+  nothing but that the length is not negative. The bytes are counted at
+  each call, and two readings are not known to agree:
+  `slice(s, 0, len(s))` is an error for a variable `s`. Pass `s` to a
+  function with a `t: &text(n)`, where `n` is one length throughout.
+- **An owned text needs an owner:** for a `text` parameter, a field or a
+  collection that keeps the value, write `text_of("x")`.
+- **In a generic function** a `&T` parameter takes a `str` as a `str`. So
+  a lookup by key in a `map` with texts as keys needs a text:
+  `let k = text_of("ada"); map_has(m, k)`.
+- `==` and `<` do not compare a `str`: write `text_eq(t, "GET")`.
+
+More in [`examples/borrowed_slices.tgn`](../../examples/borrowed_slices.tgn).
 
 ## Formatting: `f"..."`
 
@@ -162,11 +220,9 @@ checked fn show(name: &text(n), price: int, ratio: float) -> text =
   f"{name}: {price} at {ratio:.2} ({price * 2:6}|{name:<8}|)"
 
 fn main() {
-  let pen = text_of("pen");
-  let t = show(pen, 3, 0.256);
+  let t = show("pen", 3, 0.256);
   println(t);  // pen: 3 at 0.26 (     6|pen     |)
   free(t);
-  free(pen);
   println(f"{{literal}} braces, {1 + 2} sum, state {true}");  // no leak
 }
 ```
@@ -310,9 +366,8 @@ after a stack overflow).
 
 ```tygin
 fn main() {
-  let base = text_of("/tmp/tygin_doc_");
   let id = int_to_text(process_id());
-  let path = concat(base, id);
+  let path = concat("/tmp/tygin_doc_", id);
   match open_write(path) {
     OpenFailed(code) => println(code),
     Opened(f) => {
@@ -341,7 +396,6 @@ fn main() {
   remove_file(path);
   free(path);
   free(id);
-  free(base);
 }
 ```
 

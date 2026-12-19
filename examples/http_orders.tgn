@@ -217,9 +217,7 @@ fn call(s: shop, method: str, target: str, body: str) -> (shop, int, text) {
 }
 
 fn same(t: &text(n), s: str) -> bool {
-  let u = text_of(s);
-  defer free(u);
-  text_eq(t, u)
+  text_eq(t, s)
 }
 
 test fn an_order_lives_until_it_is_deleted() {

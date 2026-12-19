@@ -574,10 +574,8 @@ fn main() {
   }
   free(buf);
   // Build "N bad" as an owned text.
-  let suffix = text_of(" bad");                     // a borrowed argument must be a name
-  let msg = append_text(int_to_text(bad), suffix);  // uses up its first argument
+  let msg = append_text(int_to_text(bad), " bad");  // uses up its first argument
   println(msg);
   free(msg);
-  free(suffix);
 }
 ```

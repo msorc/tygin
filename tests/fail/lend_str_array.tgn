@@ -1,0 +1,6 @@
+// expect: a str is lent only where a text is borrowed
+fn size(a: &arr(int, n)) -> int(n) = len(a)
+
+fn main() {
+  println(size("abc"));
+}

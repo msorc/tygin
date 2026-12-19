@@ -15,13 +15,11 @@ import "std/vec"
 
 // What follows the first ':' of line, without the space around it.
 fn header_value(line: &text(n)) -> option[text] {
-  let colon = text_of(":");
-  defer free(colon);
-  let at = text_find(line, colon);
+  let at = text_find(line, ":");
   if at < 0 {
     None
   } else {
-    let rest = slice(line, at + len(colon), len(line));  // proved in range
+    let rest = slice(line, at + len(":"), len(line));  // proved in range
     let value = text_trim(rest);
     free(rest);
     Some(value)
@@ -29,8 +27,7 @@ fn header_value(line: &text(n)) -> option[text] {
 }
 
 fn main() {
-  let t = text_of("Host:  example.org\nAccept: */*\n");
-  let lines = text_lines(t);
+  let lines = text_lines("Host:  example.org\nAccept: */*\n");
   for i in 0..vec_len(lines) {
     match header_value(lines.data[i]) {
       Some(v) => {
@@ -41,11 +38,13 @@ fn main() {
     }
   }
   free(lines);
-  free(t);
 }
 ```
 
-With `t: &text(n)` and a needle or separator `p: &text(m)`:
+With `t: &text(n)` and a needle or separator `p: &text(m)`, which may be
+a str (`text_find(line, ":")`, see
+[Texts](text-and-files.md#a-str-where-a-text-is-borrowed)); to compare a
+text with a str, use the built-in `text_eq(t, "GET")`:
 
 | Function | Result | Known to the caller |
 |---|---|---|
@@ -53,7 +52,6 @@ With `t: &text(n)` and a needle or separator `p: &text(m)`:
 | `text_find_from(t, p, from)` | the same from position `from` on; needs `0 <= from && from <= n` | `r == -1` or `from <= r && r <= n - m`, ... |
 | `text_contains(t, p)` | `bool` | true gives `m <= n` |
 | `text_starts_with(t, p)`, `text_ends_with(t, p)` | `bool` | equal to `text_at(t, p, 0)`, `text_at(t, p, n - m)`; true gives `m <= n` |
-| `text_is(t, "GET")` | `bool`: equal to a str | |
 | `text_trim(t)` | `text` without white space at both ends | no longer than `t`; the first and the last byte are not space |
 | `text_words(t)` | `vec[text]`: the runs of bytes that are not white space | every word has `1..n` bytes |
 | `text_split(t, sep)` | `vec[text]`: the pieces between separators; needs `len(sep) > 0` | at least one piece |
@@ -100,10 +98,8 @@ import "std/text"
 fn is_comment(line: &text(n)) -> (r: bool)
   ensures r ==> n > 0 && line[0] == 35
 {
-  let hash = text_of("#");
-  let r = text_starts_with(line, hash);
+  let r = text_starts_with(line, "#");
   reveal text_at;
-  free(hash);
   r
 }
 ```
@@ -128,9 +124,7 @@ Paths with `/` between the elements, with the results of Go's package
 import "std/path"
 
 fn main() {
-  let dir = text_of("/srv/www/../data/");
-  let file = text_of("report.tar.gz");
-  let p = path_join(dir, file);
+  let p = path_join("/srv/www/../data/", "report.tar.gz");
   println(p);  // /srv/data/report.tar.gz
   let ext = path_ext(p);
   let stem = slice(p, 0, len(p) - len(ext));  // proved: ext is no longer than p
@@ -138,8 +132,6 @@ fn main() {
   free(stem);
   free(ext);
   free(p);
-  free(file);
-  free(dir);
 }
 ```
 
@@ -239,8 +231,7 @@ import "std/args"
 import "std/text"
 
 test fn verbose_flag() {
-  let line = text_of("-v input.txt");
-  let argv = text_words(line);
+  let argv = text_words("-v input.txt");
   match args_parse_from(args_flag(args_new("tool", "A tool."), "verbose", "v", "say more"), argv) {
     Ok(a) => {
       expect(args_has(a, "verbose"));
@@ -253,14 +244,11 @@ test fn verbose_flag() {
     }
   }
   free(argv);
-  free(line);
 }
 ```
 
 ## Limits
 
-- Needles and separators are texts, not strs: make them once with
-  `text_of(",")` and free them after the loop.
 - What the pieces hold is not stated in contracts, only how many there
   are and how long: the checker does not track the bytes of texts in an
   array.

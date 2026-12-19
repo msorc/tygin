@@ -51,18 +51,14 @@ fn main() {
       match bind_udp("127.0.0.1", 0) {
         BindFailed(code) => println(f"cannot bind ({code})"),
         Bound(client) => {
-          let a = text_of("first");
-          ask(client, port, a);
-          free(a);
+          ask(client, port, "first");
           // Nobody writes to this socket: the wait ends by its timer.
           if wait_readable(client, 30) {
             println("unexpected datagram");
           } else {
             println("quiet for 30 ms");
           }
-          let b = text_of("second");
-          ask(client, port, b);
-          free(b);
+          ask(client, port, "second");
           close_udp(client);
         }
       }

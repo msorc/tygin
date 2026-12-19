@@ -431,23 +431,19 @@ fn length(t: &text(n)) -> int(n) = len(t)
 // The elements of a header that is a list, over all its lines: how many
 // there are, and how many of them are this word, in any case.
 fn count_words(v: &vec[http_header](n, c), name: str, word: str) -> (all: int, same: int) {
-  let want = text_of(name);
-  let w = text_of(word);
   var all = 0;
   var same = 0;
   for i in 0..vec_len(v)
     invariant all >= 0 && same >= 0 && all <= 1000000000 && same <= all
   {
-    if http_same_name(v.data[i].name, want) {
-      let (a, s) = words_in(v.data[i].value, w);
+    if http_same_name(v.data[i].name, name) {
+      let (a, s) = words_in(v.data[i].value, word);
       if all + a <= 1000000000 {
         all = all + a;
         same = same + s;
       }
     }
   }
-  free(w);
-  free(want);
   (all, same)
 }
 
@@ -499,13 +495,8 @@ pub enum http_length {
 
 // Is the first Transfer-Encoding the one word, without a stray comma?
 fn exactly_chunked(v: &vec[http_header](n, c)) -> bool {
-  let name = text_of("Transfer-Encoding");
-  let word = text_of("chunked");
-  let i = http_find_header(v, name);
-  let r = i >= 0 && http_same_name(v.data[i].value, word);
-  free(word);
-  free(name);
-  r
+  let i = http_find_header(v, "Transfer-Encoding");
+  i >= 0 && http_same_name(v.data[i].value, "chunked")
 }
 
 // What the headers say about the body; none: neither of the two is there.
@@ -513,13 +504,10 @@ fn body_length(v: &vec[http_header](n, c), old: bool, none: http_length) -> (r: 
   requires none == HttpCounted ==> none.size == 0
   ensures r == Ok && r.value == HttpCounted ==> r.value.size >= 0
 {
-  let cl = text_of("Content-Length");
-  let te = text_of("Transfer-Encoding");
+  let cl = "Content-Length";
   let lengths = count_of(v, cl);
-  let codings = count_of(v, te);
+  let codings = count_of(v, "Transfer-Encoding");
   let at = http_find_header(v, cl);
-  free(cl);
-  free(te);
   if codings > 0 {
     let (all, chunked) = count_words(v, "Transfer-Encoding", "chunked");
     if lengths > 0 {
@@ -878,11 +866,9 @@ fn place_of(t: &text(n), i: int, j: int, b: int) -> (r: int)
 fn parse_version(t: &text(n), i: int, j: int) -> result[bool, http_fault]
   requires 0 <= i && i <= j && j <= n
 {
-  let http = text_of("HTTP/");
   let name = slice(t, i, if j - i < 5 { j } else { i + 5 });
-  let same = text_eq(name, http);
+  let same = text_eq(name, "HTTP/");
   free(name);
-  free(http);
   if !same || j - i != 8 || !digit(t[i + 5]) || t[i + 6] != 46 || !digit(t[i + 7]) {
     Err(HttpBadLine)
   } else if t[i + 5] != 49 {
@@ -930,7 +916,7 @@ fn parse_request(t: &text(n), l: http_limits) -> result[http_request, http_fault
     defer free(target);
     let old = parse_version(t, b + 1, stop)?;
     must(http_token_ok(method), HttpBadLine)?;
-    must(!text_is(method, "CONNECT"), HttpBadMethod)?;
+    must(!text_eq(method, "CONNECT"), HttpBadMethod)?;
     let (path, query, named) = split_target(target, method)?;
     errdefer free(path);
     errdefer free(query);
@@ -954,7 +940,7 @@ fn split_target(target: &text(n), method: &text(m)) -> result[(text, text, text)
     None => Err(HttpBadLine),
     Some(parts) => {
       let (path, query, host) = parts;
-      if text_is(path, "*") && !text_is(method, "OPTIONS") {
+      if text_eq(path, "*") && !text_eq(method, "OPTIONS") {
         free(path);
         free(query);
         free(host);
@@ -967,10 +953,8 @@ fn split_target(target: &text(n), method: &text(m)) -> result[(text, text, text)
 
 // The Host header: HTTP/1.1 asks for exactly one.
 fn host_of(v: &vec[http_header](n, c), old: bool) -> result[text, http_fault] {
-  let name = text_of("Host");
-  let count = count_of(v, name);
-  let at = http_find_header(v, name);
-  free(name);
+  let count = count_of(v, "Host");
+  let at = http_find_header(v, "Host");
   if at < 0 {
     if old { Ok(text_of("")) } else { Err(HttpBadHost) }
   } else if count > 1 || !host_ok(v.data[at].value) {
@@ -1161,12 +1145,8 @@ pub fn http_parse_response(t: &text(n), head: bool) -> result[http_response, htt
 // ---- Writing ----
 
 // http_wire_write sends x within ms: false if it did not go out.
-pub fn http_wire_write(w: &http_wire, x: str, ms: nat) -> bool {
-  let t = text_of(x);
-  let r = write_wire(w, t, ms);
-  free(t);
-  r
-}
+pub fn http_wire_write(w: &http_wire, x: str, ms: nat) -> bool =
+  write_wire(w, x, ms)
 
 fn write_wire(w: &http_wire, t: &text(n), ms: nat) -> bool =
   match w.from {
@@ -1185,12 +1165,7 @@ fn headers_onto(t: text, v: &vec[http_header](n, c)) -> text {
   r
 }
 
-fn str_onto(t: text, s: str) -> text {
-  let x = text_of(s);
-  let r = append_text(t, x);
-  free(x);
-  r
-}
+fn str_onto(t: text, s: str) -> text = append_text(t, s)
 
 // http_request_text is a request as it is sent; chunked: up to the body,
 // which follows in pieces.
@@ -1211,7 +1186,7 @@ pub fn http_request_text(r: &http_request, chunked: bool) -> text {
   if chunked {
     str_onto(t, "Transfer-Encoding: chunked\r\n\r\n")
   } else {
-    let quiet = text_is(r.method, "GET") || text_is(r.method, "HEAD");
+    let quiet = text_eq(r.method, "GET") || text_eq(r.method, "HEAD");
     if length(r.body) > 0 || !quiet {
       let size = f"Content-Length: {length(r.body)}\r\n";
       t = append_text(t, size);
@@ -1264,12 +1239,8 @@ pub fn http_response_text(r: &http_response, head: bool, old: bool, date: int) -
   t
 }
 
-fn has(v: &vec[http_header](n, c), name: str) -> bool {
-  let t = text_of(name);
-  let r = http_find_header(v, t) >= 0;
-  free(t);
-  r
-}
+fn has(v: &vec[http_header](n, c), name: str) -> bool =
+  http_find_header(v, name) >= 0
 
 // Sends the pieces that next gives, as chunks or as they are.
 fn write_pieces(w: &http_wire, next: &own fn() -> option[text], chunked: bool, ms: nat) -> bool {

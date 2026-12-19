@@ -80,13 +80,13 @@ pub fn log_enabled(l: log_handle, level: log_level) -> bool =
 // from an environment variable.
 pub fn log_level_of(t: &text(n)) -> option[log_level] {
   let s = text_lower_ascii(t);
-  let r: option[log_level] = if text_is(s, "debug") {
+  let r: option[log_level] = if text_eq(s, "debug") {
     Some(LogDebug)
-  } else if text_is(s, "info") {
+  } else if text_eq(s, "info") {
     Some(LogInfo)
-  } else if text_is(s, "warn") {
+  } else if text_eq(s, "warn") {
     Some(LogWarn)
-  } else if text_is(s, "error") {
+  } else if text_eq(s, "error") {
     Some(LogError)
   } else {
     None
@@ -126,7 +126,7 @@ pub fn log_start_at(l: log_handle, level: log_level, unix_s: int, msg: str) -> l
     };
     let r = line_new(true, f"time={time} level={name}");
     free(time);
-    log_str(if same_str(l.name, "") { r } else { log_str(r, "logger", l.name) }, "msg", msg)
+    log_str(if len(l.name) == 0 { r } else { log_str(r, "logger", l.name) }, "msg", msg)
   } else {
     line_new(false, text_of(""))
   }
@@ -142,13 +142,6 @@ fn time_text(unix_s: int) -> text =
   } else {
     int_to_text(unix_s)
   }
-
-fn same_str(a: str, b: str) -> bool {
-  let t = text_of(a);
-  let r = text_is(t, b);
-  free(t);
-  r
-}
 
 // log_text adds key=v.
 pub fn log_text(l: log_line, key: str, v: &text(n)) -> log_line {
@@ -166,10 +159,7 @@ pub fn log_text(l: log_line, key: str, v: &text(n)) -> log_line {
 // log_str adds key=v for a str.
 pub fn log_str(l: log_line, key: str, v: str) -> log_line =
   if l.on {
-    let t = text_of(v);
-    let r = log_text(l, key, t);
-    free(t);
-    r
+    log_text(l, key, v)
   } else {
     l
   }

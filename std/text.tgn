@@ -3,7 +3,7 @@
 //
 // Everything works on bytes and borrows its arguments; a result is a new
 // text (or a vec[text]) that the caller frees. A needle or a separator is
-// a text too: let comma = text_of(","); once, then use it many times.
+// a text too, or a str: text_split(line, ",").
 //
 //   text_find(t, p)          the first place of p in t, or -1
 //   text_split(t, sep)       the pieces between separators, empty ones too
@@ -105,14 +105,6 @@ pub fn text_ends_with(t: &text(n), p: &text(m)) -> (r: bool)
 {
   reveal text_at;
   len(p) <= len(t) && found_at(t, p, len(t) - len(p))
-}
-
-// text_is compares a text with a str: text_is(verb, "GET").
-pub fn text_is(t: &text(n), s: str) -> bool {
-  let want = text_of(s);
-  let r = text_eq(t, want);
-  free(want);
-  r
 }
 
 // text_copy is a copy of t: for a text in a field that only borrows it.

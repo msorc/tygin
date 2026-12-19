@@ -1,6 +1,5 @@
 import "tools"
 import "std/order"
-import "std/text"
 
 fn distance(a: str, b: str) -> int {
   let x = text_of(a);
@@ -61,7 +60,7 @@ checked fn unpacked(s: str, max: int) -> text {
 
 fn unpacks(s: str, max: int, want: str) {
   let r = unpacked(s, max);
-  if !text_is(r, want) {
+  if !text_eq(r, want) {
     println(f"{s}: got {r}, want {want}");
     expect(false);
   }
@@ -107,7 +106,7 @@ fn packed(s: str) -> text {
 
 fn packs(s: str, want: str) {
   let r = packed(s);
-  if !text_is(r, want) {
+  if !text_eq(r, want) {
     println(f"{s}: got {r}, want {want}");
     expect(false);
   }

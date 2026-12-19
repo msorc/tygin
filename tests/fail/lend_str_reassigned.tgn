@@ -1,0 +1,10 @@
+// expect: cannot prove: b == c
+fn size(t: &text(n)) -> int(n) = len(t)
+
+fn main() {
+  var s = "abc";
+  let b = size(s);
+  s = "x";
+  let c = size(s);
+  assert b == c;
+}

@@ -95,9 +95,9 @@ fn load(line: text) -> loaded {
 test fn options_are_read() {
   match load(f"--host 0.0.0.0 -p 0 --db=/tmp/a.db --log WARN") {
     Run(c) => {
-      expect(text_is(c.host, "0.0.0.0"));
+      expect(text_eq(c.host, "0.0.0.0"));
       expect_eq(c.port, 0);
-      expect(text_is(c.db, "/tmp/a.db"));
+      expect(text_eq(c.db, "/tmp/a.db"));
       expect(c.level == LogWarn);
       free(c);
     }
@@ -116,7 +116,7 @@ fn wrong(line: text, want: str) {
   match load(line) {
     Wrong(why) => {
       println(why);
-      expect(text_is(why, want));
+      expect(text_eq(why, want));
       free(why);
     }
     Help(t) => {

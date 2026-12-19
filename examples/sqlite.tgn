@@ -3,7 +3,6 @@
 // values, rows read into records, errors a caller can tell apart, and a
 // transfer that happens whole or not at all.
 import "std/sqlite"
-import "std/text"
 import "std/vec"
 
 type account {
@@ -121,21 +120,15 @@ fn show(r: result[int, transfer_error]) {
 // Two accounts, of 1000 and of 50 cents.
 fn sample(db: &sql_db(d)) -> result[int, sql_error] {
   make_tables(db)?;
-  let ann = text_of("Ann");
-  defer free(ann);
-  let bob = text_of("Bob'); DROP TABLE accounts; --");  // only a name
-  defer free(bob);
-  add_account(db, ann, 1000)?;
-  add_account(db, bob, 50)
+  add_account(db, "Ann", 1000)?;
+  add_account(db, "Bob'); DROP TABLE accounts; --", 50)  // only a name
 }
 
 fn run() -> result[unit, text] {
   let db = sql_memory().sql_err_text("opening the database")?;
   defer free(db);
   sample(db).sql_err_text("making the accounts")?;
-  let ann = text_of("Ann");
-  defer free(ann);
-  match add_account(db, ann, 1) {
+  match add_account(db, "Ann", 1) {
     Ok(_) => println("a second Ann"),
     Err(e) => {
       println(if sql_is_duplicate(e) {
@@ -191,7 +184,7 @@ test fn a_transfer_happens_whole_or_not_at_all() -> result[unit, sql_error] {
     Err(e) => match e {
       Failed(e) => {
         expect(sql_is_constraint(e));
-        expect(text_is(e.message, "closed"));
+        expect(text_eq(e.message, "closed"));
         free(e);
       }
       NoAccount(_) => expect(false),

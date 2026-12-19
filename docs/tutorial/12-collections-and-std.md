@@ -222,8 +222,7 @@ import "std/json"
 // Reads a service config from JSON, checks it, and prints a status
 // document built by hand.
 fn main() {
-  let src = text_of("{\"name\": \"shop\", \"port\": 8080, \"debug\": true, \"hosts\": [\"a.local\", \"b.local\"]}");
-  match json_parse(src) {
+  match json_parse("{\"name\": \"shop\", \"port\": 8080, \"debug\": true, \"hosts\": [\"a.local\", \"b.local\"]}") {
     Err(e) => {
       let msg = json_error_text(e);
       println(msg);
@@ -261,10 +260,8 @@ fn main() {
       json_free(cfg);
     }
   }
-  free(src);
 
-  let broken = text_of("{\"port\": 80,}");
-  match json_parse(broken) {
+  match json_parse("{\"port\": 80,}") {
     Err(e) => {
       let msg = json_error_text(e);
       println(msg);
@@ -272,7 +269,6 @@ fn main() {
     }
     Ok(v) => json_free(v),
   }
-  free(broken);
 }
 ```
 
@@ -604,9 +600,7 @@ fn balanced(t: &text(n)) -> bool {
 }
 
 fn check(s: str) {
-  let t = text_of(s);
-  println(f"{s}: {balanced(t)}");
-  free(t);
+  println(f"{s}: {balanced(s)}");
 }
 
 fn main() {

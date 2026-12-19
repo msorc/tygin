@@ -142,9 +142,9 @@ type has one C representation:
 | `bool` | `int` | C's `int`: the result is true when nonzero, so `isdigit`, `isalpha` work as `-> bool`; a C function declared with `bool` or `_Bool` is fine too (0 or 1) |
 | `float` | `double` | an `ensures` may state facts about it (`ensures result >= 0.0`), trusted like any other (see [Floats](floats.md)) |
 | `f32` | `float` | likewise (`ensures result >= 0.0f32`); a prototype, so never promoted to `double` |
-| `str` | `const char *` | NUL-terminated; a returned `str` must stay valid for the whole run and is never freed |
+| `str` | `const char *` | NUL-terminated; a returned `str` must stay valid and unchanged for the whole run (it may be lent as a text) and is never freed |
 | unit result (or none) | `void` | |
-| `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0` |
+| `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0`; the argument may be a [`str`](text-and-files.md#a-str-where-a-text-is-borrowed) |
 | `text(n)` | `char *data, int64_t len` | C owns the buffer and must `free(data)` |
 | `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *`; `&arr(f32, n)`: `const float *`; `&arr(u8, n)`: `const uint8_t *` (likewise the other fixed widths) |
 | `&arr(int, n)` named in `writes` | `int64_t *data, int64_t len` | the same types without `const`; C fills it and never frees it |

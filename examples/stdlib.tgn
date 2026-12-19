@@ -11,12 +11,10 @@ fn show(s: str, t: text) {
 }
 
 fn parse(s: str) -> float {
-  let t = text_of(s);
-  let r = match parse_float(t) {
+  let r = match parse_float(s) {
     IsFloat(v) => v,
     NotFloat => -1.0,
   };
-  free(t);
   r
 }
 

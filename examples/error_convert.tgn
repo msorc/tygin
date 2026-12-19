@@ -51,17 +51,11 @@ fn show(r: result[int, app_error]) {
 }
 
 fn main() {
-  let a = text_of("34");
-  show(sum2(a));
-  show(total(a));
-  free(a);
-  let b = text_of("3x");
-  show(sum2(b));
-  show(total(b));
-  free(b);
-  let c = text_of("39");
-  show(sum2(c));
-  free(c);
+  show(sum2("34"));
+  show(total("34"));
+  show(sum2("3x"));
+  show(total("3x"));
+  show(sum2("39"));
   // A conversion is an ordinary function too.
   println(from_perr(Empty));
 }

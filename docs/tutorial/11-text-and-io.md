@@ -22,6 +22,7 @@ A text behaves like an array of bytes:
   `text(n)` and a `text(m)` is a `text(n + m)`;
 - `byte_at(t, i)` (or `t[i]`) is proved in bounds, and the checker knows
   the byte is in `0..255`;
+- a `str` can be lent where a text is borrowed: `slug("Hello")`;
 - texts are immutable: new ones come from `text_of`, `concat`,
   `append_byte`, `append_text`, `slice`, `int_to_text` and `f"..."`.
 
@@ -58,11 +59,9 @@ fn slug(t: &text(n)) -> text {
 
 // 'checked': y + 1 may overflow, so it is tested at run time.
 checked fn main() {
-  let title = text_of("Hello, World 2024!");
-  let s = slug(title);
+  let s = slug("Hello, World 2024!");
   println(s);
-  let prefix = text_of("/posts/");
-  let url = concat(prefix, s);  // borrows both: text(7 + len(s))
+  let url = concat("/posts/", s);  // borrows both: text(7 + len(s))
   println(url);
   println(len(url));
   if len(s) >= 4 {
@@ -76,9 +75,7 @@ checked fn main() {
   let same = text_eq(s, url);
   println(same);
   free(url);
-  free(prefix);
   free(s);
-  free(title);
 }
 ```
 
@@ -93,14 +90,15 @@ false
 - `append_byte(out, b)` uses up `out` and gives a text one byte longer,
   growing the buffer in place, so building a text in a loop is cheap. The
   byte must be proved in `0..255`; `lower`'s `ensures` says so.
-- `concat(prefix, s)` borrows both and gives a new text.
+- `concat("/posts/", s)` borrows both and gives a new text. A literal is
+  lent as it is, with its length known and nothing to free.
 - `slice(s, i, j)` copies bytes `i..j-1`, and needs `0 <= i <= j <=
   len(s)` proved. `slice(s, len(s) - 4, len(s))` is only allowed under
   `if len(s) >= 4`.
 - `parse_int(t)` gives the built-in enum `maybe_int`: `IsInt(v)` or
   `NotInt`. `parse_float(t)` gives `IsFloat(x)` or `NotFloat`.
-- `text_eq(a, b)` and `text_cmp(a, b)` compare texts at run time. (Two
-  `str`s cannot be compared at all; make texts of them.)
+- `text_eq(a, b)` and `text_cmp(a, b)` compare texts at run time, also
+  with a `str` (`text_eq(s, "hello")`), which `==` does not.
 
 ## Formatting with `f"..."`
 
@@ -529,20 +527,20 @@ into messages ([chapter 14](14-concurrency.md)). See
 A text that nobody owns:
 
 ```
-let url = concat(text_of("/posts/"), s);
+let url = concat(int_to_text(2024), s);
 ```
 
 ```text
 error: this temporary text would be leaked; bind it with 'let' first
-  --> slug.tgn:35:20
+  --> slug.tgn:33:20
    |
-35 |   let url = concat(text_of("/posts/"), s);
+33 |   let url = concat(int_to_text(2024), s);
    |                    ^
   = it is only borrowed here, so nothing would free it
-  = write 'let tmp = text_of("/posts/");' before this statement, use 'tmp' here, and 'free(tmp);' after its last use (a result needed later is bound before that: 'let r = ...; free(tmp); r')
+  = write 'let tmp = int_to_text(2024);' before this statement, use 'tmp' here, and 'free(tmp);' after its last use (a result needed later is bound before that: 'let r = ...; free(tmp); r')
 ```
 
-`concat` borrows its arguments, so the new text from `text_of` would
+`concat` borrows its arguments, so the new text from `int_to_text` would
 never be freed. Bind it, pass it, free it.
 
 A slice that may not fit:
@@ -642,12 +640,10 @@ fn repeat(s: &text(n), k: nat) -> text(n * k) {
 }
 
 fn main() {
-  let s = text_of("ab-");
-  let r = repeat(s, 4);
+  let r = repeat("ab-", 4);
   assert len(r) == 12;
   println(r);  // ab-ab-ab-ab-
   free(r);
-  free(s);
 }
 ```
 

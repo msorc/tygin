@@ -1,0 +1,8 @@
+// expect: type parameter 'K' of 'map_has' would be both text and str
+import "std/map"
+
+fn main() {
+  let m = map_empty[K = text, V = int]();
+  println(map_has(m, "x"));  // '&K' takes a str as a str
+  free(m);
+}

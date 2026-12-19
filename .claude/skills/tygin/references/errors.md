@@ -76,13 +76,12 @@ checked fn all_digits(t: &text(n)) -> option[int] {
 }
 
 fn main() {
-  let a = text_of("12");
-  let b = text_of("-3");
+  let a = "12";
   match sum(a, a) {
     Ok(v) => println(v),  // 24
     Err(_) => println("error"),
   }
-  match sum(a, b) {
+  match sum(a, "-3") {
     Ok(v) => println(v),
     Err(e) => match e {
       Negative(v) => println(v),  // -3
@@ -97,12 +96,10 @@ fn main() {
     Ok(v) => println(v),  // 24
     Err(_) => println("error"),
   }
-  match all_digits(b) {
+  match all_digits("-3") {
     Some(v) => println(v),
     None => println("none"),  // '-' is not a digit
   }
-  free(a);
-  free(b);
 }
 ```
 

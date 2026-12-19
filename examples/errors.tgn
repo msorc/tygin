@@ -168,13 +168,7 @@ fn report(r: result[int, app_error]) {
 }
 
 fn run(a: str, b: str, c: str) {
-  let x = text_of(a);
-  let y = text_of(b);
-  let z = text_of(c);
-  report(best(x, y, z));
-  free(x);
-  free(y);
-  free(z);
+  report(best(a, b, c));
 }
 
 fn main() {
@@ -191,24 +185,18 @@ fn main() {
   a[1] = 120;
   report(lift(all_percent(a)));
   free(a);
-  let d = text_of("1234 5");
-  match first_digits(d) {
+  match first_digits("1234 5") {
     Some(v) => println(v),
     None => println("no digits"),
   }
-  free(d);
-  let d2 = text_of("1x");
-  match first_digits(d2) {
+  match first_digits("1x") {
     Some(v) => println(v),
     None => println("no digits"),
   }
-  free(d2);
   report(both(Some(1), Some(2)));
   report(ack(2, 3));
-  let t = text_of("42x");
-  match first_two(t) {
+  match first_two("42x") {
     Some(v) => println(v),
     None => println("no digits"),
   }
-  free(t);
 }

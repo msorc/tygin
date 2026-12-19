@@ -1072,6 +1072,9 @@ func (g *gen) expr(e syntax.Expr) string {
 }
 
 func (g *gen) expr1(e syntax.Expr) string {
+	if e.Info().AsText {
+		return g.strAsText(e) // text.go
+	}
 	if k := e.Info().FnConv; k != "" {
 		return g.fnConv(g.expr0(e), e.Info().RT, k) // closure.go
 	}
@@ -1750,7 +1753,7 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 	if s := g.gradualCall(e, args); s != "" {
 		return s // gradual.go
 	}
-	if e.Name == "slice" && !isTextRT(e.Args[0].Info().RT) {
+	if e.Name == "slice" && !isTextRT(e.RT) {
 		// A copy of elements i..j-1 into a new array (bounds are proved).
 		g.counter++
 		n := g.counter

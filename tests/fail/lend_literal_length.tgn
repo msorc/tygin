@@ -1,0 +1,7 @@
+// expect: expected index 4, got 3
+fn verb(t: &text(4)) -> int = t[0]
+
+fn main() {
+  println(verb("GET "));
+  println(verb("GET"));  // the length of a literal is known
+}

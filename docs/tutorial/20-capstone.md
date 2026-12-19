@@ -74,8 +74,8 @@ Three things are worth knowing about the result:
   `words.data[2]` a test that there are three.
 - The vector owns its words: one `free(words)` frees them all.
 
-A str literal is not a text, so comparing a word with one takes
-`text_is(word, "SET")`, from the same module.
+To compare a word with a literal, write `text_eq(word, "SET")`: a str may
+stand for a text that is only borrowed.
 
 ## 3. Parsing with `result` and `?`
 
@@ -94,19 +94,19 @@ fn parse(t: &text(n)) -> result[command, bad_input] {
   let count = vec_len(words);
   if count == 0 {
     Err(Empty)
-  } else if text_is(words.data[0], "SET") {
+  } else if text_eq(words.data[0], "SET") {
     arity(count, 3)?;
     Ok(Set(number(words.data[1])?, number(words.data[2])?))  // proved: 1 and 2 < 3
-  } else if text_is(words.data[0], "GET") {
+  } else if text_eq(words.data[0], "GET") {
     arity(count, 2)?;
     Ok(Get(number(words.data[1])?))
-  } else if text_is(words.data[0], "DEL") {
+  } else if text_eq(words.data[0], "DEL") {
     arity(count, 2)?;
     Ok(Del(number(words.data[1])?))
-  } else if text_is(words.data[0], "COUNT") {
+  } else if text_eq(words.data[0], "COUNT") {
     arity(count, 1)?;
     Ok(Count)
-  } else if text_is(words.data[0], "QUIT") {
+  } else if text_eq(words.data[0], "QUIT") {
     arity(count, 1)?;
     Ok(Quit)
   } else {
@@ -326,19 +326,19 @@ fn parse(t: &text(n)) -> result[command, bad_input] {
   let count = vec_len(words);
   if count == 0 {
     Err(Empty)
-  } else if text_is(words.data[0], "SET") {
+  } else if text_eq(words.data[0], "SET") {
     arity(count, 3)?;
     Ok(Set(number(words.data[1])?, number(words.data[2])?))  // proved: 1 and 2 < 3
-  } else if text_is(words.data[0], "GET") {
+  } else if text_eq(words.data[0], "GET") {
     arity(count, 2)?;
     Ok(Get(number(words.data[1])?))
-  } else if text_is(words.data[0], "DEL") {
+  } else if text_eq(words.data[0], "DEL") {
     arity(count, 2)?;
     Ok(Del(number(words.data[1])?))
-  } else if text_is(words.data[0], "COUNT") {
+  } else if text_eq(words.data[0], "COUNT") {
     arity(count, 1)?;
     Ok(Count)
-  } else if text_is(words.data[0], "QUIT") {
+  } else if text_eq(words.data[0], "QUIT") {
     arity(count, 1)?;
     Ok(Quit)
   } else {
@@ -492,9 +492,7 @@ fn main() {
 // ---- Tests ----
 
 fn parses_to(line: str, want: result[command, bad_input]) {
-  let t = text_of(line);
-  expect_eq(parse(t), want);
-  free(t);
+  expect_eq(parse(line), want);
 }
 
 test fn parses_commands() {
@@ -517,10 +515,8 @@ test fn store_counts_entries() {
   let (m1, r1) = apply(m0, Set(1, 10));
   let (m2, r2) = apply(m1, Set(1, 11));
   let (m3, r3) = apply(m2, Get(1));
-  let want = text_of("11");
-  expect(text_eq(r3, want));
+  expect(text_eq(r3, "11"));
   expect_eq(hashmap_size(m3), 1);
-  free(want);
   free(r1);
   free(r2);
   free(r3);
@@ -666,7 +662,7 @@ before it.
 Exercise 1: add `Incr(key: int)` to `command`, a branch to `parse`
 
 ```
-  } else if text_is(words.data[0], "INCR") {
+  } else if text_eq(words.data[0], "INCR") {
     arity(count, 2)?;
     Ok(Incr(number(words.data[1])?))
 ```
@@ -690,10 +686,8 @@ Exercise 2:
 test fn del_missing() {
   let m0 = hashmap_new(0, 0);
   let (m1, r1) = apply(m0, Del(9));
-  let want = text_of("0");
-  expect(text_eq(r1, want));
+  expect(text_eq(r1, "0"));
   expect_eq(hashmap_size(m1), 0);
-  free(want);
   free(r1);
   free(m1);
 }

@@ -93,12 +93,10 @@ fn main() {
   free(w);
   free(s);
 
-  let t = text_of("hello");
-  let el = slice(t, 1, 3);  // texts too: byte k is t[1 + k]
+  let el = slice("hello", 1, 3);  // texts too: byte k is t[1 + k]
   assert el[0] == 101 && el[1] == 108;
   println(el);
   free(el);
-  free(t);
 
   let words = arr_new(3, "tygin");
   let tail = slice(words, 1, 3);

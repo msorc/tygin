@@ -1,0 +1,8 @@
+// expect: argument 't' of 'keep' should be an owned text, found a str
+fn keep(t: text) {
+  free(t);
+}
+
+fn main() {
+  keep("abc");  // only a borrowed text can be a str
+}

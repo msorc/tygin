@@ -73,9 +73,7 @@ fn largest[T: Ord + Copy](a: &arr(T, n)) -> T requires n > 0 {
 }
 
 fn main() {
-  let msg = text_of("Wikipedia");
-  let d = bytes_of(msg);
-  free(msg);
+  let d = bytes_of("Wikipedia");
   println(adler32(d));  // 300286872 (0x11E60398)
   println(djb2(d));
   println(sum8(d));

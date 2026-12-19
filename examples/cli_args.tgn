@@ -75,7 +75,7 @@ fn main() {
 
 // Is t exactly want? Uses t up.
 fn is(t: text, want: str) {
-  let r = text_is(t, want);
+  let r = text_eq(t, want);
   if !r {
     println(f"got '{t}', want '{want}'");
   }
@@ -85,11 +85,9 @@ fn is(t: text, want: str) {
 
 // Parses the words of line.
 fn parse(line: str) -> result[args, args_error] {
-  let t = text_of(line);
-  let argv = text_words(t);
+  let argv = text_words(line);
   let r = args_parse_from(options(), argv);
   free(argv);
-  free(t);
   r
 }
 
@@ -98,15 +96,13 @@ fn shows(line: str, want: str) {
   match parse(line) {
     Ok(a) => {
       let g = args_value_or(a, "greeting", "-");
-      let bar = text_of("|");
       var names = text_of("");
       for i in 0..len(a.rest) {
         names = append_text(names, a.rest[i]);
-        names = append_text(names, bar);
+        names = append_text(names, "|");
       }
       is(f"{args_has(a, "shout")} {g} {names}", want);
       free(g);
-      free(bar);
       free(names);
       free(a);
     }

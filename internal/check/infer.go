@@ -789,6 +789,8 @@ func exprName(e syntax.Expr) string {
 		return x.Name
 	case *syntax.IndexE: // a row of an array of arrays: g[i]
 		return describe(x)
+	case *syntax.StrE:
+		return srcText(x)
 	}
 	if root, _ := fieldPath(e); root != nil {
 		return describe(e) // b.items
@@ -833,8 +835,11 @@ func (fs *fstate) use(e *syntax.VarE) *binding {
 
 // borrow checks e is an array variable and returns its type without
 // consuming it.
-func (fs *fstate) borrow(e syntax.Expr) TyArr {
-	t := fs.borrowAny(e)
+func (fs *fstate) borrow(e syntax.Expr) TyArr { return fs.borrowArr(e, 0) }
+
+// borrowArr is borrow for an argument that may also be lent as how says.
+func (fs *fstate) borrowArr(e syntax.Expr, how lending) TyArr {
+	t := fs.borrowIn(e, how)
 	a, ok := t.(TyArr)
 	if !ok {
 		errf(e.Info().Pos, "expected an array, found %s", shape(t))
@@ -972,15 +977,19 @@ func (fs *fstate) readOnlyErr(e syntax.Expr, pos diag.Pos, what string) *diag.Er
 }
 
 // borrowAny checks e names a live array or record without consuming it.
-func (fs *fstate) borrowAny(e syntax.Expr) Ty { return fs.borrowIn(e, false) }
+func (fs *fstate) borrowAny(e syntax.Expr) Ty { return fs.borrowIn(e, 0) }
 
-// borrowIn is borrowAny; with copyOK (an argument for '&T' of a generic
-// function), a copyable value is copied instead.
-func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
+// borrowIn is borrowAny for an argument that may also be lent as how
+// says (lend.go).
+func (fs *fstate) borrowIn(e syntax.Expr, how lending) Ty {
+	copyOK := how&lendCopy != 0
 	if fe, ok := e.(*syntax.FieldE); ok {
 		t := fs.fieldPlace(fe)
 		if copyOK && !isLinear(t) {
 			return t
+		}
+		if _, isStr := t.(TyStr); isStr && how&lendStr != 0 {
+			return fs.strAsText(e)
 		}
 		switch t := t.(type) {
 		case TyArr, TyRec, TyFile, TyHandle, TyTup:
@@ -1001,6 +1010,9 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 		// An element of an array of a linear enum, borrowed in place.
 		t := fs.index(ie)
 		if !isLinear(t) {
+			if _, isStr := t.(TyStr); isStr && how&lendStr != 0 {
+				return fs.strAsText(e)
+			}
 			if r, isRec := t.(TyRec); copyOK || isRec && r.Copy { // an extern struct: a copy to read
 				return t
 			}
@@ -1033,6 +1045,10 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 			return t
 		}
 		if isLinear(t) {
+			if c, ok := e.(*syntax.CallE); ok && c.Name == "text_of" && how&lendStr != 0 {
+				throw(diag.Errorf(e.Info().Pos, "this temporary text would be leaked").
+					Note("a str is lent as it is where a text is borrowed: pass %s", srcText(c.Args[0])))
+			}
 			throw(fs.tempLeak(e, t)) // howto.go
 		}
 		if isTup { // a tuple is passed by address, also as a copied T
@@ -1040,7 +1056,10 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 				Note("bind it first: let t = %s;", srcText(e)))
 		}
 		if _, isStr := t.(TyStr); isStr {
-			throw(diag.Errorf(e.Info().Pos, "expected a text, an array or a record, found a str").Note("%s", fs.strAsText(e)))
+			if how&lendStr != 0 {
+				return fs.strAsText(e)
+			}
+			throw(strNotLent(e))
 		}
 		errf(e.Info().Pos, "expected an array or record, found %s", shape(t))
 	}
@@ -1063,7 +1082,11 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 			errf(v.Pos, "'%s' is %s, which is copied rather than borrowed", v.Name, shape(b.ty))
 		}
 	case TyStr:
-		throw(diag.Errorf(v.Pos, "'%s' is str, which cannot be borrowed", v.Name).Note("%s", fs.strAsText(v)))
+		if how&lendStr != 0 {
+			v.RT = rtOf(t)
+			return fs.strAsText(e)
+		}
+		throw(strNotLent(e))
 	default:
 		errf(v.Pos, "'%s' is %s, which cannot be borrowed", v.Name, shape(b.ty))
 	}
@@ -1391,7 +1414,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			}
 			err := diag.Errorf(e.Pos, "'%s' compares ints, bools, enums, texts or records, not %s", e.Op, shape(lt))
 			if _, ok := lt.(TyStr); ok {
-				err = err.Note("str values cannot be compared; texts can: 'let ta = text_of(a); let tb = text_of(b);', then 'ta == tb', then free(ta) and free(tb)")
+				err = err.Note("compare their bytes as texts: %s", strEq(e))
 			}
 			throw(err)
 		}

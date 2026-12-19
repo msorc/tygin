@@ -39,12 +39,10 @@ fn file_digest(path: &text(n)) -> option[text] {
 // Is the signature in a webhook's header, "sha256=<64 digits>", the one for
 // this body? The comparison takes the same time for every wrong one.
 fn signed(secret: &text(n), body: &text(m), header: &text(k)) -> bool {
-  let prefix = text_of("sha256=");
-  defer free(prefix);
-  if !text_starts_with(header, prefix) {
+  if !text_starts_with(header, "sha256=") {
     false
   } else {
-    let hex = slice(header, len(prefix), len(header));
+    let hex = slice(header, len("sha256="), len(header));
     defer free(hex);
     match hex_decode(hex) {
       Err(_) => false,
@@ -60,9 +58,7 @@ fn signed(secret: &text(n), body: &text(m), header: &text(k)) -> bool {
 }
 
 fn main() {
-  let t = text_of("abc");
-  println(digits(sha256(t)));
-  free(t);
+  println(digits(sha256("abc")));
   let path = f"/tmp/tygin_hashing_{process_id()}";
   match open_write(path) {
     OpenFailed(code) => println(code),
@@ -80,23 +76,17 @@ fn main() {
   }
   remove_file(path);
   free(path);
-  let secret = text_of("It's a Secret to Everybody");
-  let body = text_of("Hello, World!");
-  let good = text_of("sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17");
-  let wrong = text_of("sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e18");
-  println(signed(secret, body, good));   // true
-  println(signed(secret, body, wrong));  // false
-  free(wrong);
-  free(good);
-  free(body);
-  free(secret);
+  let secret = "It's a Secret to Everybody";
+  let body = "Hello, World!";
+  println(signed(secret, body, "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17"));  // true
+  println(signed(secret, body, "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e18"));  // false
 }
 
 // ---- Tests ----
 
 // Is t exactly want? Uses t up.
 fn is(t: text, want: str) {
-  let r = text_is(t, want);
+  let r = text_eq(t, want);
   if !r {
     println(f"got '{t}', want '{want}'");
   }
@@ -105,9 +95,7 @@ fn is(t: text, want: str) {
 }
 
 fn digest_is(s: str, want: str) {
-  let t = text_of(s);
-  is(digits(sha256(t)), want);
-  free(t);
+  is(digits(sha256(s)), want);
 }
 
 // The examples of FIPS 180-4, and the empty text.
@@ -120,15 +108,13 @@ test fn fips_vectors() {
 
 // A million times 'a', in pieces that do not fit the blocks.
 test fn fips_million() {
-  let a = text_of("a");
-  let part = text_repeat(a, 1000);
+  let part = text_repeat("a", 1000);
   let s = sha256_new();
   for i in 0..1000 {
     sha256_update(s, part);
   }
   is(digits(sha256_final(s)), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
   free(part);
-  free(a);
 }
 
 // A text of 'times' bytes b.
@@ -165,28 +151,17 @@ test fn hmac_long_keys() {
 }
 
 test fn hmac_in_pieces() {
-  let key = text_of("Jefe");
-  let m = sha256_hmac_new(key);
-  let a = text_of("what do ya want ");
-  let b = text_of("for nothing?");
-  sha256_hmac_update(m, a);
-  sha256_hmac_update(m, b);
+  let m = sha256_hmac_new("Jefe");
+  sha256_hmac_update(m, "what do ya want ");
+  sha256_hmac_update(m, "for nothing?");
   is(digits(sha256_hmac_final(m)), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
-  free(b);
-  free(a);
-  free(key);
 }
 
 test fn equal() {
-  let a = text_of("secret");
-  let b = text_of("secreT");
-  let c = text_of("secre");
+  let a = "secret";
   expect(sha256_equal(a, a));
-  expect(!sha256_equal(a, b));
-  expect(!sha256_equal(a, c));
-  free(c);
-  free(b);
-  free(a);
+  expect(!sha256_equal(a, "secreT"));
+  expect(!sha256_equal(a, "secre"));
 }
 
 bench fn sha256_1_mib() {

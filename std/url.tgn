@@ -724,7 +724,7 @@ pub fn url_query_text(v: &vec[url_param](n, c)) -> (r: text)
 pub fn url_query_value(v: &vec[url_param](n, c), name: str) -> option[text] {
   var at = -1;
   for i in 0..vec_len(v) invariant at == -1 {
-    if text_is(v.data[i].name, name) {
+    if text_eq(v.data[i].name, name) {
       at = i;
       break;
     }

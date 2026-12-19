@@ -99,9 +99,7 @@ test fn tasks_report() {
 
 // A test that returns a result can use '?': an Err fails it and is printed.
 test fn ports_are_read() -> result[unit, bad_port] {
-  let t = text_of("8080");
-  defer free(t);
-  expect_eq(port_of(t)?, 8080);
+  expect_eq(port_of("8080")?, 8080);
   check_port(1024)?;
   expect_eq(check_port(80), Err[T = unit](Reserved(80)));
   Ok(())

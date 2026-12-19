@@ -1,0 +1,92 @@
+// A str where a text is borrowed: 'f("x")' for a parameter '&text' lends
+// the bytes of the str, without a copy and with nothing to free.
+
+import "std/text"
+import "std/vec"
+
+const SEPARATOR: str = ", "
+
+// C gets the bytes and their number.
+extern fn c_write(fd: i32, t: &text(n)) -> int = "write"
+
+// The header of a message is always four bytes.
+fn kind(header: &text(4)) -> int = header[0]
+
+// How many bytes of t are b.
+fn count(t: &text(n), b: int) -> (r: nat)
+  ensures r <= n
+{
+  var r: nat = 0;
+  for i in 0..n invariant r <= i {
+    if t[i] == b {
+      r = r + 1;
+    }
+  }
+  r
+}
+
+fn count_a(t: &text) -> int = count(t, 97)
+
+fn measure(f: fn(&text) -> int, s: str) -> int = f(s)
+
+// "a=1" gives "a -> 1".
+fn arrow(pair: &text(n)) -> text {
+  let at = text_find(pair, "=");
+  if at < 0 {
+    text_copy(pair)
+  } else {
+    let key = slice(pair, 0, at);
+    let value = slice(pair, at + len("="), n);
+    let out = append_text(append_text(key, " -> "), value);
+    free(value);
+    out
+  }
+}
+
+// Of a str variable only the call knows the length.
+fn show(word: str) {
+  println(f"{word}: {count(word, 97)}");
+}
+
+fn main() {
+  println(kind("GET "));  // a literal's length is known: &text(4) fits
+  assert len("GET ") == 4;
+
+  show("banana");
+  show("");
+  println(measure(count_a, "banana"));  // through a function value
+
+  let words = text_split("red, green, blue", SEPARATOR);
+  let line = text_join(words, " | ");
+  println(line);
+  free(line);
+  free(words);
+
+  let a = arrow("a=1");
+  println(a);
+  free(a);
+
+  println(c_write(1, "") == 0);  // through an extern fn
+}
+
+test fn strs_are_texts() {
+  expect(text_eq("ab", "ab"));
+  expect(!text_eq("ab", "abc"));
+  expect_eq(text_cmp("ab", "b"), -1);
+  expect_eq(byte_at("ab", 1), 98);
+  expect_eq(len("é"), 2);  // bytes, not characters
+  expect_eq(count("", 97), 0);
+  let t = concat("/", "x");
+  assert len(t) == 2;  // proved from the two literals
+  expect(text_eq(t, "/x"));
+  free(t);
+}
+
+test fn arrows() {
+  let a = arrow("key=value");
+  expect(text_eq(a, "key -> value"));
+  free(a);
+  let b = arrow("no pair");
+  expect(text_eq(b, "no pair"));
+  free(b);
+}

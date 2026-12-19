@@ -31,23 +31,19 @@ fn main() {
     Err(e) => println("2023-02-29 is not a date"),
   }
 
-  let text = text_of("1999-12-31T23:59:59Z");
-  match date_parse(text) {
+  match date_parse("1999-12-31T23:59:59Z") {
     Ok(x) => {
       show(x);
       free(x);
     }
     Err(e) => println("bad"),
   }
-  free(text);
-  let bad = text_of("1999-12-31 23:59:59");
-  match date_parse(bad) {
+  match date_parse("1999-12-31 23:59:59") {
     Ok(x) => {
       free(x);
     }
     Err(e) => println("not ISO 8601"),
   }
-  free(bad);
   let secs = wall_time_s();
   if 0 <= secs && secs < 253402300800 {
     let now = date_from_unix(secs);
@@ -59,10 +55,8 @@ fn main() {
 // is_iso: the date prints as want.
 fn is_iso(d: &date(y, mo, d2, h, mi, s), want: str) -> bool {
   let t = date_format(d);
-  let w = text_of(want);
-  let r = text_eq(t, w);
+  let r = text_eq(t, want);
   free(t);
-  free(w);
   r
 }
 
@@ -126,9 +120,7 @@ test fn roundtrip_negative() {
 test fn offsets() {
   let d = date_from_unix_at(1796983200, 180);
   let s = date_format_at(d, 180);
-  let w = text_of("2026-12-11T13:00:00+03:00");
-  expect(text_eq(s, w));
-  free(w);
+  expect(text_eq(s, "2026-12-11T13:00:00+03:00"));
   expect_eq(date_unix_at(d, 180), 1796983200);
   match time_parse_unix(s) {
     Ok(u) => expect_eq(u, 1796983200),
@@ -138,9 +130,7 @@ test fn offsets() {
   free(d);
   let m = date_from_unix_at(1796983200, -330);
   let ms = date_format_at(m, -330);
-  let mw = text_of("2026-12-11T04:30:00-05:30");
-  expect(text_eq(ms, mw));
-  free(mw);
+  expect(text_eq(ms, "2026-12-11T04:30:00-05:30"));
   match time_parse_unix(ms) {
     Ok(u) => expect_eq(u, 1796983200),
     Err(e) => expect(false),
@@ -150,12 +140,10 @@ test fn offsets() {
 }
 
 fn parse_unix(s: str) -> int {
-  let t = text_of(s);
-  let r = match time_parse_unix(t) {
+  let r = match time_parse_unix(s) {
     Ok(u) => u,
     Err(e) => if e == BadFormat { -1 } else { -2 },
   };
-  free(t);
   r
 }
 

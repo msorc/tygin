@@ -173,8 +173,7 @@ test fn conversions() {
 test fn text_round_trip() {
   let t = f32_to_text(0.1f32);
   expect_eq(len(t), 3);
-  let u = text_of("3.14159265358979");
-  match parse_f32(u) {
+  match parse_f32("3.14159265358979") {
     IsF32(v) => {
       expect_eq(v, 3.1415927f32);
     }
@@ -182,6 +181,5 @@ test fn text_round_trip() {
       expect(false);
     }
   }
-  free(u);
   free(t);
 }

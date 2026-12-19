@@ -520,8 +520,7 @@ or your own wrapper, bind it under another name:
 ```tygin
 fn main() {
   println(pow(2.0, 10.0));
-  let t = text_of("2.5");
-  match parse_float(t) {
+  match parse_float("2.5") {
     IsFloat(v) => {
       println(round(v));
     }
@@ -529,7 +528,6 @@ fn main() {
       println(0.0);
     }
   }
-  free(t);
 }
 ```
 

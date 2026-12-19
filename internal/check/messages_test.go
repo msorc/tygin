@@ -16,12 +16,16 @@ func TestNotes(t *testing.T) {
 	}{
 		{"temporary", `
 fn size(t: &text) -> int = len(t)
-fn f(tmp: int) -> int = size(text_of("x"))`,
-			[]string{`write 'let tmp2 = text_of("x");' before this statement, use 'tmp2' here, and 'free(tmp2);' after its last use`}, nil},
-		{"str for a text", `
+fn f(tmp: int) -> int = size(int_to_text(5))`,
+			[]string{`write 'let tmp2 = int_to_text(5);' before this statement, use 'tmp2' here, and 'free(tmp2);' after its last use`}, nil},
+		{"a text of a str, only borrowed", `
 fn size(t: &text) -> int = len(t)
-fn f() -> int = size("x")`,
-			[]string{"a str is not a text", `'let tmp = text_of("x");'`}, nil},
+fn f() -> int = size(text_of("x"))`,
+			[]string{`a str is lent as it is where a text is borrowed: pass "x"`}, []string{"let tmp"}},
+		{"str for an owned text", `
+fn eat(t: text) { free(t); }
+fn f() { eat("x"); }`,
+			[]string{`a text that is passed by value needs an owner: text_of("x") makes one`}, nil},
 		{"moved parameter", `
 fn f(t: &text) -> text = t
 fn g(a: &arr(int, n)) -> arr(int, n) = a`,

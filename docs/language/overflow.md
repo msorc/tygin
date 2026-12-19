@@ -195,9 +195,7 @@ fn add_carry(a: u64, b: u64) -> (sum: u64, carry: bool)
 }
 
 fn main() {
-  let t = text_of("hello");
-  println(fnv1a(t));  // 11831194018420276491
-  free(t);
+  println(fnv1a("hello"));  // 11831194018420276491
   let (s, c) = add_carry(0xffff_ffff_ffff_ffff, 2);
   println(f"{s} {c}");          // 1 true
   let die = to_int(s % 6) + 1;  // s % 6 < 2^63, so to_int is proved
@@ -230,13 +228,11 @@ fn read_u64(t: &text(n)) -> u64 = match parse_u64(t) {
 }
 
 fn main() {
-  let t = text_of("18446744073709551615");
-  let v = read_u64(t);
+  let v = read_u64("18446744073709551615");
   let s = u64_to_text(v);
   println(s);            // 18446744073709551615
   println(to_float(v));  // 1.8446744073709552e+19
   free(s);
-  free(t);
 }
 ```
 

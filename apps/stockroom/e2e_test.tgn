@@ -129,9 +129,7 @@ test fn no_pen_is_sold_twice() -> result[unit, text] {
       // The server has closed the file; what it wrote is there.
       let db = store_open(path)?;
       defer free(db);
-      let start = text_of("");
-      defer free(start);
-      let all = store_items(db, start, 10)?;
+      let all = store_items(db, "", 10)?;
       defer free(all);
       expect_eq(vec_len(all), 1);
       for i in 0..vec_len(all) {

@@ -25,8 +25,7 @@ fn clamp_bytes(a: &arr(int, n)) -> arr(u8, n) {
 }
 
 fn main() {
-  let t = text_of("Hello");
-  let b = text_to_bytes(t);
+  let b = text_to_bytes("Hello");
   assert len(b) == 5 && b[0] == 72;
   b[0] = 74;
   let w = bytes_to_ints(b);
@@ -36,13 +35,12 @@ fn main() {
   let u = bytes_to_text(b2);
   assert len(u) == 5;
   println(u);
-  println(t);
+  println("Hello");
   let big = arr_new(2, 300);
   big[1] = 0 - 5;
   let c = clamp_bytes(big);
   println(c[0]);
   println(c[1]);
-  free(t);
   free(b);
   free(w);
   free(b2);

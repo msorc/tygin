@@ -4,10 +4,8 @@
 
 // A path of its own for this process: /tmp/tygin_files_<pid>.
 fn temp_path() -> text {
-  let base = text_of("/tmp/tygin_files_");
   let id = int_to_text(process_id());
-  let p = concat(base, id);
-  free(base);
+  let p = concat("/tmp/tygin_files_", id);
   free(id);
   p
 }

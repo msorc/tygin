@@ -512,22 +512,18 @@ fn verdict(s: &text(n)) -> int {
 }
 
 test fn unreadable_files() {
-  let path = text_of("/nonexistent/tygin.stl");
-  match stl_read(path) {
+  match stl_read("/nonexistent/tygin.stl") {
     Ok(m) => {
       expect(false);
       free(m);
     }
     Err(e) => expect(e == CannotOpen(2)),
   }
-  free(path);
-  let dir = text_of("/tmp");
-  match stl_read(dir) {
+  match stl_read("/tmp") {
     Ok(m) => {
       expect(false);
       free(m);
     }
     Err(e) => expect(e == CannotRead(21)),  // EISDIR, not a short file
   }
-  free(dir);
 }
