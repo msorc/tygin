@@ -27,7 +27,7 @@ evals/run.sh selftest [TASK..]   # offline: the graders against known solutions
 ```
 
 `TASK` is a name from `tasks/`, `@easy`, `@hard`, `@tuning` (those not held out)
-or `@heldout`; several of them add up. The defaults are `@hard` (for the Go
+or `@heldout`; several of them add up. Without any argument nothing runs. The defaults are `@hard` (for the Go
 control, all tasks that have one), 3 runs, 4 sessions at a time, a timeout of 20
 minutes for an easy task and 45 for a hard one, and `evals/results/TIME-COMMIT`. With `-out` on an
 existing directory, finished runs are kept and only missing ones and failed

@@ -248,11 +248,21 @@ type block struct {
 }
 
 var (
-	checkRE = regexp.MustCompile(`\btygin\s+(?:-\S+\s+)*(?:check|run|build|test|bench)\b`)
+	checkRE = regexp.MustCompile(`\btygin"?\s+(?:-\S+\s+)*(?:check|run|build|test|bench)\b`)
+	// The same through a variable: T=/path/to/tygin; $T check x.tgn
+	tyginVarRE = regexp.MustCompile(`\b(\w+)=\S*\btygin\b`)
 	// The compiler's errors are followed by a place; a program's are not.
 	// With -json, an error is an object on a line.
 	errorRE = regexp.MustCompile(`(?m)^error: (.*)\n\s+--> |^\{"type":"diagnostic",.*"severity":"error","message":("(?:[^"\\]|\\.)*")`)
 )
+
+// countChecks counts the commands in a shell script that check a program.
+func countChecks(script string) int {
+	for _, m := range tyginVarRE.FindAllStringSubmatch(script, -1) {
+		script = strings.NewReplacer("${"+m[1]+"}", "tygin", "$"+m[1]+" ", "tygin ", "$"+m[1]+`"`, `tygin"`).Replace(script)
+	}
+	return len(checkRE.FindAllString(script, -1))
+}
 
 // firstError finds the first compiler error in what a command printed.
 func firstError(text string) (msg string, ok bool) {
@@ -301,7 +311,7 @@ func (s *session) add(e event, checks map[string]bool) {
 				continue
 			}
 			s.ToolCalls[b.Name]++
-			if n := len(checkRE.FindAllString(b.Input.Command, -1)); n > 0 {
+			if n := countChecks(b.Input.Command); n > 0 {
 				s.Checks += n
 				checks[b.ID] = true
 			}

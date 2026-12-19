@@ -27,7 +27,7 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 5,
+  "checks": 10,
   "check_errors": [
     "expected an expression, found '\u0026'",
     "this '+' may overflow int64",

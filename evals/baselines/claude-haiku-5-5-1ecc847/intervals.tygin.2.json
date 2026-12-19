@@ -1,0 +1,43 @@
+{
+  "task": "intervals",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T01:58:02Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 6
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 15,
+  "tool_calls": {
+    "Bash": 10,
+    "Edit": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 11,
+  "check_errors": [
+    "argument 'hs' of 'print_merged' has the wrong index"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 537525,
+    "cache_write": 47043,
+    "output": 17928
+  },
+  "cost_usd": 0.02375065,
+  "wall_seconds": 306.825319363
+}

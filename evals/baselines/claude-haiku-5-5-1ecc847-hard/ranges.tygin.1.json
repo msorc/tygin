@@ -1,0 +1,53 @@
+{
+  "task": "ranges",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:08:54Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {
+      "contract": "error: assertion may not hold"
+    },
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 37,
+  "tool_calls": {
+    "Bash": 33,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 25,
+  "check_errors": [
+    "ranges 'r' is never used up",
+    "this '+' may overflow int64",
+    "this '+' may overflow int64",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "assertion may not hold",
+    "postcondition may not hold",
+    "unknown variable 'x'",
+    "array index may be out of bounds"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 68,
+    "cache_read": 4640386,
+    "cache_write": 213111,
+    "output": 160031
+  },
+  "cost_usd": 0.6501525600000001,
+  "wall_seconds": 911.133801516
+}

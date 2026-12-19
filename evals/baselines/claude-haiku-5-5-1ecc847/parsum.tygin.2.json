@@ -1,0 +1,44 @@
+{
+  "task": "parsum",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T01:59:14Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 16,
+  "tool_calls": {
+    "Bash": 9,
+    "Edit": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": [
+    "only functions inside 'impl partial' can create a partial"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 30,
+    "cache_read": 555531,
+    "cache_write": 41100,
+    "output": 16300
+  },
+  "cost_usd": 0.021928310000000003,
+  "wall_seconds": 82.337573924
+}

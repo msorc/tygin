@@ -1,0 +1,46 @@
+{
+  "task": "config",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T01:56:53Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 15,
+  "tool_calls": {
+    "Bash": 7,
+    "Edit": 2,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 11,
+  "check_errors": [
+    "this temporary text would be leaked; bind it with 'let' first",
+    "unknown function 'text_is'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 24,
+    "cache_read": 427664,
+    "cache_write": 37543,
+    "output": 12846
+  },
+  "cost_usd": 0.01821064,
+  "wall_seconds": 66.2851953
+}

@@ -1,0 +1,48 @@
+{
+  "task": "uncheck",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:16:13Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 28,
+  "tool_calls": {
+    "Bash": 21,
+    "Edit": 1,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 14,
+  "check_errors": [
+    "array index may be out of bounds",
+    "cannot find imported file \"orig/tools\"",
+    "random_int needs lo \u003c hi",
+    "postcondition may not hold"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 46,
+    "cache_read": 2072975,
+    "cache_write": 114595,
+    "output": 75686
+  },
+  "cost_usd": 0.25556151000000005,
+  "wall_seconds": 359.283910247
+}

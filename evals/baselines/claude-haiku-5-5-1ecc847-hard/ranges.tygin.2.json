@@ -1,0 +1,54 @@
+{
+  "task": "ranges",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:25:51Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 39,
+  "tool_calls": {
+    "Bash": 33,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 30,
+  "check_errors": [
+    "the loop invariant may not hold when the loop starts",
+    "postcondition may not hold",
+    "this '+' may overflow int64",
+    "postcondition may not hold",
+    "expected an expression, found '\u0026'",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "this '+' may overflow int64",
+    "postcondition may not hold",
+    "'r4' was already used up at line 675:26",
+    "postcondition may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 72,
+    "cache_read": 5199372,
+    "cache_write": 211390,
+    "output": 165419
+  },
+  "cost_usd": 0.6859445399999997,
+  "wall_seconds": 918.16596663
+}

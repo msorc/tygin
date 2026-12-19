@@ -29,7 +29,7 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 6,
+  "checks": 8,
   "check_errors": [
     "expected an expression, found '\u0026'",
     "the loop invariant may not hold when the loop starts"

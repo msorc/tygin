@@ -9,6 +9,8 @@ their totals.
 |---|---|---|---|---|---|
 | `claude-sonnet-5-5-46187e5` | easy | claude-sonnet-5-5 | 46187e5 | 2.1.352 | 3 |
 | `claude-haiku-5-5-46187e5` | easy | claude-haiku-5-5 | 46187e5 | 2.1.352 | 3 |
+| `claude-haiku-5-5-1ecc847` | easy | claude-haiku-5-5 | 1ecc847 | 2.1.353 | 3 |
+| `claude-haiku-5-5-1ecc847-hard` | hard | claude-haiku-5-5 | 1ecc847 | 2.1.353 | 2 |
 | `claude-sonnet-5-5-hard` | hard | claude-sonnet-5-5 | see below | 2.1.353 | 1 |
 
 46187e5 is the tree before `std/text`, `tygin doc` and the import hints, with
@@ -22,8 +24,8 @@ model, and the same CLI if you can:
 |---|---|---|---|---|---|---|
 | Sonnet, 17 tasks | 50/51 | 18/51 | 3 | 2767 | $0.214 | 27 |
 | Sonnet, 5 held out | 15/15 | 5/15 | 3 | 4963 | $0.252 | 54 |
-| Haiku, 17 tasks | 50/51 | 17/51 | 5 | 13075 | $0.024 | 74 |
-| Haiku, 5 held out | 15/15 | 7/15 | 5 | 18495 | $0.029 | 115 |
+| Haiku, 17 tasks | 50/51 | 18/51 | 6 | 13075 | $0.024 | 74 |
+| Haiku, 5 held out | 15/15 | 7/15 | 8 | 18495 | $0.029 | 115 |
 
 (Medians of a run; each summary has the tasks.) Both models pass 65 of 66 runs. No
 change to the language can show in that pass rate: use it only to see that nothing
@@ -51,8 +53,8 @@ the borders are rough.
 | overflow | 1 + 4 | 15 + 6 |
 | invariant | 12 + 0 | 5 + 0 |
 | other proof | 20 + 6 | 14 + 2 |
-| types and rules (in none of the plan's groups) | 5 + 6 | 3 + 4 |
-| all compiler errors | 66 + 23 | 66 + 21 |
+| types and rules (in none of the plan's groups) | 5 + 6 | 3 + 5 |
+| all compiler errors | 66 + 23 | 66 + 22 |
 | behaviour (failed runs) | 1 + 0 | 1 + 0 |
 
 - Sonnet writes the syntax and knows the library; it loses checks to ownership
@@ -61,6 +63,42 @@ the borders are rough.
 - Haiku's most common first error is an overflow that it did not rule out (12 of its
   40 sessions with an error), then syntax from other languages. It avoids proofs: its
   programs keep 43 runtime checks, those of Sonnet none.
+
+## After LLM_PLAN.md: 1ecc847 against 46187e5
+
+1ecc847 has the libraries for texts, paths, arguments, services, HTTP and SQLite,
+import hints, `tygin doc`, clearer messages and the small skill. Haiku 5.5, easy tier, 3
+runs of each task on both sides:
+
+| | pass | first ok | checks | output tokens | cost | seconds |
+|---|---|---|---|---|---|---|
+| 17 tasks | 50/51 -> 51/51 | 18/51 -> 17/51 | +10% | **-22%** | **-35%** | **-21%** |
+| 5 held out | 15/15 -> 15/15 | 7/15 -> 8/15 | +13% | **-20%** | **-44%** | **-25%** |
+
+Bold is beyond the noise (see `report`). In all: $1.93 -> $1.23.
+
+| First errors, all 22 tasks | before | after |
+|---|---|---|
+| syntax | 21 | 8 |
+| overflow | 21 | 9 |
+| ownership | 16 | 15 |
+| proofs (with invariants) | 21 | 26 |
+| unknown API | 1 | 12 |
+| types and rules | 8 | 10 |
+| runtime checks left in the programs | 43 | 29 |
+
+- The gain is in cost, tokens and time, much of it from the smaller skill. A first
+  attempt is not right more often, and the number of checks did not fall.
+- Programs use the library now, and guess names in it: "unknown API" is the one cause
+  that grew.
+- Four prompts changed between the two sides (see the end), and the CLI by one patch
+  version. `wrap` is one of them; the totals do not hang on it.
+- Not measured: Sonnet on the new tree beyond the 17 runs made for the skill.
+
+Haiku on the hard tier, 2 runs of each task: 11/12, and 5/6 held out, for $7.45 (medians:
+17 and 28 checks, $0.33 and $0.67). There is no earlier tree to compare with: this is the
+baseline. The failures: a contract of `ranges` that is too weak, and the behaviour of
+one held-out program.
 
 ## The hard tier
 
@@ -102,3 +140,7 @@ commit that was squashed), the others on 8698486.
 After these records, the prompts of `wrap`, `csvsum`, `logstats` and `cut` were made to
 name the exit status that their tests want after the usage line. Failures there for a
 status other than 0 are the prompt's fault.
+
+Checks run through a variable (`T=.../tygin; $T check x.tgn`) were not counted at first.
+That hit 13 of the 66 older Haiku sessions, so all Haiku records were rescanned; no Sonnet
+session on the easy tier did it.

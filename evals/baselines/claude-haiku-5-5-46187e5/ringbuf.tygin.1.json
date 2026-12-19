@@ -30,7 +30,7 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 3,
+  "checks": 7,
   "check_errors": [
     "expected an expression, found '\u0026'",
     "in a static expression, '.0' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'"

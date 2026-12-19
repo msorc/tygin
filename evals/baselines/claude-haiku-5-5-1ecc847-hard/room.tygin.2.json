@@ -1,0 +1,51 @@
+{
+  "task": "room",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:28:15Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {
+      "behaviour": "error: 'Line' is private to room.tgn"
+    },
+    "escapes": null,
+    "runtime_checks": 5
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 59,
+  "tool_calls": {
+    "Bash": 45,
+    "Edit": 6,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 54,
+  "check_errors": [
+    "record fields cannot hold channel endpoints in this version",
+    "a type argument of 'vec' is a plain int, nat, bool, str, float, enum, record, text, arr(T) or function type, without indices",
+    "channel endpoint 'tx' (sender[text]) is never closed",
+    "assigning to 'got' would leak the option[member] it holds",
+    "this temporary text would be leaked; bind it with 'let' first",
+    "this '-' may overflow int64"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 108,
+    "cache_read": 8299131,
+    "cache_write": 223751,
+    "output": 166821
+  },
+  "cost_usd": 0.8340064900000002,
+  "wall_seconds": 1042.336098603
+}

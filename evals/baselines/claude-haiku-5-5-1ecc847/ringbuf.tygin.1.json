@@ -1,0 +1,47 @@
+{
+  "task": "ringbuf",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T01:55:20Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 17,
+  "tool_calls": {
+    "Bash": 11,
+    "Edit": 1,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 9,
+  "check_errors": [
+    "this '+' may overflow int64",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "len(...) in a static expression needs an array or a counted channel endpoint"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 557563,
+    "cache_write": 46548,
+    "output": 19573
+  },
+  "cost_usd": 0.02467453,
+  "wall_seconds": 92.023286459
+}

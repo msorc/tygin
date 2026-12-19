@@ -1,0 +1,42 @@
+{
+  "task": "prove_merge",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 3,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:04:52Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 9,
+  "tool_calls": {
+    "Bash": 4,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": null,
+  "first_ok": true,
+  "tokens": {
+    "input": 10,
+    "cache_read": 110435,
+    "cache_write": 25326,
+    "output": 5483
+  },
+  "cost_usd": 0.008912049999999998,
+  "wall_seconds": 27.898820413
+}

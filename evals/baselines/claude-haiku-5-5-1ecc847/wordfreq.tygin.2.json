@@ -1,0 +1,43 @@
+{
+  "task": "wordfreq",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:01:15Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 14,
+  "tool_calls": {
+    "Bash": 9,
+    "Edit": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 11,
+  "check_errors": [
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 24,
+    "cache_read": 438824,
+    "cache_write": 39984,
+    "output": 10514
+  },
+  "cost_usd": 0.017644439999999997,
+  "wall_seconds": 57.835084592
+}

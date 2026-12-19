@@ -1,0 +1,43 @@
+{
+  "task": "invoice",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T01:53:39Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 15,
+  "tool_calls": {
+    "Bash": 10,
+    "Edit": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "text 't' is never freed"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 503351,
+    "cache_write": 39303,
+    "output": 17713
+  },
+  "cost_usd": 0.021753409999999997,
+  "wall_seconds": 99.799959229
+}

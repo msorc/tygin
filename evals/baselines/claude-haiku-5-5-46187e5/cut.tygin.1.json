@@ -27,7 +27,7 @@
     "Write": 2
   },
   "denied": null,
-  "checks": 10,
+  "checks": 12,
   "check_errors": [
     "expected an expression, found '\u0026'",
     "an array type needs a length here: arr(T, n)"

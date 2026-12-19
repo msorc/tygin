@@ -1,0 +1,47 @@
+{
+  "task": "bank",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:21:16Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 31,
+  "tool_calls": {
+    "Bash": 19,
+    "Edit": 3,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 5
+  },
+  "denied": null,
+  "checks": 17,
+  "check_errors": [
+    "a '_' arm would drop this json without freeing it",
+    "expected ';', found '::'",
+    "this temporary text would be leaked; bind it with 'let' first"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 40,
+    "cache_read": 2015409,
+    "cache_write": 146804,
+    "output": 94749
+  },
+  "cost_usd": 0.27059394999999997,
+  "wall_seconds": 414.57172493
+}

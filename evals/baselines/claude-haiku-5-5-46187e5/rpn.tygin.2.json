@@ -27,7 +27,7 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 1,
+  "checks": 5,
   "check_errors": [
     "this '+' may overflow int64"
   ],

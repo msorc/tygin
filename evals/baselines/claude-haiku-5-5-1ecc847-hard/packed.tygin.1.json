@@ -1,0 +1,71 @@
+{
+  "task": "packed",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:08:54Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 57,
+  "tool_calls": {
+    "Bash": 53,
+    "Read": 1,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 45,
+  "check_errors": [
+    "postcondition may not hold",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "expected ';' or '}' after expression, found '::'",
+    "old(...) is only allowed in 'ensures', on a borrowed array parameter",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "array 'at' is never freed",
+    "postcondition may not hold",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "postcondition may not hold",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the 'spec fn' vlen can only be used in erased code",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "postcondition may not hold",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "assertion may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 110,
+    "cache_read": 7652206,
+    "cache_write": 226593,
+    "output": 149972
+  },
+  "cost_usd": 0.7613841000000001,
+  "wall_seconds": 1726.723595754
+}

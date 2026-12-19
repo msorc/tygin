@@ -32,6 +32,9 @@ func main() {
 		err = reportCommand(args[1:])
 	case len(args) > 0 && args[0] == "rescan":
 		err = rescan(args[1:])
+	case len(args) == 0:
+		// Sessions cost money: do not start them by accident.
+		err = errors.New("say what to run, like 'run.sh -model claude-haiku-5-5 -n 1 @easy' (evals/README.md)")
 	default:
 		err = runCommand(dir, args)
 	}

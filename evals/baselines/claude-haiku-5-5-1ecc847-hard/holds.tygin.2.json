@@ -1,0 +1,45 @@
+{
+  "task": "holds",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:24:05Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 41,
+  "tool_calls": {
+    "Bash": 33,
+    "Read": 5,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 23,
+  "check_errors": [
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "a 'spec fn' body cannot call itself",
+    "writing 'b.money' may break the invariant of 'b' (book)"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 66,
+    "cache_read": 4399505,
+    "cache_write": 186358,
+    "output": 139673
+  },
+  "cost_usd": 0.5468627500000001,
+  "wall_seconds": 809.115559879
+}

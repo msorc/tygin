@@ -1,0 +1,44 @@
+{
+  "task": "rpn",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:00:29Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 20,
+  "tool_calls": {
+    "Bash": 11,
+    "Edit": 5,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 10,
+  "check_errors": [
+    "integer literal out of range (the largest u64 is 18446744073709551615); write a larger i128 as a product",
+    "unknown type 'vec'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 701281,
+    "cache_write": 62084,
+    "output": 29822
+  },
+  "cost_usd": 0.034343410000000005,
+  "wall_seconds": 137.604630435
+}

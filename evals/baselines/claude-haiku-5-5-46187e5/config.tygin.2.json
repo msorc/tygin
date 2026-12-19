@@ -30,8 +30,9 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 6,
+  "checks": 11,
   "check_errors": [
+    "expected bool, found option[int]",
     "expected an expression, found '\u0026'",
     "'other' is not a variant of json",
     "a '_' arm would drop this json without freeing it",

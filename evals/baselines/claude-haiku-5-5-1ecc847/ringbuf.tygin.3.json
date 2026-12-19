@@ -1,0 +1,49 @@
+{
+  "task": "ringbuf",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 3,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:05:19Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 22,
+  "tool_calls": {
+    "Bash": 10,
+    "Edit": 4,
+    "Grep": 2,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 8,
+  "check_errors": [
+    "'q2' cannot be assigned: it was bound with 'let'",
+    "in a static expression, '.buf' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'",
+    "in a static expression, '.buf' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'",
+    "in a static expression, '.buf' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 34,
+    "cache_read": 799487,
+    "cache_write": 55714,
+    "output": 19076
+  },
+  "cost_usd": 0.02867907,
+  "wall_seconds": 96.745995397
+}

@@ -1,0 +1,44 @@
+{
+  "task": "prove_partition",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T01:55:20Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 12,
+  "tool_calls": {
+    "Bash": 7,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 4,
+  "check_errors": [
+    "precondition of 'largest' may not hold"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 16,
+    "cache_read": 209234,
+    "cache_write": 26116,
+    "output": 5196
+  },
+  "cost_usd": 0.00991514,
+  "wall_seconds": 26.468173204
+}

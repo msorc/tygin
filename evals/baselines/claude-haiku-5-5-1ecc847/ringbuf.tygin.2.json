@@ -1,0 +1,50 @@
+{
+  "task": "ringbuf",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:00:12Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 29,
+  "tool_calls": {
+    "Bash": 12,
+    "Edit": 7,
+    "Grep": 2,
+    "Read": 4,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 12,
+  "check_errors": [
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "len(...) in a static expression needs an array or a counted channel endpoint",
+    "in a static expression, '.buf' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'",
+    "in a static expression, '.0' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'",
+    "postcondition may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 50,
+    "cache_read": 1403806,
+    "cache_write": 64291,
+    "output": 25930
+  },
+  "cost_usd": 0.039866259999999994,
+  "wall_seconds": 136.21159562
+}

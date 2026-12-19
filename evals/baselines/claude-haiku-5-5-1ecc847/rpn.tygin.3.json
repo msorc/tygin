@@ -1,0 +1,40 @@
+{
+  "task": "rpn",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 3,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:05:29Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 11,
+  "tool_calls": {
+    "Bash": 7,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": null,
+  "first_ok": true,
+  "tokens": {
+    "input": 20,
+    "cache_read": 371014,
+    "cache_write": 48631,
+    "output": 23676
+  },
+  "cost_usd": 0.02527634,
+  "wall_seconds": 110.916663031
+}

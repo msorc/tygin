@@ -28,11 +28,11 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 2,
+  "checks": 5,
   "check_errors": [
     "a byte must be in 0..255"
   ],
-  "first_ok": false,
+  "first_ok": true,
   "tokens": {
     "input": 30,
     "cache_read": 817778,

@@ -1,0 +1,45 @@
+{
+  "task": "kvlog",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:24:38Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 23,
+  "tool_calls": {
+    "Bash": 17,
+    "Edit": 1,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 8,
+  "check_errors": [
+    "expected ')', found '('",
+    "unknown function 'text_is'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 40,
+    "cache_read": 1374756,
+    "cache_write": 102939,
+    "output": 66932
+  },
+  "cost_usd": 0.10900324,
+  "wall_seconds": 303.100810435
+}

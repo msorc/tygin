@@ -28,7 +28,7 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 3,
+  "checks": 8,
   "check_errors": [
     "a byte must be in 0..255"
   ],

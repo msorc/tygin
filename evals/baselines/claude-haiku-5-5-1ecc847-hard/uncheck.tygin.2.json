@@ -1,0 +1,44 @@
+{
+  "task": "uncheck",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:37:39Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 15,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 13,
+  "check_errors": [
+    "len(...) in a static expression needs an array or a counted channel endpoint",
+    "array 'xs' is never freed"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 34,
+    "cache_read": 1356720,
+    "cache_write": 111335,
+    "output": 81161
+  },
+  "cost_usd": 0.18800614,
+  "wall_seconds": 375.702585784
+}

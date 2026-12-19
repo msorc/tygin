@@ -1,0 +1,52 @@
+{
+  "task": "holds",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:08:54Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 42,
+  "tool_calls": {
+    "Bash": 26,
+    "Edit": 5,
+    "Read": 6,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 21,
+  "check_errors": [
+    "expected a declaration at top level, found '{'",
+    "a 'spec fn' body cannot call itself",
+    "expected a declaration at top level, found '{'",
+    "a 'spec fn' body cannot call itself",
+    "writing 'l.balance' may break the invariant of 'l' (ledger)",
+    "this '-' may overflow int64",
+    "precondition of 'ledger_capture' may not hold",
+    "precondition of 'ledger_capture' may not hold"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 72,
+    "cache_read": 4355116,
+    "cache_write": 187526,
+    "output": 138544
+  },
+  "cost_usd": 0.46000599999999997,
+  "wall_seconds": 734.782365637
+}

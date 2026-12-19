@@ -1,0 +1,46 @@
+{
+  "task": "stable_order",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:13:32Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 23,
+  "tool_calls": {
+    "Bash": 20,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 12,
+  "check_errors": [
+    "postcondition may not hold",
+    "the loop invariant may not be preserved by the loop body",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "assertion may not hold"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 42,
+    "cache_read": 2108068,
+    "cache_write": 155486,
+    "output": 113640
+  },
+  "cost_usd": 0.3782120800000001,
+  "wall_seconds": 622.89259391
+}

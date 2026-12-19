@@ -1,0 +1,48 @@
+{
+  "task": "fix_pool",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:22:15Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 14,
+    "Edit": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 17,
+  "check_errors": [
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "postcondition may not hold",
+    "precondition of 'pool_new' may not hold",
+    "precondition of 'pool_give' may not hold",
+    "writing 'p.busy' may break the invariant of 'p' (pool)"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 34,
+    "cache_read": 1014984,
+    "cache_write": 73088,
+    "output": 44759
+  },
+  "cost_usd": 0.04715034,
+  "wall_seconds": 211.259528093
+}

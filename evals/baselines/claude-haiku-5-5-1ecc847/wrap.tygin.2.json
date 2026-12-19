@@ -1,0 +1,44 @@
+{
+  "task": "wrap",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 2,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:01:49Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 2
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 15,
+  "tool_calls": {
+    "Bash": 11,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 15,
+  "check_errors": [
+    "text 'line' is never freed",
+    "'flush' is a built-in and cannot be redefined",
+    "'out' was already used up at line 8:11"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 495094,
+    "cache_write": 39502,
+    "output": 16884
+  },
+  "cost_usd": 0.02129614,
+  "wall_seconds": 127.97957983
+}

@@ -27,7 +27,7 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 12,
+  "checks": 13,
   "check_errors": [
     "old(...) is only allowed in 'ensures', on a borrowed array parameter",
     "postcondition may not hold",

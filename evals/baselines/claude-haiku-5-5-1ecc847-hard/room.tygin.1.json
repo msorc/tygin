@@ -1,0 +1,50 @@
+{
+  "task": "room",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:13:01Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 45,
+  "tool_calls": {
+    "Bash": 37,
+    "Edit": 1,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 21,
+  "check_errors": [
+    "a type argument of 'map' is a plain int, nat, bool, str, float, enum, record, text, arr(T) or function type, without indices",
+    "record fields cannot hold channel endpoints in this version",
+    "variant fields cannot hold channel endpoints in this version",
+    "listener 'l' is never closed",
+    "slice bounds may be out of range",
+    "slice bounds may be out of range",
+    "cannot find imported file \"../../../var/tmp/ws1747313424/work/room\""
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 76,
+    "cache_read": 5377328,
+    "cache_write": 197992,
+    "output": 142736
+  },
+  "cost_usd": 0.6254304799999999,
+  "wall_seconds": 749.951378846
+}

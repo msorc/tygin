@@ -1,0 +1,46 @@
+{
+  "task": "bank",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:08:54Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 32,
+  "tool_calls": {
+    "Bash": 18,
+    "Edit": 6,
+    "Skill": 1,
+    "Write": 5
+  },
+  "denied": null,
+  "checks": 19,
+  "check_errors": [
+    "expected an expression, found '\u0026'",
+    "this '+' may overflow int64",
+    "unknown function 'text_is'"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 34,
+    "cache_read": 1696001,
+    "cache_write": 151377,
+    "output": 98979
+  },
+  "cost_usd": 0.29885862999999996,
+  "wall_seconds": 435.805259055
+}

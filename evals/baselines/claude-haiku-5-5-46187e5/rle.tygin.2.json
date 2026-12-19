@@ -29,7 +29,7 @@
     "Write": 1
   },
   "denied": null,
-  "checks": 5,
+  "checks": 6,
   "check_errors": [
     "the loop invariant may not be preserved by the loop body"
   ],

@@ -1,0 +1,46 @@
+{
+  "task": "cut",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": true,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T01:53:05Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 20,
+  "tool_calls": {
+    "Bash": 9,
+    "Edit": 5,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 27,
+  "check_errors": [
+    "cannot show this loop terminates",
+    "'import' must come before all declarations",
+    "cannot show this loop terminates"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 844356,
+    "cache_write": 76989,
+    "output": 39463
+  },
+  "cost_usd": 0.04357566,
+  "wall_seconds": 190.779603983
+}

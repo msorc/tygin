@@ -1,0 +1,36 @@
+tygin by claude-haiku-5-5, tygin 1ecc847
+
+hard          pass   first ok  checks  output  cost    seconds  runtime  failed parts
+bank          2/2    2/2       18      96864   $0.285  425      0        
+fix_pool      2/2    2/2       16      47922   $0.051  227      0        
+holds         2/2    2/2       22      139108  $0.503  772      0        
+kvlog         2/2    0/2       8       63602   $0.154  289      0        
+ranges        1/2    0/2       28      162725  $0.668  915      0        contract 1
+stable_order  2/2    1/2       12      119374  $0.369  630      0        
+all 6         11/12  7/12      17      106310  $0.329  529      0        contract 1
+
+hard, held-out  pass  first ok  checks  output  cost    seconds  runtime  failed parts
+all 3           5/6   2/6       28      146354  $0.674  773      5        behaviour 1
+
+Compiler errors (the first of each failed check) by cause:
+  hard  hard, held-out
+     3               0  unknown API
+     6               5  syntax
+     5               6  ownership
+     6               1  overflow
+     5              14  invariant
+    25              20  other proof
+    10              16  types and rules
+    60              62  total
+
+The first error of a session, without names (12 of 12 sessions had one; held-out tasks left out):
+   2  a parameter of a '_' must be plain '_', '_', '_', '_', '_', a simple enum, an extern struct without a str field, or array contents  (fix_pool)
+   2  the loop invariant may not hold when the loop starts  (kvlog, ranges)
+   1  a '_' arm would drop this json without freeing it  (bank)
+   1  a '_' has no requires/ensures/decreases; state facts about it with an axiom or lemma  (holds)
+   1  expected '_', found '_'  (kvlog)
+   1  expected a declaration at top level, found '_'  (holds)
+   1  expected an expression, found '_'  (bank)
+   1  postcondition may not hold  (stable_order)
+   1  ranges '_' is never used up  (ranges)
+   1  the loop invariant may not be preserved by the loop body  (stable_order)

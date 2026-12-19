@@ -1,0 +1,44 @@
+{
+  "task": "wrap",
+  "lang": "tygin",
+  "tier": "easy",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T01:56:31Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 2
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 12,
+  "tool_calls": {
+    "Bash": 8,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 10,
+  "check_errors": [
+    "'flush' is a built-in and cannot be redefined",
+    "this temporary text would be leaked; bind it with 'let' first",
+    "'piece' is used up in the 'else' branch but not in the 'then' branch"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 22,
+    "cache_read": 343469,
+    "cache_write": 36500,
+    "output": 14405
+  },
+  "cost_usd": 0.017939390000000003,
+  "wall_seconds": 73.412199504
+}

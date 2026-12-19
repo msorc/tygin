@@ -1,0 +1,46 @@
+{
+  "task": "kvlog",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "1ecc847",
+  "started": "2026-12-19T02:08:54Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.353",
+  "turns": 26,
+  "tool_calls": {
+    "Bash": 16,
+    "Read": 6,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 9,
+  "check_errors": [
+    "the loop invariant may not hold when the loop starts",
+    "precondition of 'load' may not hold",
+    "argument index may be out of range",
+    "text 'op' is never freed"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 38,
+    "cache_read": 1656710,
+    "cache_write": 121929,
+    "output": 60272
+  },
+  "cost_usd": 0.19862181999999998,
+  "wall_seconds": 275.855019
+}
