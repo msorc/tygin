@@ -417,11 +417,21 @@ func (fs *fstate) tupleStandIn(b *binding, parts []string) (sb *binding, rest []
 	return sb, parts[len(path):], commit, true
 }
 
+// intoTuple is the place b.parts as a write to it sees it: tupleStandIn's
+// stand-in when b holds a tuple, else b itself (nothing to commit).
+func (fs *fstate) intoTuple(b *binding, parts []string) (*binding, []string, func()) {
+	if sb, rest, commit, ok := fs.tupleStandIn(b, parts); ok {
+		return sb, rest, commit
+	}
+	return b, parts, func() {}
+}
+
 // tupleWritesIn collects, per variable, the part paths written inside
 // e ('t.0 = v' gives [0], 't.1[i] = v' and 'fill(t.1)' give [1]): a
 // loop that does not reassign a tuple forgets only those parts
 // (havocParts). An empty path stands for the whole value.
-func (c *checker) tupleWritesIn(e syntax.Expr) map[string][][]string {
+func (fs *fstate) tupleWritesIn(e syntax.Expr) map[string][][]string {
+	isFn := fs.fnValues(e)
 	out := map[string][][]string{}
 	add := func(x syntax.Expr) {
 		root, parts := fieldPath(x)
@@ -433,7 +443,7 @@ func (c *checker) tupleWritesIn(e syntax.Expr) map[string][][]string {
 		}
 		out[root.Name] = append(out[root.Name], parts)
 	}
-	walkExpr(e, func(x syntax.Expr) {
+	walkWrites(e, func(x syntax.Expr) {
 		switch x := x.(type) {
 		case *syntax.BlockE:
 			for _, s := range x.Stmts {
@@ -448,9 +458,9 @@ func (c *checker) tupleWritesIn(e syntax.Expr) map[string][][]string {
 			if (x.Name == "try_set" || x.Name == "replace") && len(x.Args) > 0 {
 				add(x.Args[0])
 			}
-			w := c.dataWrites[baseName(x.Name)]
+			w := callWrites(fs.c.writeSets, x, baseName)
 			for j, a := range x.Args {
-				if j < len(w) && w[j] || x.Field != nil {
+				if j < len(w) && w[j] || isFn(x) {
 					add(a)
 				}
 			}
@@ -505,8 +515,8 @@ func (fs *fstate) havocParts(name string, t TyTup, paths [][]string) TyTup {
 }
 
 // A borrowed tuple ('p: &(int, arr(int, n))') is a place: C passes a
-// pointer, as for '&R'. Its leaves (tupLeaves: the scalar parts' values
-// and the arrays' contents) are what a write may change. A scalar part
+// pointer, as for '&R'. Its leaves (tupLeaves: the scalar parts' values,
+// the arrays' contents and the slots of records) are what a write may change. A scalar part
 // written with an index in the signature ('int(k)') keeps its value, as
 // an indexed field of a '&R' does; the others, and the contents of
 // array parts, may change, and a function that writes them has a
@@ -521,8 +531,9 @@ type tupLeaf struct {
 	term static.Term // its value, or an array's contents
 }
 
-// tupLeaves lists the leaves of t in order (prefix is the path of t).
-func tupLeaves(t TyTup, prefix string) []tupLeaf {
+// tupLeaves lists the leaves of t in order (prefix is the path of t). The
+// slots of a record part ("0.count") are leaves too.
+func (c *checker) tupLeaves(t TyTup, prefix string) []tupLeaf {
 	var out []tupLeaf
 	for i, e := range t.Elems {
 		path := strconv.Itoa(i)
@@ -531,7 +542,12 @@ func tupLeaves(t TyTup, prefix string) []tupLeaf {
 		}
 		switch e := e.(type) {
 		case TyTup:
-			out = append(out, tupLeaves(e, path)...)
+			out = append(out, c.tupLeaves(e, path)...)
+		case TyRec:
+			def := c.recs.at(e.Name)
+			for _, q := range def.Paths {
+				out = append(out, tupLeaf{path + "." + q, e.Idx[def.Slots[q]]})
+			}
 		default:
 			if x := leafTerm(e); x != nil {
 				out = append(out, tupLeaf{path, x})
@@ -588,7 +604,7 @@ func withLeaf(t Ty, x static.Term) Ty {
 
 // setLeaves is t with the leaves in upd (by their index in tupLeaves)
 // replaced.
-func setLeaves(t TyTup, upd map[int]static.Term) TyTup {
+func (c *checker) setLeaves(t TyTup, upd map[int]static.Term) TyTup {
 	j := 0
 	var walk func(t TyTup) TyTup
 	walk = func(t TyTup) TyTup {
@@ -596,6 +612,18 @@ func setLeaves(t TyTup, upd map[int]static.Term) TyTup {
 		for i, e := range t.Elems {
 			if inner, ok := e.(TyTup); ok {
 				es[i] = walk(inner)
+				continue
+			}
+			if r, ok := e.(TyRec); ok {
+				def := c.recs.at(r.Name)
+				r.Idx = append([]static.Term(nil), r.Idx...)
+				for _, q := range def.Paths {
+					if x, ok := upd[j]; ok {
+						r.Idx[def.Slots[q]] = x
+					}
+					j++
+				}
+				es[i] = r
 				continue
 			}
 			if leafTerm(e) == nil {
@@ -612,14 +640,28 @@ func setLeaves(t TyTup, upd map[int]static.Term) TyTup {
 }
 
 // postTup is the type of a borrowed tuple parameter after the call.
-func postTup(ps ParamSig) TyTup {
+func (c *checker) postTup(ps ParamSig) TyTup {
 	upd := map[int]static.Term{}
 	for j, v := range ps.PostIdx {
 		if v != nil {
 			upd[j] = v
 		}
 	}
-	return setLeaves(ps.Ty.(TyTup), upd)
+	return c.setLeaves(ps.Ty.(TyTup), upd)
+}
+
+// partInvariants are the invariants of the records that t holds.
+func (c *checker) partInvariants(t TyTup) []static.Term {
+	var out []static.Term
+	for _, e := range t.Elems {
+		switch e := e.(type) {
+		case TyTup:
+			out = append(out, c.partInvariants(e)...)
+		case TyRec:
+			out = append(out, c.tyInvariants(e)...)
+		}
+	}
+	return out
 }
 
 // indexedParts are the paths of the scalar parts of the tuple type te
@@ -652,7 +694,7 @@ func indexedParts(te *syntax.TTuple, prefix string, out map[string]bool) {
 func (c *checker) tupPost(ps *ParamSig, t TyTup, te *syntax.TTuple, d *syntax.FnDecl, i int) {
 	fixed := map[string]bool{}
 	indexedParts(te, "", fixed)
-	leaves := tupLeaves(t, "")
+	leaves := c.tupLeaves(t, "")
 	post := make([]*static.Var, len(leaves))
 	any := false
 	for j, l := range leaves {
@@ -683,7 +725,7 @@ func (fs *fstate) borrowedLeaf(b *binding, path string) bool {
 		if !ok || p.PostIdx == nil {
 			return false
 		}
-		for j, l := range tupLeaves(t, "") {
+		for j, l := range fs.c.tupLeaves(t, "") {
 			if l.path == path {
 				return p.PostIdx[j] != nil
 			}

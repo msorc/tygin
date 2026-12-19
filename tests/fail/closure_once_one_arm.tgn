@@ -1,0 +1,12 @@
+// expect: 'a' is used up in the 'then' branch but not in the 'else' branch
+// A captured value freed in one arm only leaks on the other.
+fn main() {
+  let a = arr_new(10, 0);
+  let f: once fn(bool) -> int = |c: bool| -> int {
+    if c {
+      free(a);
+    }
+    5
+  };
+  println(f(false));
+}

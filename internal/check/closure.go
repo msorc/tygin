@@ -73,11 +73,11 @@ type closureCtx struct {
 	// borrowed as in an 'own fn'.
 	kind string
 	caps map[string]*binding
-	list []*binding // captured, in order of first use
+	list []*binding // captured, in the order the body names them
 	// src maps a captured linear value to the outer binding it moves out
 	// of when the closure is built.
 	src map[*binding]*binding
-	// mut names the captures the body assigns (mutCaptures): state the
+	// mut names the captures the body assigns (freeNames): state the
 	// closure keeps between calls.
 	mut map[string]bool
 	// writes names the captures the body writes in place (writtenCaptures:
@@ -86,17 +86,19 @@ type closureCtx struct {
 	// state are the captured linear values the closure keeps and changes
 	// between calls: owned by the body, and alive again at every return.
 	state map[*binding]bool
+	// entry is each capture's type at the start of every call.
+	entry map[*binding]Ty
 }
 
 // writtenCaptures are the names the body may write in place without
 // declaring them: 'a[i] = v', 'r.f = v', try_set/replace, and arguments
 // of calls that may write what they borrow (a function that writes its
 // '&' parameter, or a function value: any function may stand behind it).
-func (c *checker) writtenCaptures(e *syntax.ClosureE, outer *fstate) map[string]bool {
+func (c *checker) writtenCaptures(e *syntax.ClosureE, free []*freeName, outer *fstate) map[string]bool {
 	local := syntax.DeclLocals(&syntax.FnDecl{Params: e.Params, Body: e.Body})
 	out := map[string]bool{}
 	c.assignedIn(e.Body, out)
-	walkExpr(e.Body, func(x syntax.Expr) {
+	walkWrites(e.Body, func(x syntax.Expr) {
 		call, ok := x.(*syntax.CallE)
 		if !ok {
 			return
@@ -109,10 +111,15 @@ func (c *checker) writtenCaptures(e *syntax.ClosureE, outer *fstate) map[string]
 			}
 		}
 	})
-	for n := range local {
-		delete(out, n)
+	// A name that is also bound inside may be written there only: it is
+	// taken for state all the same, which promises less.
+	taken := map[string]bool{}
+	for _, n := range free {
+		if out[n.name] {
+			taken[n.name] = true
+		}
 	}
-	return out
+	return taken
 }
 
 // keepsState reports whether the closure changes what it captured
@@ -138,6 +145,10 @@ func (fs *fstate) stateKept(pos diag.Pos, how string) {
 		return
 	}
 	for _, b := range cc.list {
+		if cc.kind != "once" {
+			fs.stillKept(b, cc.captured(b), cc.entry[b], b.ty, pos, "the closure changes '%s' in a way its next call does not see", // kept.go
+				"write or assign it directly in the closure")
+		}
 		if !cc.state[b] || fs.lenient[b] {
 			continue
 		}
@@ -242,53 +253,40 @@ func (c *checker) namedHoldsLinFn(name string, seen map[string]bool) bool {
 	return false
 }
 
-// mutCaptures are the names the closure body assigns ('x = e;') without
-// declaring them: captured 'var's whose copy the closure changes.
-func mutCaptures(e *syntax.ClosureE) map[string]bool {
-	local := syntax.DeclLocals(&syntax.FnDecl{Params: e.Params, Body: e.Body})
-	out := map[string]bool{}
-	walkExpr(e.Body, func(x syntax.Expr) {
-		if b, ok := x.(*syntax.BlockE); ok {
-			for _, s := range b.Stmts {
-				if a, ok := s.(*syntax.AssignS); ok && !a.Ghost && !local[a.Name] {
-					out[a.Name] = true
-				}
+// captureAll captures every name the body takes from around it, before
+// the body is checked. Doing it at the first use instead would make the
+// values of a capture differ by path: one first used inside a branch or a
+// loop would be unknown to the join around it, and the facts about its
+// type would hold on that path only.
+func (cc *closureCtx) captureAll(fs *fstate, free []*freeName) {
+	for _, n := range free {
+		if n.called {
+			// Only a function value is called by a local's name.
+			ob := cc.outer.lookupBinding(n.name)
+			if ob == nil {
+				continue
+			}
+			switch ob.ty.(type) {
+			case TyFn, TyErr:
+			default:
+				continue
 			}
 		}
-	})
-	return out
+		cc.capture(fs, n.name)
+	}
+}
+
+// captured is the type b's value had where the closure is written.
+func (cc *closureCtx) captured(b *binding) Ty {
+	if ob := cc.outer.lookupBinding(b.name); ob != nil {
+		return ob.ty
+	}
+	return b.ty
 }
 
 // onceOwned are the linear values a 'once fn' body owns and has not
-// used up: those captured so far, and those it names later (captured
-// now, so an early return can say they would leak).
+// used up.
 func (cc *closureCtx) onceOwned(fs *fstate) []*binding {
-	local := syntax.DeclLocals(&syntax.FnDecl{Params: cc.e.Params, Body: cc.e.Body})
-	var names []string
-	seen := map[string]bool{}
-	walkExpr(cc.e.Body, func(x syntax.Expr) {
-		name := ""
-		switch x := x.(type) {
-		case *syntax.VarE:
-			name = x.Name
-		case *syntax.CallE: // a captured function value, called
-			if x.Field == nil {
-				name = x.Name
-			}
-		}
-		if name != "" && !local[name] && !seen[name] {
-			seen[name] = true
-			names = append(names, name)
-		}
-	})
-	for _, n := range names {
-		if _, done := cc.caps[n]; done {
-			continue
-		}
-		if ob := cc.outer.lookupBinding(n); ob != nil && isLinear(ob.ty) && !ob.ghost {
-			cc.capture(fs, n)
-		}
-	}
 	var out []*binding
 	for _, b := range cc.list {
 		if fs.mustUse(b) {
@@ -351,7 +349,9 @@ func firstAssign(body syntax.Expr, name string, def diag.Pos) diag.Pos {
 }
 
 // capture is lookupBinding's fallback in a closure body: a local of
-// the enclosing function, captured on first use (nil if there is none).
+// the enclosing function (nil if there is none). captureAll has captured
+// what the body's code names; only a name in a type annotation is
+// captured here.
 func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 	if b, ok := cc.caps[name]; ok {
 		return b
@@ -399,6 +399,9 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 			// length or indices).
 			cc.state[b] = true
 			fs.havoc(b, cc.mut[name])
+			fw := map[string]map[string]bool{}
+			fieldWritesIn(cc.e.Body, fw)
+			fs.havocFields(b, fw[name]) // a field write may have changed indices
 		default:
 			// Kept by the closure for every call: the body borrows it.
 			b.borrowed, b.lent, b.view = true, true, true
@@ -406,6 +409,7 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 		cc.src[b] = ob
 	}
 	cc.list = append(cc.list, b)
+	cc.entry[b] = b.ty
 	return b
 }
 
@@ -845,8 +849,15 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 // signature cs, starting from the facts where it is written, and
 // returns the body's type. Its errors become the enclosing function's.
 func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet bool, kind string) (body Ty) {
+	free := freeNames(e)
+	fs.markIters(e.Body) // writtenCaptures sees the 'next's of loops
 	cc := &closureCtx{outer: fs, e: e, ty: t, kind: kind, caps: map[string]*binding{}, src: map[*binding]*binding{},
-		mut: mutCaptures(e), writes: fs.c.writtenCaptures(e, fs), state: map[*binding]bool{}}
+		mut: map[string]bool{}, writes: fs.c.writtenCaptures(e, free, fs), state: map[*binding]bool{}, entry: map[*binding]Ty{}}
+	for _, n := range free {
+		if n.assigned {
+			cc.mut[n.name] = true
+		}
+	}
 	in := &fstate{c: fs.c, sig: cs, consumed: map[*binding]diag.Pos{}, clo: cc,
 		checked: fs.checked, trusted: fs.trusted,
 		vars: append([]*static.Var(nil), fs.vars...), hyps: append([]static.Term(nil), fs.hyps...)}
@@ -876,6 +887,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 		for _, h := range cs.Hyps {
 			in.assume(h)
 		}
+		cc.captureAll(in, free)
 		var params []*binding
 		for i, p := range cs.Params {
 			b := in.bind(p.Name, p.Ty, p.Borrow, e.Params[i].Pos)

@@ -1613,7 +1613,7 @@ func (fs *fstate) inScope(b *binding) bool {
 			return true
 		}
 	}
-	return false
+	return fs.clo != nil && fs.clo.caps[b.name] == b
 }
 
 func (fs *fstate) block(e *syntax.BlockE) Ty {

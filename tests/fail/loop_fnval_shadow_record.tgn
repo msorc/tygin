@@ -1,0 +1,24 @@
+// expect: assertion may not hold
+// The same for a record's field.
+type r {
+  x: int,
+  y: int,
+}
+impl r {
+  fn mk() -> r ensures result.x == 1 = r { x: 1, y: 2 }
+}
+fn wr(a: &r) -> int {
+  a.x = 9;
+  0
+}
+fn main() {
+  let f = 5;
+  let a = mk();
+  println(f);
+  for i in 0..2 {
+    let f: fn(&r) -> int = wr;
+    println(f(a));
+  }
+  assert a.x == 1;
+  free(a);
+}

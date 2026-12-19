@@ -1,0 +1,16 @@
+// expect: assertion may not hold
+// So is one by the function that the row is lent to.
+fn wr(a: &arr(int, n)) {
+  if n > 0 {
+    a[0] = 9;
+  }
+}
+fn main() {
+  var g = arr_empty[T = arr(int)](2);
+  g = arr_push(g, arr_new(3, 0));
+  let t = (g, 1);
+  wr(t.0[0]);
+  assert t.0[0][0] == 0;
+  let (a, b) = t;
+  free(a);
+}

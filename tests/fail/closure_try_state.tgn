@@ -1,0 +1,21 @@
+// expect: array index may be out of bounds
+// A loop in a closure forgets the captured state that it reassigns.
+fn g(x: int) -> option[int] = if x > 0 { Some(x) } else { None }
+fn main() {
+  var t = arr_new(3, 0);
+  let f: own fn(int) -> option[int] = |c: int| -> option[int] {
+    free(t);
+    t = arr_new(3, 0);
+    for i in 0..2 {
+      free(t);
+      t = arr_new(1, 0);
+      let y = g(c)?;
+      free(t);
+      t = arr_new(3, 0);
+    }
+    Some(t[2])
+  };
+  match f(0) { Some(x) => println(x), None => println("none") }
+  match f(1) { Some(x) => println(x), None => println("none") }
+  free(f);
+}

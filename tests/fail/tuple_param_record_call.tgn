@@ -1,0 +1,21 @@
+// expect: assertion may not hold
+// The same for a write one call further down.
+type r {
+  k: int,
+}
+impl r {
+  fn mk(k: int) -> r ensures result.k == k { r { k: k } }
+}
+fn w(z: &r) {
+  z.k = 5;
+}
+fn wr(z: &(r, int)) {
+  w(z.0);
+}
+fn main() {
+  let a = (mk(1), 1);
+  wr(a);
+  assert a.0.k == 1;
+  let (b, c) = a;
+  free(b);
+}

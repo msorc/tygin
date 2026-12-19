@@ -1,6 +1,7 @@
 package check
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/msorc/tygin/internal/diag"
@@ -511,4 +512,163 @@ func rangeBounds(name string, lo, hi, k static.Term, k1 int64, rev bool) forBoun
 		startNote: "when the loop starts '" + name + "' is the upper bound minus one, " + last.String(),
 		step:      "smaller by " + k.String(),
 	}
+}
+
+// A 'for x in it' over an iterator calls 'next(it)', which writes it, but
+// is rewritten into that call only when its body is checked. What looks
+// for writes in the syntax before that (loop heads, closures,
+// computeWrites) goes through walkWrites, which shows it the call; the
+// loops that need one are marked first (ForS.Next).
+
+// walkWrites is walkExpr, with the calls of 'next' that the loops over
+// iterators inside e stand for.
+func walkWrites(e syntax.Expr, f func(syntax.Expr)) {
+	walkExpr(e, func(x syntax.Expr) {
+		f(x)
+		if b, ok := x.(*syntax.BlockE); ok {
+			for _, s := range b.Stmts {
+				if l, ok := s.(*syntax.ForS); ok && l.Iter != nil {
+					for _, next := range l.Next {
+						f(&syntax.CallE{Node: syntax.Node{Pos: l.Pos}, Name: next, Args: []syntax.Expr{l.Iter}})
+					}
+				}
+			}
+		}
+	})
+}
+
+// markIters sets ForS.Next of the loops inside e. nexts gives the 'next'
+// methods that a loop over the place root.path may call; known is false
+// when it cannot tell (the mark stays).
+func markIters(e syntax.Expr, nexts func(root string, path []string) (names []string, known bool)) {
+	walkExpr(e, func(x syntax.Expr) {
+		b, ok := x.(*syntax.BlockE)
+		if !ok {
+			return
+		}
+		for _, s := range b.Stmts {
+			l, ok := s.(*syntax.ForS)
+			if !ok || l.Iter == nil {
+				continue
+			}
+			root, path := fieldPath(l.Iter)
+			if root == nil {
+				continue
+			}
+			if names, known := nexts(root.Name, path); known {
+				l.Next = names
+			}
+		}
+	})
+}
+
+// iterNexts are the 'next' methods of the traits that make iterators
+// (iterTrait).
+func (c *checker) iterNexts() []string {
+	var out []string
+	for _, tr := range c.traitNames() {
+		if bareMethod(tr) == "Iter" && c.traits[tr].methods[c.qualifiedMethod(tr, "next")] != nil {
+			out = append(out, c.qualifiedMethod(tr, "next"))
+		}
+	}
+	return out
+}
+
+// markParamIters marks, for computeWrites, the loops over what a function
+// borrows. Only written types are known yet: a type parameter, or a part
+// that cannot be told, counts as an iterator.
+func (c *checker) markParamIters(prog *syntax.Program) {
+	all := c.iterNexts()
+	if len(all) == 0 {
+		return
+	}
+	iters := map[string]bool{} // the types with such a 'next'
+	for _, d := range prog.Decls {
+		if n, ok := d.For.(*syntax.TNamed); ok {
+			for _, next := range all {
+				iters[baseName(n.Name)] = iters[baseName(n.Name)] || baseName(d.Name) == next
+			}
+		}
+	}
+	fields := map[string][]syntax.FieldDecl{}
+	for _, t := range prog.Types {
+		fields[t.Name] = t.Fields
+	}
+	declared := map[string]bool{"text": true}
+	for _, e := range prog.Enums {
+		declared[e.Name] = true
+	}
+	var iterates func(t syntax.TypeExpr, path []string) bool
+	iterates = func(t syntax.TypeExpr, path []string) bool {
+		if r, ok := t.(*syntax.TRef); ok {
+			t = r.Inner
+		}
+		if len(path) == 0 {
+			switch t := t.(type) {
+			case *syntax.TArr:
+				return false
+			case *syntax.TNamed:
+				_, rec := fields[baseName(t.Name)]
+				return iters[baseName(t.Name)] || !rec && !declared[baseName(t.Name)]
+			}
+			return true
+		}
+		switch t := t.(type) {
+		case *syntax.TNamed:
+			for _, f := range fields[baseName(t.Name)] {
+				if f.Name == path[0] {
+					return iterates(f.Ty, path[1:])
+				}
+			}
+		case *syntax.TTuple:
+			for i, e := range t.Elems {
+				if strconv.Itoa(i) == path[0] {
+					return iterates(e, path[1:])
+				}
+			}
+		}
+		return true
+	}
+	for _, d := range prog.Decls {
+		markIters(d.Body, func(root string, path []string) ([]string, bool) {
+			for _, p := range d.Params {
+				if p.Name == root {
+					if iterates(p.Ty, path) {
+						return all, true
+					}
+					return nil, true
+				}
+			}
+			return nil, false
+		})
+	}
+}
+
+// markIters marks the loops inside e over what is bound here, by its type.
+// A name that is not bound here is one e binds itself: what e writes into
+// it is gone after e.
+func (fs *fstate) markIters(e syntax.Expr) {
+	markIters(e, func(root string, path []string) ([]string, bool) {
+		b := fs.lookupOwn(root)
+		if b == nil {
+			return nil, false
+		}
+		t := b.ty
+		for _, f := range path {
+			if tt, ok := t.(TyTup); ok {
+				k, err := strconv.Atoi(f)
+				if err != nil || k >= len(tt.Elems) {
+					return nil, false
+				}
+				t = tt.Elems[k]
+			} else if t = fs.typeAt(t, []string{f}); t == nil {
+				return nil, false
+			}
+		}
+		tr := fs.c.iterTrait(t)
+		if tr == "" {
+			return nil, true
+		}
+		return []string{fs.c.qualifiedMethod(tr, "next")}, true
+	})
 }

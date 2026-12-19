@@ -166,6 +166,7 @@ func (fs *fstate) recovering(node syntax.Expr, binds []boundName, f func()) (ok 
 func (fs *fstate) poisonAfter(node syntax.Expr, binds []boundName) {
 	if node != nil {
 		fs.lenientIn(node)
+		fs.markIters(node)
 		assigned, re := map[string]bool{}, map[string]bool{}
 		fs.c.assignedIn(node, assigned)
 		reassignedIn(node, re)

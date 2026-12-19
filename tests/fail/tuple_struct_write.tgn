@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+// A field of a struct in a tuple's array part.
+extern struct p {
+  x: int,
+  y: int,
+}
+fn main() {
+  var g = arr_new(2, p { x: 1, y: 2 });
+  let t = (g, 1);
+  t.0[0].x = 5;
+  assert t.0[0].x == 1;
+  let (a, b) = t;
+  free(a);
+}

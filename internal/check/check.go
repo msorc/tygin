@@ -282,6 +282,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if len(errs) > 0 {
 		return errs
 	}
+	c.markParamIters(prog)                         // forin.go
 	c.writeSets = computeWrites(prog.Decls, false) // after impls get their names
 	c.dataWrites = computeWrites(prog.Decls, true)
 	c.fieldWrites = computeFieldWrites(prog.Decls, c.writeSets)
@@ -1123,12 +1124,13 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 // it borrowed and may write to their current contents: the function
 // returns here.
 func (fs *fstate) assumePosts() {
+	fs.paramsKept()
 	for i, p := range fs.sig.Params {
 		if a, ok := fs.params[i].ty.(TyArr); ok && p.Post != nil {
 			fs.assume(static.Eq(p.Post, a.Data))
 		}
 		if t, ok := fs.params[i].ty.(TyTup); ok && p.PostIdx != nil {
-			for j, l := range tupLeaves(t, "") {
+			for j, l := range fs.c.tupLeaves(t, "") {
 				if v := p.PostIdx[j]; v != nil {
 					fs.assume(static.Eq(v, l.term))
 				}

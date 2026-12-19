@@ -589,7 +589,8 @@ dropped. Loops havoc only the parts they write. A `&(..)` parameter is
 passed by pointer and treated like a borrowed record whose fields are
 the parts: each written leaf (a scalar, an array's contents) gets a
 post-state named `p.0` in `ensures`, `old(p.0)` its value on entry, and
-an indexed part keeps its value, because the caller's type holds it.
+an indexed part keeps its value, because the caller's type holds it. The
+slots of a record part are leaves too, but `ensures` cannot name them.
 
 Everywhere else a tuple stands for the record it would be with fields
 `0`, `1`, ...: as a record field or a payload, its parts are fields
@@ -1414,9 +1415,14 @@ the type its annotations spell. Its body gets an fstate of its own that
 starts from the facts at that point, assumes the type's `requires` and
 proves its `ensures`, so a closure is a refinement proved by checking
 the body rather than by comparing contracts. Names the body does not
-bind fall through to the enclosing function and are captured on first
-use: a copy of the value, with the index terms (and so the facts) it has
-there, which the body cannot assign. Callers see only the type: the
+bind fall through to the enclosing function and are captured: a copy of
+the value, with the index terms (and so the facts) it has there, which
+the body cannot assign. The names are collected from the syntax
+(`check/freenames.go`) and all captured before the body is checked.
+Capturing at the first use instead gave the captures of one branch or
+one iteration no value in the others: joins and loop heads did not see
+that such a capture had changed, so a length from one arm could be used
+in the other. Callers see only the type: the
 captured facts never leak through it, which keeps function types closed
 and comparable by spelling. Calls in a closure body count as calls of
 the enclosing function (call graph edges, checked with its `decreases`
@@ -1650,7 +1656,16 @@ current value. A `while` proves the invariant on entry, havocs every var
 the body assigns (fresh values, lengths and contents), assumes the
 invariant, checks the body under the condition, re-proves the invariant
 and the measure step, and keeps only `!cond` and the invariant
-afterwards. `break` records its path's facts and `continue` proves the
+afterwards. The write analyses are syntactic, so what a loop head, the
+next call of a closure or a caller keeps rests on a list of all the ways
+to write. That list had gaps (a method name shared by two impls, rows in
+a tuple, `for x in it` as a hidden `next(it)`), and each gap was a false
+fact. So what is kept is also checked, as an invariant
+(`check/kept.go`): where the iteration, the closure's call or the
+function ends, an index that was kept and is not the same term any more
+must be proved equal to it. The terms differ only where an analysis
+missed a write, so this costs no solver query in programs it got right.
+`break` records its path's facts and `continue` proves the
 invariant; after the loop a fresh exit index picks the normal exit or one
 of the breaks. `for i in lo..hi` is the same machinery with an immutable
 counter and an implicit measure; `rev` and `step k` only change the

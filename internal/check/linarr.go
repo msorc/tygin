@@ -148,8 +148,15 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 // whose invariants are proved again).
 func (fs *fstate) replaceCopy(e *syntax.CallE, root *binding, parts []string, i static.Term, vt Ty, display string) Ty {
 	arr := e.Args[0]
+	_, isField := arr.(*syntax.FieldE)
+	if isField && root != nil {
+		sb, rest, commit := fs.intoTuple(root, parts)
+		defer commit()
+		root, parts = sb, rest
+		isField = len(parts) > 0 // else the array is a part of a tuple
+	}
 	var cur TyArr
-	if fe, ok := arr.(*syntax.FieldE); ok {
+	if fe, ok := arr.(*syntax.FieldE); ok && isField {
 		t, ok := fs.fieldPlace(fe).(TyArr)
 		if !ok {
 			return TyErr{}
@@ -167,7 +174,7 @@ func (fs *fstate) replaceCopy(e *syntax.CallE, root *binding, parts []string, i 
 		return old
 	}
 	v := fs.stored(cur, vt)
-	if _, isField := arr.(*syntax.FieldE); isField {
+	if isField {
 		before, ok := root.ty.(TyRec)
 		if !ok {
 			return old

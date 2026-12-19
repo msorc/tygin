@@ -1,0 +1,13 @@
+// expect: assertion may not hold
+// A function that walks an iterator it borrows moves it.
+import "std/iter"
+fn eat(it: &range_iter) {
+  for x in it {
+  }
+}
+fn main() {
+  let it = iter_range(0, 5);
+  eat(it);
+  assert it.pos == 0;
+  free(it);
+}

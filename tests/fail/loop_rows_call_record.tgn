@@ -1,0 +1,31 @@
+// expect: assertion may not hold
+// The same for the rows of a record's array.
+type r {
+  g: arr(arr(int)),
+  k: int,
+}
+impl r {
+  fn mk() -> r
+    ensures len(result.g) == 1 && len(result.g[0]) == 2 && result.g[0][0] == 0 && result.k == 1
+  {
+    let g = arr_empty[T = arr(int)](1);
+    r { g: arr_push(g, arr_new(2, 0)), k: 1 }
+  }
+}
+fn hit(a: &r) {
+  if len(a.g) > 0 {
+    if len(a.g[0]) > 0 {
+      a.g[0][0] = 4;
+    }
+  }
+}
+fn main() {
+  let a = mk();
+  for i in 0..2 {
+    hit(a);
+  }
+  assert a.k == 1;
+  assert len(a.g[0]) == 2;
+  assert a.g[0][0] == 0;
+  free(a);
+}

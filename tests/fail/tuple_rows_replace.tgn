@@ -1,0 +1,12 @@
+// expect: assertion may not hold
+// A replaced row has a new length.
+fn main() {
+  var g = arr_empty[T = arr(int)](2);
+  g = arr_push(g, arr_new(3, 0));
+  let t = (g, 1);
+  let o = replace(t.0, 0, arr_new(1, 0));
+  free(o);
+  assert len(t.0[0]) == 3;
+  let (a, b) = t;
+  free(a);
+}

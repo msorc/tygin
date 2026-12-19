@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+// 'replace' writes into a tuple's part.
+fn main() {
+  let t = (arr_new(3, 0), 1);
+  let o = replace(t.0, 0, 7);
+  assert t.0[0] == 0;
+  let (a, b) = t;
+  free(a);
+}

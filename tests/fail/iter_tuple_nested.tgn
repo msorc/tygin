@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+// The inner loop moves the iterator in 't'.
+import "std/iter"
+fn main() {
+  let t = (iter_range(0, 5), 1);
+  for i in 0..2 {
+    for x in t.0 {
+      println(x);
+    }
+  }
+  assert t.0.pos == 0;
+  let (it, k) = t;
+  free(it);
+}

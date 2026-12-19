@@ -134,10 +134,8 @@ fn main() {
 }
 ```
 
-Keep to this shape: a function takes the state and gives it back, and the
-closure assigns it once, outside every `if` and `match`
-([why](../limitations.md#generics-traits-and-functions)). Such a function can be
-tested without a network, too. A slow handler holds up all the others here,
+In this shape a function takes the state and gives it back, and the closure
+only keeps it, so the function can be tested without a network. A slow handler holds up all the others here,
 while reading requests and sending responses go on side by side.
 
 ## The server

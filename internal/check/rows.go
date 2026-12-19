@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 
@@ -175,8 +176,16 @@ func (fs *fstate) storeRow(arr syntax.Expr, root *binding, a TyArr, i, x static.
 		root.ty = fs.named(root.name, cur, len(fs.vars))
 		return old
 	case *syntax.FieldE:
-		before, ok := root.ty.(TyRec)
 		_, parts := fieldPath(y)
+		root, parts, commit := fs.intoTuple(root, parts)
+		defer commit()
+		if cur, ok := root.ty.(TyArr); ok && cur.Data != nil && len(parts) == 0 {
+			old := fs.readElem(cur, i, display) // the array is a part of a tuple
+			cur.Data = static.Store(cur.Data, i, x)
+			root.ty = fs.named(root.name, cur, len(fs.vars))
+			return old
+		}
+		before, ok := root.ty.(TyRec)
 		if !ok {
 			return fs.elemValue(a.Elem, display)
 		}
@@ -220,19 +229,20 @@ func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static
 		return nil
 	}
 	delete(fs.rowIdx, ie)
-	switch x := ie.Arr.(type) {
-	case *syntax.VarE:
-		b := fs.lookupBinding(x.Name)
-		if b == nil {
-			return nil
-		}
+	inVar := func(b *binding) {
 		cur, ok := b.ty.(TyArr)
 		if !ok || cur.Data == nil || !writtenInside(cur.Data.Sort()) {
-			return nil
+			return
 		}
 		cur.Data = static.Store(cur.Data, i, f(static.Select(cur.Data, i)))
 		b.ty = fs.named(b.name, cur, len(fs.vars))
 		fs.wrote = append(fs.wrote, b)
+	}
+	switch x := ie.Arr.(type) {
+	case *syntax.VarE:
+		if b := fs.lookupBinding(x.Name); b != nil {
+			inVar(b)
+		}
 	case *syntax.FieldE:
 		root, parts := fieldPath(x)
 		var b *binding
@@ -245,6 +255,12 @@ func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static
 			b, parts = fs.elemStandIn(x, "")
 		}
 		if b == nil {
+			return nil
+		}
+		b, parts, commit := fs.intoTuple(b, parts)
+		defer commit()
+		if len(parts) == 0 {
+			inVar(b) // the array is a part of a tuple
 			return nil
 		}
 		before, ok := b.ty.(TyRec)
@@ -388,16 +404,16 @@ func (fs *fstate) replaceInRow(ie *syntax.IndexE, a TyArr, i static.Term, vt Ty,
 
 // rowWritesIn collects the roots written inside e through an element
 // (deep places, which assignedIn leaves out): a[r][i] = v, p.rows[r][i]
-// = v, replace(a[r], i, v), and a[r] passed to a function that may
-// write it. For a two-dimensional array that changes the rows' contents
-// but not their lengths (havocRows).
+// = v, replace(a[r], i, v), and a[r], or a itself, passed to a function
+// that may write it. For a two-dimensional array that changes the rows'
+// contents but not their lengths (havocRows).
 func (c *checker) rowWritesIn(e syntax.Expr, out map[string]bool) {
 	mark := func(x syntax.Expr) {
 		if v := rootVar(x); v != nil && deepPlace(x) {
 			out[v.Name] = true
 		}
 	}
-	walkExpr(e, func(x syntax.Expr) {
+	walkWrites(e, func(x syntax.Expr) {
 		switch x := x.(type) {
 		case *syntax.BlockE:
 			for _, s := range x.Stmts {
@@ -411,8 +427,9 @@ func (c *checker) rowWritesIn(e syntax.Expr, out map[string]bool) {
 			}
 			w := callWrites(c.writeSets, x, baseName)
 			for j, a := range x.Args {
-				if j < len(w) && w[j] {
-					mark(a)
+				// Also the whole array or record: f(g) may write g's rows.
+				if v := rootVar(a); v != nil && j < len(w) && w[j] {
+					out[v.Name] = true
 				}
 			}
 		}
@@ -435,6 +452,14 @@ func (fs *fstate) havocRows(b *binding) {
 		}
 		t.Data = v
 		b.ty = t
+	case TyTup:
+		es := make([]Ty, len(t.Elems))
+		for i, x := range t.Elems {
+			part := &binding{name: fmt.Sprintf("%s.%d", b.name, i), ty: x}
+			fs.havocRows(part)
+			es[i] = part.ty
+		}
+		b.ty = TyTup{es}
 	case TyRec:
 		def := fs.c.recs.at(t.Name)
 		idx := append([]static.Term(nil), t.Idx...)
@@ -462,32 +487,40 @@ func (fs *fstate) havocRows(b *binding) {
 	}
 }
 
+// fnValues tells which calls inside e may be through a function value: a
+// field call, one of a bound local of function type, or one of a name that
+// the function (or e) declares itself, whatever is bound to it here: a
+// 'let f = ...' inside e may hide it.
+func (fs *fstate) fnValues(e syntax.Expr) func(*syntax.CallE) bool {
+	locals := syntax.DeclLocals(&syntax.FnDecl{Body: e})
+	if fs.sig != nil && fs.sig.Decl != nil {
+		for n := range syntax.DeclLocals(fs.sig.Decl) {
+			locals[n] = true
+		}
+	}
+	return func(call *syntax.CallE) bool {
+		if call.Field != nil || locals[call.Name] {
+			return true
+		}
+		if b := fs.lookupBinding(call.Name); b != nil { // a capture
+			_, isFn := b.ty.(TyFn)
+			return isFn
+		}
+		return false
+	}
+}
+
 // fnValueWritesIn adds to out (and deep, for places through an element)
 // the roots of the arguments of every call through a function value
-// inside e (a bound local of function type, a field call, or a local
-// the function declares that is not bound yet, so declared inside e),
-// which may write every argument it borrows (fnval.go). Loop havoc and
-// poisonAfter need it because assignedIn does not see such writes.
+// inside e, which may write every argument it borrows (fnval.go). Loop
+// havoc and poisonAfter need it because assignedIn does not see such
+// writes.
 func (fs *fstate) fnValueWritesIn(e syntax.Expr, out, deep map[string]bool) {
-	var locals map[string]bool // the names the function declares
-	if fs.sig != nil && fs.sig.Decl != nil {
-		locals = syntax.DeclLocals(fs.sig.Decl)
-	}
+	isFn := fs.fnValues(e)
 	walkExpr(e, func(x syntax.Expr) {
 		call, ok := x.(*syntax.CallE)
-		if !ok {
+		if !ok || !isFn(call) {
 			return
-		}
-		if call.Field == nil {
-			if b := fs.lookupBinding(call.Name); b != nil {
-				if _, isFn := b.ty.(TyFn); !isFn {
-					return
-				}
-			} else if locals == nil {
-				return
-			} else if !locals[call.Name] {
-				return // a function, a built-in, a spec fn, old(..)
-			}
 		}
 		for _, a := range call.Args {
 			if v := rootVar(a); v != nil {

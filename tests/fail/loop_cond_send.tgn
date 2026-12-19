@@ -1,0 +1,17 @@
+// expect: send on 'tx', which may have no message left to send
+// The condition sends again in each iteration.
+fn run(tx: sender[int](3)) {
+  while { send(tx, 1); true } {
+  }
+  send(tx, 1);
+  send(tx, 1);
+  close(tx);
+}
+fn main() {
+  let (tx, rx) = channel[T = int, n = 3](3);
+  spawn run(tx);
+  for i in 0..3 invariant len(rx) == 3 - i {
+    println(recv(rx));
+  }
+  close(rx);
+}

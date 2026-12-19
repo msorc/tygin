@@ -1,0 +1,15 @@
+// expect: assertion may not hold
+// A write into a row of a tuple's part is a write into the tuple.
+fn main() {
+  var g = arr_empty[T = arr(int)](2);
+  g = arr_push(g, arr_new(3, 0));
+  let t = (g, 1);
+  for i in 0..2 {
+    if len(t.0) > 0 && len(t.0[0]) > 0 {
+      t.0[0][0] = 5;
+    }
+  }
+  assert t.0[0][0] == 0;
+  let (a, b) = t;
+  free(a);
+}

@@ -1,0 +1,11 @@
+// expect: array index may be out of bounds
+// 'iter_count' walks its '&' parameter, so 'it' has moved.
+import "std/iter"
+fn main() {
+  let it = iter_range(0, 5);
+  let a = arr_new(1, 0);
+  println(iter_count(it));
+  println(a[it.pos]);
+  free(it);
+  free(a);
+}

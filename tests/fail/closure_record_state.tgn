@@ -1,0 +1,20 @@
+// expect: assertion may not hold
+// A field that carries an index of a captured record is state too.
+type pos(v) requires v > 0 {
+  x: int(v),
+}
+impl pos {
+  fn mk() -> pos(3) = pos { x: 3 }
+}
+fn main() {
+  let p = mk();
+  let f: own fn() -> int = || -> int {
+    assert p.x == 3;
+    let r = p.x;
+    p.x = 4;
+    r
+  };
+  println(f());
+  println(f());
+  free(f);
+}

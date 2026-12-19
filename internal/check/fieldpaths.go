@@ -128,7 +128,7 @@ func (w fieldWrites) in(e syntax.Expr, locals map[string]bool, found func(root, 
 			found(root.Name, joinPath(parts, q))
 		}
 	}
-	walkExpr(e, func(x syntax.Expr) {
+	walkWrites(e, func(x syntax.Expr) {
 		switch x := x.(type) {
 		case *syntax.BlockE:
 			for _, s := range x.Stmts {

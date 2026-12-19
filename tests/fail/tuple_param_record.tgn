@@ -1,0 +1,18 @@
+// expect: assertion may not hold
+// A field of a record inside a borrowed tuple: callers forget it.
+type r {
+  k: int,
+}
+impl r {
+  fn mk(k: int) -> r ensures result.k == k { r { k: k } }
+}
+fn wr(z: &(r, int)) {
+  z.0.k = 5;
+}
+fn main() {
+  let a = (mk(1), 1);
+  wr(a);
+  assert a.0.k == 1;
+  let (b, c) = a;
+  free(b);
+}

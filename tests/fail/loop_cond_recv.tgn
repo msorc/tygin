@@ -1,0 +1,10 @@
+// expect: recv on 'rx', which may have no message left to receive
+// The condition receives again in each iteration.
+fn main() {
+  let (tx, rx) = channel[T = int, n = 1](1);
+  send(tx, 1);
+  close(tx);
+  while recv(rx) > 0 {
+  }
+  close(rx);
+}

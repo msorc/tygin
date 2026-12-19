@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+// A part of an element of a tuple's array part.
+fn main() {
+  let t = (arr_new(3, (0, 1)), 1);
+  t.0[0].1 = 7;
+  assert t.0[0].1 == 1;
+  let (a, b) = t;
+  free(a);
+}

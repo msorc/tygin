@@ -1,0 +1,19 @@
+// expect: assertion may not hold
+// The 'f' called in the loop is a function value, which may write 'a'.
+fn wr(a: &arr(int, n)) -> int {
+  if n > 0 {
+    a[0] = 9;
+  }
+  0
+}
+fn main() {
+  let f = 5;
+  let a = arr_new(3, 0);
+  println(f);
+  for i in 0..2 {
+    let f: fn(&arr(int)) -> int = wr;
+    println(f(a));
+  }
+  assert a[0] == 0;
+  free(a);
+}

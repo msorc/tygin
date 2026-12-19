@@ -1,0 +1,30 @@
+// expect: assertion may not hold
+// A loop forgets what any method of the name it calls writes.
+type r {
+  x: int,
+}
+type q {
+  x: int,
+}
+impl r {
+  fn mkr() -> r ensures result.x == 1 = r { x: 1 }
+  fn put(a: &r) {
+    a.x = 9;
+  }
+}
+impl q {
+  fn mkq() -> q ensures result.x == 1 = q { x: 1 }
+  fn put(a: &q) {}
+}
+fn main() {
+  let a = mkr();
+  let b = mkq();
+  for i in 0..2 {
+    put(a);
+    a.put();
+    b.put();
+  }
+  assert a.x == 1;
+  free(a);
+  free(b);
+}

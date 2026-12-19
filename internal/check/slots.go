@@ -1670,7 +1670,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			// A borrowed tuple: its free leaves get the post-states.
 			upd := map[int]static.Term{}
 			byPath := map[string]static.Term{}
-			for j, l := range tupLeaves(pt, "") {
+			for j, l := range fs.c.tupLeaves(pt, "") {
 				pv := p.PostIdx[j]
 				if pv == nil {
 					continue
@@ -1691,7 +1691,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			}
 			if b != nil && len(parts) == 0 {
 				if cur, ok := b.ty.(TyTup); ok {
-					b.ty = setLeaves(cur, upd)
+					b.ty = fs.c.setLeaves(cur, upd)
 					fs.wrote = append(fs.wrote, b)
 				}
 			}

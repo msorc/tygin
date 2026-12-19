@@ -1,0 +1,19 @@
+// expect: assertion may not hold
+// A function value called in a loop may write the part it borrows.
+fn wr(a: &arr(int, n)) -> int {
+  if n > 0 {
+    a[0] = 9;
+  }
+  0
+}
+fn main() {
+  let f: fn(&arr(int)) -> int = wr;
+  let t = (arr_new(3, 0), 1);
+  assert t.0[0] == 0;
+  for i in 0..2 {
+    println(f(t.0));
+  }
+  assert t.0[0] == 0;
+  let (a, b) = t;
+  free(a);
+}

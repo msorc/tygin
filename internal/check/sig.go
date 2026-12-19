@@ -1000,7 +1000,9 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 		if t, ok := p.Ty.(TyTup); ok && p.Borrow {
 			names["old "+p.Name] = c.tupSym(t)
 			if p.PostIdx != nil {
-				names[p.Name] = c.tupSym(postTup(p))
+				post := c.postTup(p)
+				names[p.Name] = c.tupSym(post)
+				s.Ens = append(s.Ens, c.partInvariants(post)...)
 			}
 		}
 		// The same for the arrays inside a borrowed record, which the

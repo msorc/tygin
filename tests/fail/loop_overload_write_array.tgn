@@ -1,0 +1,32 @@
+// expect: assertion may not hold
+// The same for the contents of a record's array.
+type r {
+  x: arr(int),
+}
+type q {
+  x: int,
+}
+impl r {
+  fn mkr() -> r ensures len(result.x) == 3 && result.x[0] == 1 =
+    r { x: arr_new(3, 1) }
+  fn put(a: &r) {
+    if len(a.x) > 0 {
+      a.x[0] = 9;
+    }
+  }
+}
+impl q {
+  fn mkq() -> q ensures result.x == 1 = q { x: 1 }
+  fn put(a: &q) {}
+}
+fn main() {
+  let a = mkr();
+  let b = mkq();
+  for i in 0..2 {
+    put(a);
+    b.put();
+  }
+  assert a.x[0] == 1;
+  free(a);
+  free(b);
+}

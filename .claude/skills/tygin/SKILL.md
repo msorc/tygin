@@ -682,8 +682,7 @@ the file's line). See
   `http_query_int(r, "page", 1)?`, `json_object().json_with("id", JInt(id))`.
   Serve with `http_run(l, http_options_new(), handler)`; with state,
   `http_run_state(l, o, closure)`, where the closure only does `let (next, a)
-  = answer(s, r); s = next; a`: never assign captured state inside an `if`
-  or `match` (a hole in the checker). Client: `http_get(url)`,
+  = answer(s, r); s = next; a`. Client: `http_get(url)`,
   `http_send(http_request_new("POST", url).http_with_json(v),
   http_client_new())`. Test a handler by calling it. See
   [references/patterns.md](references/patterns.md#an-http-service).

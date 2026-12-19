@@ -1,0 +1,13 @@
+// expect: 'a' is used up inside the loop, which may run many times
+// A captured value is used up once, not once per iteration.
+fn main() {
+  let a = arr_new(10, 0);
+  let f: once fn(int) -> int = |n: int| -> int {
+    for i in 0..n {
+      free(a);
+    }
+    free(a);
+    5
+  };
+  println(f(2));
+}

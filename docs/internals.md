@@ -31,6 +31,8 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `real.go` | `real(x)` and the proof-only type `real`: exact values of ints and floats, their operators and errors (the terms are in `internal/static/real.go`) |
 | | `fieldpaths.go` | Which fields of a `&` record a function may write, so that a caller keeps the others |
 | | `structarr.go` | Elements of arrays of extern structs: the struct's sort, `a[k].x` in contracts, writes through an element, a whole struct in `same_value` (the solver side is `internal/static/struct.go`) |
+| | `freenames.go` | The names a closure body takes from around it, with those it assigns: what the closure captures, before its body is checked |
+| | `kept.go` | What a loop head, a closure's next call or a caller keeps because the syntactic write analyses found no write to it, proved unchanged at the end of the iteration, call or function |
 | | `tuples.go` | Tuples as places: part reads and writes (`t.0 = v`), tuple stand-ins for writes through parts, loop havoc of written parts, `&(..)` parameters and their post-states, parts of record fields and payloads |
 | | `tuparr.go` | Arrays of tuples: the element type (`RTup`, named by its type text), the struct sort of scalar tuples, reads, writes of parts, calls that write an element, channel messages of tuples |
 | | `valueeq.go` | Structural `==`, `<` and whole-value `same_value` on records and enums as terms over their tracked parts (`valWalk`), and the contract form between named values (`valueView`) |

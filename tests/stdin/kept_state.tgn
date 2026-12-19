@@ -1,0 +1,241 @@
+// What the checker keeps across branches, loops, closures and calls:
+// the valid twins of the closure_*, loop_*, tuple_* and iter_* programs
+// of tests/fail that rest on a stale fact.
+import "std/iter"
+
+type spot(v)
+  requires v > 0
+{
+  x: int(v),
+}
+
+impl spot {
+  fn make_spot() -> spot(3) = spot { x: 3 }
+}
+
+type cell {
+  k: int,
+  items: arr(int),
+}
+
+impl cell {
+  fn make_cell(k: int) -> cell
+    ensures result.k == k && len(result.items) == 2
+  {
+    cell { k: k, items: arr_new(2, k) }
+  }
+
+  fn put(c: &cell, v: int)
+    ensures c.k == v
+  {
+    c.k = v;
+  }
+}
+
+type lamp {
+  on: bool,
+}
+
+impl lamp {
+  fn make_lamp() -> lamp
+    ensures !result.on
+  {
+    lamp { on: false }
+  }
+
+  fn put(c: &lamp, v: bool) {
+    c.on = v;
+  }
+}
+
+enum step {
+  Grow,
+  Read,
+}
+
+fn positive(x: int) -> option[int] = if x > 0 { Some(x) } else { None }
+
+// Each call starts from a length that a branch checks again.
+fn branches() {
+  var a = arr_new(10, 1);
+  let f: own fn(step) -> int = |s: step| -> int {
+    match s {
+      Grow => {
+        free(a);
+        a = arr_new(3, 7);
+        a[2]
+      }
+      Read => if len(a) > 2 { a[2] } else { -1 },
+    }
+  };
+  println(f(Read));
+  println(f(Grow));
+  println(f(Read));
+  free(f);
+}
+
+// The array is written, not replaced: its length is kept in both arms.
+fn same_length() {
+  let a = arr_new(10, 1);
+  let f: own fn(bool) -> int = |c: bool| -> int {
+    if c {
+      a[9] = 5;
+    } else {
+      a[8] = 6;
+    }
+    a[9]
+  };
+  println(f(false));
+  println(f(true));
+  free(f);
+}
+
+// The invariant of captured state is known whichever arm uses it first.
+fn invariant_in_arms() {
+  let p = make_spot();
+  let f: own fn(bool) -> int = |c: bool| -> int {
+    if c {
+      assert p.x > 0;
+      1
+    } else {
+      assert p.x > 0;
+      p.x = 4;
+      2
+    }
+  };
+  println(f(false));
+  println(f(true));
+  free(f);
+}
+
+// A captured value freed on every path, or after the loop.
+fn used_up_once() {
+  let a = arr_new(10, 1);
+  let f: once fn(int) -> int = |n: int| -> int {
+    var s = 0;
+    for i in 0..n
+      invariant 0 <= s && s <= 1
+    {
+      s = a[0] & 1;
+    }
+    if n > 5 {
+      free(a);
+    } else {
+      free(a);
+    }
+    s
+  };
+  println(f(2));
+}
+
+// State replaced in a loop, with the length in its invariant.
+fn replaced_in_loop() {
+  var t = arr_new(3, 4);
+  let f: own fn(int) -> option[int] = |c: int| -> option[int] {
+    free(t);
+    t = arr_new(3, 0);
+    for i in 0..2
+      invariant len(t) == 3
+    {
+      free(t);
+      t = arr_new(1, 0);
+      let y = positive(c)?;
+      free(t);
+      t = arr_new(3, y);
+    }
+    Some(t[2])
+  };
+  for c in 0..2 {
+    match f(c) {
+      Some(x) => println(x),
+      None => println("none"),
+    }
+  }
+  free(f);
+}
+
+// A method of the same name on another type writes nothing of 'a'.
+fn loops() {
+  let a = make_cell(1);
+  let b = make_lamp();
+  let untouched = make_cell(2);
+  for i in 0..2
+    invariant a.k == 1 || a.k == 9
+  {
+    a.put(9);
+    b.put(true);
+  }
+  assert a.k == 1 || a.k == 9;
+  assert untouched.k == 2;
+  println(a.k);
+  free(a);
+  free(b);
+  free(untouched);
+}
+
+fn bump(t: &(cell, int))
+  requires t.1 < 100
+  ensures t.1 == old(t.1) + 1
+{
+  t.0.k = 5;
+  t.1 = t.1 + 1;
+}
+
+// Writes into the parts of a tuple: the other part keeps its value.
+fn tuples() {
+  var g = arr_empty[T = arr(int)](2);
+  g = arr_push(g, arr_new(3, 0));
+  let t = (g, 1);
+  t.0[0][1] = 5;
+  assert t.0[0][1] == 5 && t.0[0][0] == 0;
+  let old_row = replace(t.0, 0, arr_new(1, 8));
+  free(old_row);
+  assert len(t.0[0]) == 1 && t.1 == 1;
+  println(t.0[0][0]);
+  let (rows, one) = t;
+  free(rows);
+  let u = (make_cell(one), 1);
+  bump(u);
+  assert len(u.0.items) == 2 && u.1 == 2;
+  println(u.0.k);
+  let (c, two) = u;
+  free(c);
+  println(two);
+}
+
+fn mixed(a: &arr(int, n)) -> int {
+  var s = 0;
+  for x in a {
+    s = s ^ x ^ 1;
+  }
+  s
+}
+
+// Walking an array moves nothing; walking an iterator moves only it.
+fn walks() {
+  let a = arr_new(2, 3);
+  let it = iter_range(0, 5);
+  for i in 0..2 {
+    for x in a {
+      println(x);
+    }
+    for x in it {
+      println(x);
+    }
+  }
+  println(mixed(a));
+  assert a[0] == 3;
+  free(a);
+  free(it);
+}
+
+fn main() {
+  branches();
+  same_length();
+  invariant_in_arms();
+  used_up_once();
+  replaced_in_loop();
+  loops();
+  tuples();
+  walks();
+}

@@ -1,0 +1,21 @@
+// Tuples that hold linear values are freed with what owns them: the
+// environment of a closure, and a channel that still has messages.
+fn captured() {
+  let t = (arr_new(2, 1), (text_of("a"), 3));
+  let f: own fn() -> int = || t.1.1;
+  println(f());
+  free(f);
+}
+
+fn buffered() {
+  let (tx, rx) = channel[T = (text, arr(int))](4);
+  send(tx, (text_of("a"), arr_new(3, 1)));
+  send(tx, (text_of("b"), arr_new(3, 1)));
+  close(tx);
+  close(rx);
+}
+
+fn main() {
+  captured();
+  buffered();
+}

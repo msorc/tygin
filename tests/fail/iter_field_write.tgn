@@ -1,0 +1,22 @@
+// expect: assertion may not hold
+// A function that walks an iterator in a field moves it.
+import "std/iter"
+type w {
+  r: range_iter,
+  k: int,
+}
+impl w {
+  fn mkw() -> w ensures result.r.pos == 0 && result.k == 1 =
+    w { r: iter_range(0, 5), k: 1 }
+  fn eat(w: &w) {
+    for x in w.r {
+    }
+  }
+}
+fn main() {
+  let it = mkw();
+  eat(it);
+  assert it.k == 1;
+  assert it.r.pos == 0;
+  free(it);
+}

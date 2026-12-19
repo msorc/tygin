@@ -21,7 +21,9 @@ the work that is planned.
   fixed-width parts (`arr((u8, int), n)`: start from `arr_empty` and
   `arr_push`). Indices through `T` do not follow a tuple taken apart
   from a parameter in a generic body (`swap[A, B](p: (A, B))` gives no
-  facts).
+  facts). An `ensures` cannot name a field of a record inside a borrowed
+  tuple (`p.0.count`), so a caller forgets the ones the function writes:
+  borrow the record itself (`f(t.0)`) to state them.
 - **`==`, `<` and `print` on records and enums**
   ([Records](language/records.md)): `<` works only on records (field by
   field; not on payload enums, nor on records with bool, str, array or
@@ -378,12 +380,6 @@ holding an array of records) is not held to it. A
   type without `ensures` tells nothing about the result. `decreases`
   proves termination modulo the values called. A result fn type with
   clauses needs parentheses: `-> (fn(int) -> int ensures result > 0)`.
-- **State in closures, a hole in the checker**: if a closure changes the
-  length or the indices of what it keeps in one branch of an `if` or
-  `match`, the other branches are checked as if it had been changed there
-  too. A program can then verify and still read out of bounds. Assign such
-  state once, outside every branch, from a function that takes it and gives
-  it back ([an example](language/http.md#state)).
 - **Closures**: a copyable `fn` closure captures at most four word-sized
   copyable values (a tuple of them counts one per part); anything more
   makes it an `own fn`. Nothing is known

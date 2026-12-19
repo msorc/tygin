@@ -199,19 +199,37 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	fs.assigns++
 }
 
-// mutables lists the vars in scope, innermost first.
-func (fs *fstate) mutables() []*binding {
+// visibleIn lists the bindings the code in scope sc can name, innermost
+// first: the locals, then what a closure's body captured.
+func (fs *fstate) visibleIn(sc *scope) []*binding {
 	var out []*binding
 	seen := map[string]bool{}
-	for s := fs.scope; s != nil; s = s.up {
-		if seen[s.name] {
-			continue // shadowed
+	add := func(name string, b *binding) {
+		if !seen[name] { // else shadowed
+			seen[name] = true
+			out = append(out, b)
 		}
-		seen[s.name] = true
-		ch, isChan := s.b.ty.(TyChan)
-		_, isTup := s.b.ty.(TyTup)
-		if s.b.mutable || isTup || fs.hasContents(s.b.ty) || (isChan && ch.Count != nil) || fs.reindexable(s.b) {
-			out = append(out, s.b) // arrays and records: their contents change by writes; counted endpoints: their counts; owned records: indices by field writes
+	}
+	for s := sc; s != nil; s = s.up {
+		add(s.name, s.b)
+	}
+	if fs.clo != nil {
+		for _, b := range fs.clo.list {
+			add(b.name, b)
+		}
+	}
+	return out
+}
+
+// mutables lists the bindings in scope whose type may change (a closure's
+// captured state included), innermost first.
+func (fs *fstate) mutables() []*binding {
+	var out []*binding
+	for _, b := range fs.visibleIn(fs.scope) {
+		ch, isChan := b.ty.(TyChan)
+		_, isTup := b.ty.(TyTup)
+		if b.mutable || isTup || fs.hasContents(b.ty) || (isChan && ch.Count != nil) || fs.reindexable(b) {
+			out = append(out, b) // arrays and records: their contents change by writes; counted endpoints: their counts; owned records: indices by field writes
 		}
 	}
 	return out
@@ -227,7 +245,7 @@ func (fs *fstate) reindexable(b *binding) bool {
 // assignedIn collects the names assigned anywhere inside e: vars, and
 // arrays written to directly or by a call that may write them.
 func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
-	walkExpr(e, func(x syntax.Expr) {
+	walkWrites(e, func(x syntax.Expr) {
 		switch x := x.(type) {
 		case *syntax.BlockE:
 			for _, s := range x.Stmts {
@@ -254,7 +272,7 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 					out[v.Name] = true
 				}
 			}
-			w := c.dataWrites[baseName(x.Name)]
+			w := callWrites(c.dataWrites, x, baseName)
 			for j, a := range x.Args {
 				if v := rootVar(a); v != nil && j < len(w) && w[j] && !deepPlace(a) {
 					out[v.Name] = true
@@ -364,7 +382,7 @@ func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 					changed = true
 				}
 			}
-			walkExpr(d.Body, func(x syntax.Expr) {
+			walkWrites(d.Body, func(x syntax.Expr) {
 				switch x := x.(type) {
 				case *syntax.BlockE:
 					for _, s := range x.Stmts {
@@ -589,9 +607,8 @@ func (fs *fstate) jump(pos diag.Pos, cont bool) {
 // outside the loop as it found it: the body may run many times, so it
 // may not use one up (a var array it empties must be refilled).
 func (fs *fstate) loopLinear(l *loopCtx, pos diag.Pos) {
-	for s := l.scope; s != nil; s = s.up {
-		b := s.b
-		if !isLinear(b.ty) || b.borrowed || fs.lookupBinding(s.name) != b || fs.lenient[b] {
+	for _, b := range fs.visibleIn(l.scope) {
+		if !isLinear(b.ty) || b.borrowed || fs.lookupBinding(b.name) != b || fs.lenient[b] {
 			continue
 		}
 		at, now := fs.consumed[b]
@@ -697,9 +714,9 @@ func (fs *fstate) forLoop(s *syntax.ForS) {
 	fs.loopStmt(nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
 }
 
-// loopStmt checks a loop: a 'while' (cond evaluates its condition src) or a
+// loopStmt checks a loop: a 'while' (cond evaluates its condition test) or a
 // 'for' (ctr is its counter, in scope, bound to lo).
-func (fs *fstate) loopStmt(src syntax.Expr, cond func() static.Term, invs []syntax.Expr, decs []syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
+func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syntax.Expr, decs []syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
 	conv := func(e syntax.Expr) static.Term {
 		fs.pure(e)
 		fs.fieldsVisibleIn(e) // fieldvis.go
@@ -721,8 +738,10 @@ func (fs *fstate) loopStmt(src syntax.Expr, cond func() static.Term, invs []synt
 	// 2. Forget what the loop may change, keeping the invariant.
 	line := fs.lastBirth().line
 	fs.born(line, bornLoop)
+	fs.markIters(body)
 	names := map[string]bool{}
 	fs.c.assignedIn(body, names)
+	fs.c.assignedIn(test, names) // it may send and receive
 	re := map[string]bool{}
 	reassignedIn(body, re)
 	fw := map[string]map[string]bool{}
@@ -731,8 +750,10 @@ func (fs *fstate) loopStmt(src syntax.Expr, cond func() static.Term, invs []synt
 	fs.c.rowWritesIn(body, rw)
 	fs.fnValueWritesIn(body, names, rw)
 	sw := fs.slotWritesIn(body)
-	tw := fs.c.tupleWritesIn(body)
+	tw := fs.tupleWritesIn(body)
+	entryTy := map[*binding]Ty{} // what each var was before the loop
 	for _, b := range fs.mutables() {
+		entryTy[b] = b.ty
 		if t, isTup := b.ty.(TyTup); isTup && names[b.name] && !re[b.name] {
 			b.ty = fs.havocParts(b.name, t, tw[b.name]) // only the parts written (tuples.go)
 			continue
@@ -758,6 +779,10 @@ func (fs *fstate) loopStmt(src syntax.Expr, cond func() static.Term, invs []synt
 		fs.assume(conv(inv))
 	}
 	start := copyConsumed(fs.consumed)
+	loopTy := map[*binding]Ty{} // each var at the loop head, before the condition
+	for b := range entryTy {
+		loopTy[b] = b.ty
+	}
 	var c static.Term
 	if ctr != nil {
 		c = ctr.cond(iv)
@@ -782,8 +807,8 @@ func (fs *fstate) loopStmt(src syntax.Expr, cond func() static.Term, invs []synt
 	}
 	var better syntax.Expr // a measure to suggest if these fail (howto.go)
 	var betterAt static.Term
-	if src != nil && len(decs) > 0 {
-		better = measureFor(src, body)
+	if test != nil && len(decs) > 0 {
+		better = measureFor(test, body)
 		betterAt = fs.tryMeasure(better)
 	}
 	headTy := make([]Ty, len(muts)) // each var at the start of the iteration
@@ -815,6 +840,12 @@ func (fs *fstate) loopStmt(src syntax.Expr, cond func() static.Term, invs []synt
 		for _, inv := range invs {
 			fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",
 				append([]string{"it must hold again at the end of every iteration" + at}, notes...)...)
+		}
+		for _, b := range muts {
+			if ctr == nil || b != ctr.b {
+				fs.stillKept(b, entryTy[b], loopTy[b], b.ty, body.Pos, "the loop body changes '%s' in a way its start does not see", // kept.go
+					"write or assign it directly in the body"+at)
+			}
 		}
 		if len(decs) > 0 {
 			var after []static.Term

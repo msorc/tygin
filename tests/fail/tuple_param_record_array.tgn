@@ -1,0 +1,25 @@
+// expect: assertion may not hold
+// The same for the contents of the record's array.
+type r {
+  k: int,
+  g: arr(int),
+}
+impl r {
+  fn mk(k: int) -> r
+    ensures result.k == k && len(result.g) == 1 && result.g[0] == 0
+  {
+    r { k: k, g: arr_new(1, 0) }
+  }
+}
+fn wr(z: &(r, int)) {
+  if len(z.0.g) > 0 {
+    z.0.g[0] = 5;
+  }
+}
+fn main() {
+  let a = (mk(1), 1);
+  wr(a);
+  assert a.0.g[0] == 0;
+  let (b, c) = a;
+  free(b);
+}
