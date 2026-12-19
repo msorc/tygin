@@ -20,7 +20,7 @@ Where things are written down:
 
 ## Build and test
 
-Needs Go 1.22+, gcc or clang, and `z3` on PATH (`pip install z3-solver`).
+Needs Go 1.24.7+, gcc or clang, and `z3` on PATH (`pip install z3-solver`).
 
 ```sh
 go build -o tygin ./cmd/tygin
@@ -29,11 +29,16 @@ go build -o tygin ./cmd/tygin
 ./tygin emit-c FILE.tgn       # inspect generated C
 ./tygin fmt [-check] FILE...
 ./tygin test|bench FILE.tgn [-run RE] [-v]
-./tygin lsp | pkg init|get|tidy|verify | version
+./tygin emit-derive FILE.tgn  # the impls that `derive` items stand for
+./tygin audit FILE...         # what the files rely on beyond proofs
+./tygin doc [MODULE] [NAME]   # std and package APIs (-search WORDS)
+./tygin init [DIR] | lsp | pkg get|tidy|verify | version
 tests/run.sh                  # the main suite: must stay at 0 failures
 go test ./...                 # Go tests (skip without z3); also go test -race ./...
 go vet ./...
 tests/stress/run.sh [RUNS]    # TSan/ASan runtime stress; run after cgen/runtime.go changes
+make fuzz                     # random programs against the checker; run after checker changes
+evals/run.sh                  # how well an agent writes Tygin; costs money (evals/README.md)
 make bench-check              # check time of every example/app/std file
 make site                     # web site from docs/, DESIGN.md, ROADMAP.md into site/dist
 ```
@@ -109,6 +114,8 @@ The few rules almost every change touches (details in DESIGN.md):
 - Generated C has no runtime checks: safety comes from proofs, except
   where the program asks (`checked`/`trusted` fns, `try_get`/`try_set`/
   `try_div`).
+- `derive` writes source that the checker then checks like any other
+  (`check/derive.go`); never assume anything for it.
 - Messages print terms as Tygin source, never SMT spelling.
 
 ## Style
