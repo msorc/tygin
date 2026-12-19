@@ -10,4 +10,4 @@ line of its standard input: `cut -d , -f 1,3-5`.
   line and each once, joined by the delimiter. Print an empty line if it has
   none of them. A line without the delimiter is a single field.
 - If the arguments are wrong in any way, print `usage: cut [-d CHAR] -f LIST`
-  and nothing else.
+  and nothing else, and exit with status 0.

@@ -15,4 +15,5 @@ table read from standard input. The column's name is its only argument:
   10^15 in absolute value.
 - If the first line has no such column, or the input is empty, print
   `no such column` and nothing else.
-- Without exactly one argument, print `usage: csvsum COLUMN` and nothing else.
+- Without exactly one argument, print `usage: csvsum COLUMN` and nothing
+  else, and exit with status 0.

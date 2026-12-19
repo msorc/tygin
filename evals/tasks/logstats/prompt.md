@@ -15,4 +15,5 @@ other 1
 
 - If the file cannot be opened, print `cannot open PATH` with the path as
   given, and nothing else.
-- Without exactly one argument, print `usage: logstats FILE` and nothing else.
+- Without exactly one argument, print `usage: logstats FILE` and nothing
+  else, and exit with status 0.

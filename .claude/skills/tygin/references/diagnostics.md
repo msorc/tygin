@@ -137,6 +137,9 @@ error: array index may be out of bounds
 | `'buf' is used up inside the loop, which may run many times` | Loop body consumes an outside value | Refill the `var` in the same iteration, or free it after the loop |
 | `'break' leaves array 'tmp' alive, so it would leak` | A body-local value is live at a jump | Free it before `break`/`continue` |
 | `a '_' arm would drop this list without freeing it` / `'_' would drop the field 'tail'` | `_` on an owned linear enum | Name every variant and field; `free` the parts |
+| `'x' was already used up ..., before the 'defer' on line N runs` | A deferred value must stay owned until its block ends | Borrow it (`&`), don't pass it by value or return it |
+| `'x' is used up by this 'errdefer' when a '?' returns early, but it is still owned when no '?' does` | On success the value must still be used up | Return it, hand it on, or use `defer` instead |
+| `a counted endpoint cannot be borrowed` | Every `send` or `recv` changes its count | Take it by value and return it: `-> sender[int](k - 1)` |
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
 | `task 't' (task[int]) is never joined` | A `let t = spawn f(x);` handle is never used up | `let r = join(t);` (also for a `task[unit]`), or pass `t` to a function that joins it |
@@ -149,6 +152,14 @@ error: array index may be out of bounds
 
 | Message | Meaning | Usual fix |
 |---|---|---|
+| `expected an expression, found '&'` | `f(&x)`: a call does not mark what it borrows | `f(x)`; the `&` is in the parameter's type |
+| `an array type needs a length here: arr(T, n)` | A named result or parameter `r: arr(int)` | `-> (r: arr(int, m))`, and say what is known of `m` in `ensures` |
+| `in a static expression, '.0' names an index of an enum or record variable` | `result.0` in a contract of a function that returns a tuple | Name the parts: `-> (a: int, b: int) ensures a == ..` |
+| `'checked' applies only to 'fn', found 'pub'` | Word order | `pub checked fn f(..)` |
+| `expected a declaration at top level, found 'requires'` | Clauses after the body | `fn f(..) -> (r: int) requires P ensures Q { .. }` |
+| `'text_eq' expects a text, found a str literal` | Two texts are compared | `text_is(t, "GET")` (`std/text`) |
+| `a byte must be in 0..255` | `append_byte(t, b)` with an unbounded `b` | Test it, or add `ensures 0 <= r && r <= 255` to the function that made it |
+| `'n' is a static index, not a runtime value` | An index of a record's type used in code | Read a field, keep the number in one (`cap: int(n)`), or use `len(r.buf)` |
 | `'close' is a built-in and cannot be redefined` | Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`, `replace`, `print`, ...) are reserved | Rename (`close_account`) |
 | `only functions inside 'impl box' can create a box` | Construction/destructuring outside the impl | Add a constructor function in `impl box` |
 | `argument 'o' of 'ship' has the wrong index` + `expected index Paid, got Created` | Wrong state (or other index) for this call | Call the transition that produces the needed state first |
@@ -327,7 +338,7 @@ error: array index may be out of bounds
 
 | Message | Meaning |
 |---|---|
-| `tygin: expected an integer on stdin` | `read_int()` met the end of input or a non-number; parse with `read_byte()` (patterns.md) when EOF is possible |
+| `tygin: expected an integer on stdin` | `read_int()` met the end of input or a non-number; read lines, or bytes ([patterns.md](patterns.md#ints-until-the-end-of-input)), when EOF is possible |
 | `tygin: stack overflow` | Non-tail recursion too deep for the 1 GiB main stack (`TYGIN_STACK`); use a loop or a tail call |
 | `tygin: recv on a channel with no senders left` (status 3) | Plain `recv` on an uncounted channel after every sender closed; use `closed(rx)` arms or a counted channel |
 | `tygin: deadlock: every task is waiting on a channel` (status 3) | Every task blocked; not ruled out statically |

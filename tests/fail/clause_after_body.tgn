@@ -1,0 +1,5 @@
+// expect: clauses go between the result type and the body
+fn half(x: int) -> int { x / 2 }
+  requires x > 0
+
+fn main() {}

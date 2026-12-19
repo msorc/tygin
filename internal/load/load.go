@@ -591,7 +591,7 @@ func (l *loader) pkgImport(f *File, im syntax.Import) (*pkg.Resolved, *diag.Erro
 	if proj == nil {
 		return nil, diag.Errorf(im.Pos, "no package provides %q: there is no %s", im.Path, pkg.ManifestName).
 			Note("looked in %s and every directory above it", l.rootDir).
-			Note("a path starting with a host name is a package import; create a manifest with 'tygin pkg init', then run 'tygin pkg get %s'", guess)
+			Note("a path starting with a host name is a package import; create a manifest with 'tygin init', then run 'tygin pkg get %s'", guess)
 	}
 	return nil, diag.Errorf(im.Pos, "no package required by %s provides %q", l.show(proj.Manifest.File), im.Path).
 		Note("add the package with 'tygin pkg get %s' (or a 'replace %s => DIR' line)", guess, guess)

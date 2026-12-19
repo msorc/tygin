@@ -103,7 +103,7 @@ func TestCheckFiles(t *testing.T) {
 	}
 	// Without files: the package, or what to do.
 	status, _, errs = runCheck(t, checkCmd{cmd: "check"})
-	if status != 2 || !strings.Contains(errs, "no FILE given, and no tygin.pkg in ") || !strings.Contains(errs, "tygin pkg init") {
+	if status != 2 || !strings.Contains(errs, "no FILE given, and no tygin.pkg in ") || !strings.Contains(errs, "tygin init") {
 		t.Errorf("status %d: %s", status, errs)
 	}
 	writeSrc(t, "tygin.pkg", "package demo\n")

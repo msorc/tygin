@@ -577,6 +577,8 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 
 | Command | Does |
 |---|---|
+| `tygin init [-name NAME] [DIR]` | start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and the skill for coding agents; keeps files that exist ([Tooling](tooling.md#starting-a-project)) |
+| `tygin init -skill [DIR]` | write or update only the skill, `.claude/skills/tygin/` |
 | `tygin check [-json] [FILE...]` | verify the files, or without one the package (a file without `fn main` is checked as a library); exit 1 if any fails; `-json` prints one object per diagnostic and a summary ([Tooling](tooling.md#checking)); `-v` prints the solver's version |
 | `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones; the errors of a plain check are shown too (exit 1) ([Tooling](tooling.md#proof-stability)) |
 | `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`, `todo`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
@@ -589,8 +591,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | `tygin doc [MODULE] [NAME]` | std modules, or the pub declarations (signatures, contracts, doc comments) of `std/vec`, a `.tgn` file or a package path; `tygin doc NAME` finds a std declaration; `-search WORDS` searches all std; exit 1 with a suggestion on an unknown name ([Tooling](tooling.md#looking-up-the-library-tygin-doc)) |
 | `tygin fmt [-check] [--no-color] FILE...` | format in place, or list files that would change |
 | `tygin lsp [--check-overflow \| --warn-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
-| `tygin pkg init [NAME]` | write a `tygin.pkg` manifest here ([Packages](packages.md)) |
-| `tygin pkg get [PATH[@VERSION]...]` | require packages (default: the latest `vX.Y.Z` tag), fetch the build list into the module cache, write `tygin.lock` |
+| `tygin pkg get [PATH[@VERSION]...]` | require [packages](packages.md) (default: the latest `vX.Y.Z` tag), fetch the build list into the module cache, write `tygin.lock` |
 | `tygin pkg tidy` | drop requires no file imports; rewrite `tygin.lock` (changes nothing if an import has no require) |
 | `tygin pkg verify` | check `tygin.lock` against the manifests and the cached files' hashes (no network) |
 

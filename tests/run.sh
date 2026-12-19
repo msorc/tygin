@@ -120,6 +120,10 @@ for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.t
   if $TYGIN_BIN check "$f" --no-color >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (docs example): $(basename "$f")"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 rm -rf "$tmpd"
+# A new project, outside the repository and without TYGIN_STD, passes its test.
+newd=$(mktemp -d)
+if (cd "$newd" && unset TYGIN_STD && "$pkgbin" init demo && cd demo && "$pkgbin" test && "$pkgbin" doc std/text && test -f .claude/skills/tygin/SKILL.md) >"$ERRF" 2>&1; then pass=$((pass+1)); else echo "FAIL (tygin init):"; cat "$ERRF"; failn=$((failn+1)); fi
+rm -rf "$newd"
 # The eval suite (evals/README.md): every reference solution passes its
 # task's graders, and wrong ones do not. Offline; no model is run.
 if out=$(TYGIN_BIN=$TYGIN_BIN evals/run.sh selftest 2>&1); then pass=$((pass+1)); else echo "FAIL (evals/run.sh selftest):"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/  /'; failn=$((failn+1)); fi

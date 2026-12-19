@@ -35,10 +35,25 @@ same bytes).
 go build -o tygin ./cmd/tygin
 ```
 
+## A new project
+
+```sh
+tygin init myapp
+cd myapp
+tygin test          # proves main.tgn and runs its test
+tygin run main.tgn
+```
+
+`tygin init` writes the manifest `tygin.pkg`, a `main.tgn` with a test, a
+`.gitignore` and, for coding agents, the skill that teaches the language as
+this compiler has it. Files that exist are kept
+([Starting a project](tooling.md#starting-a-project)).
+
 ## The `tygin` command
 
 | Command | What it does |
 |---|---|
+| `tygin init [DIR]` | Start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and the skill for coding agents; `-skill` updates only the skill ([Starting a project](tooling.md#starting-a-project)) |
 | `tygin check [FILE...]` | Type-check and prove the files, or without one every file of the [package](packages.md); prints how many proof obligations went to the solver ([Checking](tooling.md#checking)) |
 | `tygin emit-c FILE.tgn` | Print the generated C |
 | `tygin build FILE.tgn [-o OUT]` | Compile to a native binary |
@@ -48,7 +63,7 @@ go build -o tygin ./cmd/tygin
 | `tygin bench FILE.tgn [-run PATTERN] [-time 1s]` | Verify, then time each `bench fn` of the file in its own process; prints name, iterations and ns/op ([Benchmarks](tooling.md#benchmarks)) |
 | `tygin audit FILE...` | Verify, then list what the program relies on beyond proofs: runtime checks, trusted code, axioms, C contracts ([Audit](tooling.md#audit)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
-| `tygin pkg init\|get\|tidy\|verify` | Versioned packages: the manifest `tygin.pkg`, fetching tagged versions into the module cache, the lock file `tygin.lock` ([Packages](packages.md)) |
+| `tygin pkg get\|tidy\|verify` | Versioned packages: fetching tagged versions into the module cache, the lock file `tygin.lock` ([Packages](packages.md)) |
 
 `FILE.tgn` may `import` other files, plainly (`import "lib/ints"`) or
 qualified (`import "lib/ints" as ints`, then `ints.max(a, b)`); they are

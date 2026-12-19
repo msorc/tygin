@@ -25,6 +25,8 @@ import (
 const usage = `tygin — the Tygin compiler
 
 usage:
+  tygin init   [-name NAME] [-skill] [DIR]  start a project: tygin.pkg, main.tgn with a
+                                   test, .gitignore, and the skill for coding agents
   tygin check  [-json] [FILE...]  type-check and prove (no output); without
                                    FILE, the whole package (tygin.pkg)
   tygin emit-c FILE.tgn          print generated C
@@ -41,7 +43,7 @@ usage:
   tygin doc    [MODULE] [NAME]     std and package APIs: signatures, contracts, docs
                                    ('tygin doc -search WORDS' searches all std)
   tygin lsp                        language server on stdin/stdout
-  tygin pkg    init|get|tidy|verify  versioned packages (tygin.pkg, tygin.lock;
+  tygin pkg    get|tidy|verify    versioned packages (tygin.pkg, tygin.lock;
                                    'tygin pkg' for details)
   tygin version                    tygin's version, the solver's, and the solver version tested
 
@@ -76,6 +78,8 @@ func main() {
 			os.Exit(runFmt(os.Args[2:]))
 		case "audit":
 			os.Exit(runAudit(os.Args[2:], os.Stdout, os.Stderr)) // audit.go
+		case "init":
+			os.Exit(runInit(os.Args[2:], os.Stdout, os.Stderr)) // init.go
 		case "pkg":
 			os.Exit(runPkg(os.Args[2:]))
 		case "doc":

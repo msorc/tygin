@@ -1,4 +1,35 @@
-# Tooling: imports, formatter, language server, tests
+# Tooling: projects, imports, formatter, language server, tests
+
+## Starting a project
+
+`tygin init [DIR]` makes `DIR` (default: the current directory) a project:
+
+| File | What it is |
+|---|---|
+| `tygin.pkg` | the manifest of the [package](packages.md): its name (`-name NAME`, default the directory's name) and version |
+| `main.tgn` | a program with a contract and a `test fn`, ready for `tygin test` and `tygin run main.tgn` |
+| `.gitignore` | the binary of `tygin build main.tgn` |
+| `.claude/skills/tygin/` | the skill: how to write Tygin, for coding agents that read such files |
+
+It never overwrites anything. Each line of its output says `wrote` or `kept`,
+and what is there already is kept, the skill as a whole:
+
+```text
+$ tygin init
+wrote tygin.pkg for package myapp
+kept  main.tgn
+wrote .gitignore
+wrote .claude/skills/tygin (23 files)
+```
+
+The skill is embedded in the compiler, so it describes the language and the
+library of that very version. After an upgrade, `tygin init -skill [DIR]`
+replaces its files by the new ones and touches nothing else; it names files in
+the directory that are not part of the skill, such as those of an older
+version, for you to delete.
+
+`tygin init` is the only command that creates a manifest; `tygin pkg` works on
+an existing one.
 
 ## Files and imports
 

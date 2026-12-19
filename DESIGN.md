@@ -3032,6 +3032,16 @@ while a program has errors; a rename is offered only after the server
 reloads the program with the edits and finds every name still meaning
 what it meant.
 
+`tygin init` writes the skill for coding agents from the compiler itself,
+so what an agent reads is the language of the compiler it runs. The skill
+in `.claude/skills/tygin/` is the only copy: the Go package at the root of
+the repository embeds it, because `go:embed` does not reach out of a
+package's directory. The skill is kept or replaced as a whole (`-skill`),
+since its files refer to each other. Its `SKILL.md` holds only what every
+task needs, and each file in `references/` one topic, because an agent
+pays for what it loads; signatures stay in `tygin doc`. `tygin init` is
+also the only command that creates a manifest.
+
 `tygin audit` lists what a verified program relies on beyond proofs. It
 reads what the check leaves behind (the marks for runtime checks on the
 AST, the clauses dropped in each instance on its `Sig` or `RecDef`)

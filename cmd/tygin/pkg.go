@@ -3,20 +3,19 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/msorc/tygin/internal/pkg"
 )
 
 const pkgUsage = `usage:
-  tygin pkg init [NAME]          write a tygin.pkg for the package NAME here
-                                 (default: the directory's name)
   tygin pkg get [PATH[@VERSION]...]  require PATH at VERSION (default: its
                                  latest vX.Y.Z tag), fetch the build list
                                  into the module cache, write tygin.lock
   tygin pkg tidy                 drop requires no file imports; rewrite tygin.lock
   tygin pkg verify               check tygin.lock against the manifests and the
                                  cached files (no network)
+
+'tygin init' writes the manifest, tygin.pkg.
 
 environment:
   TYGIN_PKG      the module cache (default: ~/.cache/tygin/pkg)
@@ -39,26 +38,13 @@ func runPkg(args []string) int {
 	manifest := func() (string, bool) {
 		m := pkg.FindManifest(wd, nil)
 		if m == "" {
-			fmt.Fprintf(os.Stderr, "tygin pkg %s: no %s in %s or any directory above it; create one with 'tygin pkg init'\n", args[0], pkg.ManifestName, wd)
+			fmt.Fprintf(os.Stderr, "tygin pkg %s: no %s in %s or any directory above it; create one with 'tygin init'\n", args[0], pkg.ManifestName, wd)
 			return "", false
 		}
 		return m, true
 	}
 	var rerr error
 	switch args[0] {
-	case "init":
-		if len(args) > 2 {
-			fmt.Fprint(os.Stderr, pkgUsage)
-			return 2
-		}
-		name := filepath.Base(wd)
-		if len(args) == 2 {
-			name = args[1]
-		}
-		var file string
-		if file, rerr = pkg.Init(wd, name); rerr == nil {
-			fmt.Printf("wrote %s for package %s\n", file, name)
-		}
 	case "get":
 		m, ok := manifest()
 		if !ok {

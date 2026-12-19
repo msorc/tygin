@@ -193,7 +193,7 @@ func (c *checkCmd) packageFiles() int {
 	}
 	m := pkg.FindManifest(wd, nil)
 	if m == "" {
-		return c.fail(2, "no FILE given, and no %s in %s or a directory above it: name the files, or make the directory a package with 'tygin pkg init'", pkg.ManifestName, wd)
+		return c.fail(2, "no FILE given, and no %s in %s or a directory above it: name the files, or make the directory a package with 'tygin init'", pkg.ManifestName, wd)
 	}
 	files, err := pkg.ProjectFiles(filepath.Dir(m))
 	if err != nil {

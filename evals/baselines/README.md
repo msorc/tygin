@@ -98,3 +98,7 @@ harder after a first run (`fix_pool`: passed, 7 checks, $0.275, 60 s; the other:
 passed, 5 checks, $0.387, 106 s), and one session of `ranges` was lost to a usage limit
 after 30 checks ($1.363). `ranges` ran on 7b2d86e with this suite (its record names a
 commit that was squashed), the others on 8698486.
+
+After these records, the prompts of `wrap`, `csvsum`, `logstats` and `cut` were made to
+name the exit status that their tests want after the usage line. Failures there for a
+status other than 0 are the prompt's fault.

@@ -11,4 +11,4 @@ its standard input. The line width is its only argument: `wrap 40`.
   first or after the last one. Every printed line ends with a newline and has
   no spaces at its ends.
 - If the argument is missing, is not a whole number above 0, or is not the
-  only one, print `usage: wrap WIDTH` and nothing else.
+  only one, print `usage: wrap WIDTH` and nothing else, and exit with status 0.

@@ -16,8 +16,8 @@ lives.
 ## A project
 
 ```sh
+tygin init -name github.com/you/myapp myapp  # writes tygin.pkg, among others
 cd myapp
-tygin pkg init github.com/you/myapp     # writes tygin.pkg
 tygin pkg get github.com/you/geom       # the latest vX.Y.Z tag
 tygin pkg get github.com/you/geom@v1.2.0  # or an exact version
 ```
@@ -123,7 +123,7 @@ change. Replaced packages are not locked: they are your own directories.
 
 | Command | Does |
 |---|---|
-| `tygin pkg init [NAME]` | write `tygin.pkg` in the current directory for the package `NAME` (default: the directory's name) |
+| `tygin init [-name NAME] [DIR]` | write `tygin.pkg` for the package `NAME` (default: the directory's name) and a first program ([Tooling](tooling.md#starting-a-project)) |
 | `tygin pkg get` | fetch everything the build list needs into the cache and write `tygin.lock` |
 | `tygin pkg get PATH[@VERSION]...` | require `PATH` at `VERSION` (default, or `@latest`: the highest `vX.Y.Z` tag), then as above |
 | `tygin pkg tidy` | drop the `require` lines that no `.tgn` file of the project imports (the manifest's directory tree, without hidden directories and nested projects), recompute the build list and rewrite `tygin.lock`; if an import has no require that provides it, reports it and changes nothing |
@@ -167,7 +167,7 @@ other (on Unix; without `flock` support it reads unlocked).
 
 | Message | Fix |
 |---|---|
-| `no package provides "...": there is no tygin.pkg` | create a manifest (`tygin pkg init`) and `tygin pkg get` the package |
+| `no package provides "...": there is no tygin.pkg` | create a manifest (`tygin init`) and `tygin pkg get` the package |
 | `no package required by tygin.pkg provides "..."` | `tygin pkg get PATH`, or add a `replace` line |
 | `tygin.pkg has no lock file` / `tygin.lock has no entry for ...` / `tygin.lock locks ... but tygin.pkg requires ...` | `tygin pkg get` |
 | `the package ...@v1.2.0 is not in the module cache` | `tygin pkg get` (a new machine, or a cleared cache) |

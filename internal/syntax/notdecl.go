@@ -30,6 +30,9 @@ var otherWords = map[string]struct{ what, form, name string }{
 	"using":     {"a file is imported by its path, before all declarations", `import "std/vec"`, ""},
 	"include":   {"a file is imported by its path, before all declarations", `import "std/vec"`, ""},
 	"from":      {"a file is imported by its path, before all declarations", `import "std/vec"`, ""},
+	"requires":  {"clauses go between the result type and the body", "fn f(x: int) -> (r: int) requires x > 0 ensures r > x { x + 1 }", ""},
+	"ensures":   {"clauses go between the result type and the body", "fn f(x: int) -> (r: int) requires x > 0 ensures r > x { x + 1 }", ""},
+	"decreases": {"clauses go between the result type and the body", "fn f(n: nat) -> int decreases n { .. }", ""},
 	"public":    {"a declaration other files may use starts with 'pub'", "pub fn name(x: int) -> int = x", ""},
 	"export":    {"a declaration other files may use starts with 'pub'", "pub fn name(x: int) -> int = x", ""},
 }

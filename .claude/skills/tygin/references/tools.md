@@ -1,0 +1,88 @@
+# Commands, tests, audit, debugging
+
+The compiler is `tygin` on PATH; inside the Tygin repository build it with `go
+build -o tygin ./cmd/tygin`. It needs `z3` beside it or on PATH, and `cc` (gcc
+or clang).
+
+| Command | What it does |
+|---|---|
+| `tygin init [DIR]` | start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and this skill; files that exist are kept. `tygin init -skill` updates only the skill |
+| `tygin doc [MODULE] [NAME]`, `tygin doc -search WORDS` | signatures, contracts and comments of std, of your own file (`tygin doc lib/x.tgn`) or of a package |
+| `tygin check [-json] [FILE...]` | prove; without a file, the package of `tygin.pkg`. `-j N` parallel, `-stability 5` finds slow and brittle proofs |
+| `tygin run FILE [-- ARGS]`, `tygin build FILE [-o OUT]` | compile with `cc -O2`; `-g` builds for gdb/lldb with breakpoints on `.tgn` lines. `--cflags`, `--ldflags` |
+| `tygin test [FILE...] [-run RE] [-v] [-json]` | verify, then run each `test fn` in its own process |
+| `tygin bench FILE [-run RE] [-time 1s]` | time each `bench fn` |
+| `tygin audit FILE...` | what the program relies on beyond proofs |
+| `tygin fmt [-check] FILE...` | format in place; `-check` lists files that would change |
+| `tygin emit-c FILE` | the generated C |
+| `tygin pkg get\|tidy\|verify` | versioned packages: [modules.md](modules.md) |
+
+`--no-color` gives plain diagnostics. The overflow flags are in
+[integers.md](integers.md#overflow).
+
+## Unfinished code: todo
+
+`todo("why")` fits where a value of any type is expected, so a program can be
+checked with bodies missing: `fn f(a: &arr(int, n)) -> arr(int, n) {
+todo("f") }`. `tygin check` counts the todos left; at run time one stops the
+program. Write the contracts first, check that the callers verify against them,
+then fill in the bodies one by one.
+
+## Tests
+
+```tygin
+fn half(x: int) -> (r: int) ensures r == x / 2 = x / 2
+
+fn main() {
+  println(half(8));
+}
+
+test fn half_rounds_toward_zero() {
+  expect_eq(half(7), 3);
+  expect(half(-7) == -3);
+  let h = half(10);
+  assert h == 5;  // from the contract: proved, costs nothing at run time
+}
+
+bench fn halves() {
+  let k = black_box(1000);  // a value neither the checker nor -O2 knows
+  var last = 0;
+  for i in 0..k {
+    last = half(i);
+  }
+  black_box(last);
+}
+```
+
+- A test prints `ok name` or `FAIL name`; `tygin test` exits 1 on a failure. It
+  takes no parameters, returns unit, cannot be called, and is verified like any
+  fn: free what it allocates. `run` and `build` ignore tests; `main` is
+  optional for `tygin test`.
+- `expect_eq(got, want)` compares ints, bools, floats, strs, enums and records;
+  two texts: `expect(text_eq(a, b))`, with a literal `expect(text_is(a, "x"))`.
+- Test what the solver cannot know: floats, `extern fn` results, input, and
+  that a contract says what you meant. `assert` in a test that a caller learns
+  the fact it needs from `ensures`.
+- A `bench fn` repeats its body until the time is used and prints `ns/op`. Pass
+  the result of the work to `black_box(x)` (int, bool or float) and write
+  constant inputs as `black_box(1000)`; the checker then knows nothing about the
+  value, so guard preconditions with an `if`. Array loops vectorize by default;
+  a float sum does not (keep four running sums), nor does int `/` (use `>>`).
+
+## Audit
+
+`tygin audit` lists by line:
+
+| Kind | Meaning |
+|---|---|
+| `runtime` | a check left in a `checked fn` or `trusted fn` |
+| `trusted` | `trusted fn` and `assume` |
+| `axiom`, `extern` | facts that nothing proves; contracts of C functions |
+| `overflow` | a file or flag that turns overflow errors off |
+| `partial` | an `ensures` on a fn not proved to terminate |
+| `dropped` | clauses of a generic's contract that this instance does not prove |
+| `todo` | unfinished code |
+
+`-deny runtime,trusted` exits 1 on those kinds; `-baseline FILE` (an earlier
+`-json` output) on new entries. Run it when you are done and tell the user what
+is left.

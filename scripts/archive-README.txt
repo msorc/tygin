@@ -19,7 +19,8 @@ You also need a C compiler (gcc or clang):
 Put this directory (or a symlink to tygin) on PATH, then:
 
   tygin version
-  tygin run hello.tgn
+  tygin init myapp        a project with a program, a test and the skill for
+                          coding agents
 
 Documentation and examples: the docs/ directory of the source repository.
 TYGIN_SMT=/path/to/z3 overrides the solver; CC overrides the C compiler.
