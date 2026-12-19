@@ -1,0 +1,117 @@
+// write_text_within and connect_tcp_within give up: a peer that reads
+// nothing, and a listener whose queue is full. Plain conns and TLS ones,
+// in a program with tasks.
+import "std/text"
+
+type link {
+  c: conn,
+}
+
+impl link {
+  fn link_new(c: conn) -> link = link { c: c }
+}
+
+// Accepts one conn and holds it without reading until the sender closes.
+fn sit(l: listener, done: receiver[bool]) {
+  match accept(l) {
+    AcceptFailed(_) => println("no conn"),
+    Accepted(c) => {
+      if tls_peer_verified(c) {  // completes a TLS handshake
+        println("a client certificate?");
+      }
+      select {
+        closed(done) => {}
+      }
+      close_conn(c);
+    }
+  }
+  close(done);
+  close_listener(l);
+}
+
+// Writes until the time is up; then nothing more goes out.
+fn fill(c: conn) {
+  let x = text_of("0123456789abcdef");
+  let big = text_repeat(x, 1048576);
+  println(write_text_within(c, x, 1000));    // true
+  println(write_text_within(c, big, 50));    // false
+  println(write_text(c, "more"));            // false: a part is missing
+  println(write_text_within(c, f"!", 10));   // false
+  println(write_text_within(c, "str", 10));  // false
+  println(close_conn(c));                    // false
+  free(big);
+  free(x);
+}
+
+fn client(port: int, tls: bool) requires 1 <= port && port <= 65535 {
+  if tls {
+    match connect_tls_ca("localhost", port, "tests/tls/ca.pem") {
+      Connected(c) => fill(c),
+      ConnectFailed(code) => println(code),
+      TlsFailed(why) => {
+        println(why);
+        free(why);
+      }
+    }
+  } else {
+    match connect_tcp_within("127.0.0.1", port, 1000) {
+      Connected(c) => fill(c),
+      ConnectFailed(code) => println(code),
+    }
+  }
+}
+
+fn run(l: listener, tls: bool) {
+  let port = local_port(l);
+  let (tx, rx) = channel[T = bool](1);
+  let t = spawn sit(l, rx);
+  if port >= 1 {
+    client(port, tls);
+  }
+  close(tx);
+  join(t);
+}
+
+// Nobody accepts: once the queue is full, a connect waits.
+fn crowd() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      let port = local_port(l);
+      var held = arr_empty[T = link](64);
+      var late = 0;
+      if port >= 1 {
+        for i in 0..5000 {
+          match connect_tcp_within("127.0.0.1", port, 100) {
+            Connected(c) => {
+              held = arr_push(held, link_new(c));
+            }
+            ConnectFailed(code) => {
+              late = code;
+              break;
+            }
+          }
+        }
+      }
+      println(late == 110 || late == 60);  // ETIMEDOUT
+      free(held);
+      close_listener(l);
+    }
+  }
+}
+
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => run(l, false),
+  }
+  match listen_tls("127.0.0.1", 0, "tests/tls/server.pem", "tests/tls/server.key") {
+    ListenFailed(code) => println(code),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(l) => run(l, true),
+  }
+  crowd();
+}

@@ -378,6 +378,12 @@ holding an array of records) is not held to it. A
   type without `ensures` tells nothing about the result. `decreases`
   proves termination modulo the values called. A result fn type with
   clauses needs parentheses: `-> (fn(int) -> int ensures result > 0)`.
+- **State in closures, a hole in the checker**: if a closure changes the
+  length or the indices of what it keeps in one branch of an `if` or
+  `match`, the other branches are checked as if it had been changed there
+  too. A program can then verify and still read out of bounds. Assign such
+  state once, outside every branch, from a function that takes it and gives
+  it back ([an example](language/http.md#state)).
 - **Closures**: a copyable `fn` closure captures at most four word-sized
   copyable values (a tuple of them counts one per part); anything more
   makes it an `own fn`. Nothing is known
@@ -590,9 +596,18 @@ See [Collections](language/collections.md),
   that the digests of `std/sha256` are right, that printing a URL or a CSV
   row and reading it gives it back, and what the fields hold is tested,
   not proved. No hardware SHA (about 200 MB/s), keys are not wiped, no
-  other hashes. URLs are not resolved against a base or normalized. A log
+  other hashes. URLs are not normalized. A log
   line longer than 4096 bytes can be parted in a full pipe, and log times
   have whole seconds.
+- **HTTP** (`std/http`, `std/http_server`, `std/http_client`;
+  [HTTP](language/http.md)): HTTP/1.1 only, no HTTP/2, WebSocket,
+  compression, multipart forms, cookies or range requests. That the parser
+  follows RFC 9112 is tested, not proved. The client opens a connection for
+  each request and knows no proxies. Request bodies are read whole before
+  the handler runs. A handler does not learn the address of the client
+  (there is no built-in for it), and a failed run-time check or an `abort`
+  in one stops the program. State lives in one task, so its handler runs for
+  one request at a time.
 - **Numbers as bytes** (`std/bytes`): a float read back is proved equal,
   or NaN for NaN; that every bit of a NaN and the sign of zero survive
   is tested, not proved. `put_i64..`/`get_i64..` state the value under

@@ -1,0 +1,29 @@
+/hello/b%20c: 200 hello b c
+/lines: 200 line 1;line 2;line 3;
+/moved: 200 hello again
+/loop: too many redirects
+/broken: 500 {"error":"Internal Server Error"}
+/inject: 500 {"error":"Internal Server Error"}
+/nothing: 404 {"error":"not found"}
+big: 200 90000 bytes
+too big: 413 {"error":"the body is too large"}
+stream: 200 1000 bytes
+header: a header of the request is not allowed
+ftp: not an http or https URL
+-- three requests at once
+HTTP/1.1 200 OK
+hello 1HTTP/1.1 200 OK
+3 bytesHTTP/1.1 404 Not Found
+{"error":"not found"}
+-- a hidden request
+HTTP/1.1 400 Bad Request
+{"error":"both Content-Length and Transfer-Encoding"}
+-- a slow one
+HTTP/1.1 408 Request Timeout
+{"error":"the message did not come in time"}
+-- HTTP/1.0
+HTTP/1.1 200 OK
+hello 1
+-- Expect
+HTTP/1.1 200 OK
+stopped

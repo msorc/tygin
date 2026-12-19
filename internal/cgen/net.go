@@ -20,7 +20,7 @@ var netBuiltins = map[string]bool{
 	"flush": true, "listen_tcp": true, "accept": true, "connect_tcp": true, "local_port": true,
 	"read_text": true, "close_conn": true, "close_listener": true,
 	"list_dir": true, "make_dir": true, "remove_dir": true,
-	"read_text_within": true, "wait_readable": true,
+	"read_text_within": true, "wait_readable": true, "write_text_within": true, "connect_tcp_within": true,
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
 	"connect_unix": true, "listen_unix": true, "set_nodelay": true, "set_keepalive": true,
@@ -56,6 +56,9 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 	case "connect_tcp":
 		return handle("connected", "ConnectFailed", "Connected",
 			fmt.Sprintf("tl_connect_tcp(%s, %s, &h_%d)", cstr(e.Args[0], args[0]), args[1], n))
+	case "connect_tcp_within":
+		return handle("connected", "ConnectFailed", "Connected",
+			fmt.Sprintf("tl_connect_tcp_until(%s, %s, tl_deadline(%s), &h_%d)", cstr(e.Args[0], args[0]), args[1], args[2], n))
 	case "listen_tls":
 		g.tls = true
 		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_listen_tls(%s, %s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
@@ -114,6 +117,15 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 		return fmt.Sprintf("({ tl_text t_%d; int r_%d = tl_read_text_within(%s, %s, %s, &t_%d); r_%d == 1 ? %s : r_%d == 0 ? %s : %s; })",
 			n, n, args[0], args[1], args[2], n, n, g.variant("timed_chunk", "TimedData", fmt.Sprintf("t_%d", n)), n,
 			g.variant("timed_chunk", "TimedClosed"), g.variant("timed_chunk", "TimedOut"))
+	case "write_text_within":
+		if isTempText(e.Args[1]) { // a temporary: freed after the write
+			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_write_within(%s, w_%d.data, w_%d.len, %s); free(w_%d.data); r_%d; })",
+				n, args[1], n, args[0], n, n, args[2], n, n)
+		}
+		if isTextRT(e.Args[1].Info().RT) {
+			return fmt.Sprintf("({ tl_text w_%d = %s; tl_write_within(%s, w_%d.data, w_%d.len, %s); })", n, args[1], args[0], n, n, args[2])
+		}
+		return fmt.Sprintf("({ const char *w_%d = %s; tl_write_within(%s, w_%d, (int64_t)strlen(w_%d), %s); })", n, args[1], args[0], n, n, args[2])
 	case "wait_readable":
 		return fmt.Sprintf("tl_wait_readable(%s, %s)", args[0], args[1])
 	case "bind_udp":
@@ -442,6 +454,14 @@ static int64_t tl_deadline(int64_t ms) {
 }
 static int tl_read_text_within(tl_file *f, int64_t max, int64_t ms, tl_text *out) {
 	return tl_read_text_until(f, max, tl_deadline(ms), out);
+}
+/* write_text with ms milliseconds for all of it. One that ran out of time
+   (or failed) may have sent a part, so nothing more goes out on f. */
+static bool tl_write_within(tl_file *f, const void *p, int64_t n, int64_t ms) {
+	f->wat = tl_deadline(ms);
+	if (!tl_write_bytes(f, p, n)) f->werr = 1;
+	f->wat = 0;
+	return !f->werr;
 }
 /* Whether f can be read (or accepted from) without waiting: bytes
    buffered, an arrived byte or datagram or connection, end of stream or

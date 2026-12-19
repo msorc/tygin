@@ -1,0 +1,949 @@
+// HTTP messages: requests, responses, headers, errors, and matching a
+// request with "GET /orders/{id}". std/http_server serves them and
+// std/http_client sends them; this file does no input or output.
+//
+//   fn hello(r: &http_request) -> result[http_response, http_error] {
+//     if http_route(r, "GET /hello/{name}") {
+//       let name = http_path_value(r, "name");
+//       let hi = http_text(200, f"hello {name}\n");
+//       free(name);
+//       Ok(hi)
+//     } else {
+//       Err(http_no_route(r))   // 404, or 405 with the methods there are
+//     }
+//   }
+//
+// A handler is such a function: it borrows the request and gives a response
+// or an http_error, which '?' hands on and the server turns into a
+// response. For a test, make a request with http_request_new and call the
+// handler: no server is needed.
+//
+// No header can be smuggled into a message: an http_header is made only by
+// functions that check its bytes (no CR, LF or NUL), so a value from
+// outside is safe in http_with_header. A bad one is not repaired: it marks
+// the message as refused, and a refused response is sent as a 500, a
+// refused request not at all.
+import "std/hex"
+import "std/json"
+import "std/text"
+import "std/time"
+import "std/url"
+import "std/vec"
+
+// ---- Bytes ----
+
+// The bytes of a token (RFC 9110, 5.6.2), as in a method or a header name.
+pub spec fn http_token_byte(b: int) -> bool =
+  48 <= b && b <= 57 || 65 <= b && b <= 90 || 94 <= b && b <= 122 || b == 33
+    || 35 <= b && b <= 39 || b == 42 || b == 43 || b == 45 || b == 46
+    || b == 124 || b == 126
+
+// What a header value may hold: no control byte but the tab, so no line end.
+pub spec fn http_value_byte(b: int) -> bool = b >= 32 && b != 127 || b == 9
+
+pub spec fn http_is_token(t: arr(int), n: int) -> bool =
+  n > 0 && (forall k :: 0 <= k && k < n ==> http_token_byte(t[k]))
+
+pub spec fn http_is_value(t: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> http_value_byte(t[k])
+
+pub fn http_token_ok(t: &text(n)) -> (r: bool)
+  ensures r == http_is_token(t, n)
+{
+  var r = len(t) > 0;
+  for i in 0..len(t)
+    invariant r == (n > 0 && (forall k :: 0 <= k && k < i ==> http_token_byte(t[k])))
+  {
+    let b = t[i];
+    if !(48 <= b && b <= 57 || 65 <= b && b <= 90 || 94 <= b && b <= 122 || b == 33 || 35 <= b && b <= 39 || b == 42 || b == 43 || b == 45 || b == 46 || b == 124 || b == 126) {
+      r = false;
+    }
+  }
+  r
+}
+
+pub fn http_value_ok(t: &text(n)) -> (r: bool)
+  ensures r == http_is_value(t, n)
+{
+  var r = true;
+  for i in 0..len(t)
+    invariant r == (forall k :: 0 <= k && k < i ==> http_value_byte(t[k]))
+  {
+    let b = t[i];
+    if b < 32 && b != 9 || b == 127 {
+      r = false;
+    }
+  }
+  r
+}
+
+fn lower(b: int) -> int = if 65 <= b && b <= 90 { b + 32 } else { b }
+
+// http_same_name: are they the same but for capitals?
+pub fn http_same_name(a: &text(n), b: &text(m)) -> bool {
+  var r = len(a) == len(b);
+  if len(a) == len(b) {
+    for i in 0..len(a) {
+      if lower(a[i]) != lower(b[i]) {
+        r = false;
+        break;
+      }
+    }
+  }
+  r
+}
+
+// ---- Headers ----
+
+// One header line. Only http_header_new makes one.
+pub type http_header {
+  pub name: text,
+  pub value: text,
+}
+
+impl http_header {
+  pub fn http_header_new(name: text(n), value: text(m)) -> http_header
+    requires http_is_token(name, n) && http_is_value(value, m)
+  = http_header { name: name, value: value }
+}
+
+// http_find_header is the place of the first header with this name, in any
+// case, or -1.
+pub fn http_find_header(v: &vec[http_header](n, c), name: &text(m)) -> (r: int)
+  ensures -1 <= r && r < n
+{
+  var r = -1;
+  for i in 0..vec_len(v)
+    invariant r == -1
+  {
+    if http_same_name(v.data[i].name, name) {
+      r = i;
+      break;
+    }
+  }
+  r
+}
+
+// The value of the first header with this name.
+fn value_of(v: &vec[http_header](n, c), name: str) -> option[text] {
+  let want = text_of(name);
+  let i = http_find_header(v, want);
+  free(want);
+  if i >= 0 { Some(text_copy(v.data[i].value)) } else { None }
+}
+
+// The names that say how a message is sent: the library writes them.
+fn is_framing(name: &text(n)) -> bool =
+  is_one_of(name, "content-length", "transfer-encoding", "connection")
+    || is_one_of(name, "host", "te", "upgrade")
+
+fn is_one_of(name: &text(n), a: str, b: str, c: str) -> bool {
+  let x = text_of(a);
+  let y = text_of(b);
+  let z = text_of(c);
+  let r = http_same_name(name, x) || http_same_name(name, y)
+    || http_same_name(name, z);
+  free(x);
+  free(y);
+  free(z);
+  r
+}
+
+// What describes a body that is not sent after all.
+fn is_content(name: &text(n)) -> bool =
+  is_one_of(name, "content-type", "content-encoding", "content-language")
+
+// What only the server it was meant for may see.
+fn is_secret(name: &text(n)) -> bool =
+  is_one_of(name, "authorization", "cookie", "proxy-authorization")
+
+// The headers for a redirect (http_moved), in their order.
+fn kept(v: vec[http_header], plain: bool, away: bool) -> vec[http_header] {
+  var v = v;
+  var back = vec_empty[T = http_header]();
+  while vec_len(v) > 0 decreases v.n {
+    let (h, rest) = vec_pop(v);
+    v = rest;
+    if plain && is_content(h.name) || away && is_secret(h.name) {
+      free(h);
+    } else {
+      back = vec_push(back, h);
+    }
+  }
+  while vec_len(back) > 0 decreases back.n {
+    let (h, rest) = vec_pop(back);
+    back = rest;
+    v = vec_push(v, h);
+  }
+  free(back);
+  v
+}
+
+// v with a header added, or put in the place of the first one of that name;
+// false if it must not be sent.
+fn put_header(v: vec[http_header], name: str, value: text, over: bool) -> (vec[http_header], bool) {
+  let name = text_of(name);
+  if http_token_ok(name) && http_value_ok(value) && !is_framing(name) {
+    let i = if over { http_find_header(v, name) } else { -1 };
+    let h = http_header_new(name, value);
+    if i >= 0 {
+      let old = vec_replace(v, i, h);
+      free(old);
+      (v, true)
+    } else if vec_len(v) < 100000 {
+      (vec_push(v, h), true)
+    } else {
+      free(h);
+      (v, false)
+    }
+  } else {
+    free(name);
+    free(value);
+    (v, false)
+  }
+}
+
+// ---- Requests ----
+
+// A request as it came in, or as it will be sent.
+//
+//   target   what the first line asks for: "/a%20b?q=1", or a whole URL
+//   path     its path, still encoded: "/a%20b" (see http_path_value)
+//   query    what follows the '?', or ""
+//   host     "example.org:8080", from the target or the Host header
+//   body     all of it, whether it came in chunks or not
+//   close    close the connection after this exchange
+pub type http_request {
+  pub method: text,
+  pub target: text,
+  pub path: text,
+  pub query: text,
+  pub host: text,
+  pub headers: vec[http_header],
+  pub body: text,
+  pub close: bool,
+  pub refused: bool,
+  pub old: bool,  // HTTP/1.0
+  route: str,     // the pattern that matched
+  allow: int,     // the methods of the patterns whose path matched
+}
+
+impl http_request {
+  // http_request_make puts a request together, for http_wire.
+  pub fn http_request_make(method: text, target: text, path: text, query: text, host: text, headers: vec[http_header], body: text, close: bool, old: bool) -> http_request =
+    http_request { method: method, target: target, path: path, query: query, host: host, headers: headers, body: body, close: close, refused: false, old: old, route: "", allow: 0 }
+
+  // http_request_new is a request without headers or a body: for
+  // http_send, with a whole URL, or to call a handler in a test, with a
+  // path: http_request_new("GET", f"/orders/7"). It uses target up; what
+  // follows a '#' is left out. A target or a method that HTTP does not allow
+  // makes the request refused.
+  pub fn http_request_new(method: str, target: text) -> http_request {
+    let m = text_of(method);
+    let target = http_without_fragment(target);
+    let r = http_split_target(target);
+    let good = http_token_ok(m);
+    match r {
+      Some(parts) => {
+        let (path, query, host) = parts;
+        http_request { method: m, target: target, path: path, query: query, host: host, headers: vec_empty[T = http_header](), body: text_of(""), close: false, refused: !good, old: false, route: "", allow: 0 }
+      }
+      None => http_request { method: m, target: target, path: text_of(""), query: text_of(""), host: text_of(""), headers: vec_empty[T = http_header](), body: text_of(""), close: false, refused: true, old: false, route: "", allow: 0 },
+    }
+  }
+
+  // http_with_header sets a header, in the place of one with the same
+  // name; http_add_header adds one more. Both use value up. A name or a
+  // value with a byte that is not allowed, and the headers that the
+  // library writes itself (Host, Content-Length, Transfer-Encoding,
+  // Connection, TE, Upgrade), make the message refused.
+  pub fn http_with_header(r: http_request, name: str, value: text) -> http_request =
+    request_put(r, name, value, true)
+
+  pub fn http_add_header(r: http_request, name: str, value: text) -> http_request =
+    request_put(r, name, value, false)
+
+  fn request_put(r: http_request, name: str, value: text, over: bool) -> http_request {
+    let http_request { method, target, path, query, host, headers, body, close, refused, old, route, allow } = r;
+    let (hs, good) = put_header(headers, name, value, over);
+    http_request { method: method, target: target, path: path, query: query, host: host, headers: hs, body: body, close: close, refused: refused || !good, old: old, route: route, allow: allow }
+  }
+
+  // http_get_header is a copy of the first header with this name, in any case.
+  pub fn http_get_header(r: &http_request, name: str) -> option[text] =
+    value_of(r.headers, name)
+
+  // http_with_body sets the body and its Content-Type.
+  pub fn http_with_body(r: http_request, content_type: str, body: text) -> http_request {
+    let http_request { method, target, path, query, host, headers, body: had, close, refused, old, route, allow } = r;
+    free(had);
+    let (hs, good) = put_header(headers, "Content-Type", text_of(content_type), true);
+    http_request { method: method, target: target, path: path, query: query, host: host, headers: hs, body: body, close: close, refused: refused || !good, old: old, route: route, allow: allow }
+  }
+
+  // http_set_body puts in the body and leaves the headers, for http_wire.
+  pub fn http_set_body(r: http_request, body: text) -> http_request {
+    let http_request { method, target, path, query, host, headers, body: had, close, refused, old, route, allow } = r;
+    free(had);
+    http_request { method: method, target: target, path: path, query: query, host: host, headers: headers, body: body, close: close, refused: refused, old: old, route: route, allow: allow }
+  }
+
+  // http_moved is r for another URL, for http_client: as a GET without the
+  // body if plain, and without the headers that are secrets if away.
+  pub fn http_moved(r: http_request, target: text, plain: bool, away: bool) -> http_request {
+    let http_request { method, target: had, path, query, host, headers, body, close, refused, old, route, allow } = r;
+    free(had);
+    free(path);
+    free(query);
+    free(host);
+    let hs = kept(headers, plain, away);
+    let (p, q, n, good) = match http_split_target(target) {
+      Some(parts) => {
+        let (p, q, n) = parts;
+        (p, q, n, true)
+      }
+      None => (text_of(""), text_of(""), text_of(""), false),
+    };
+    let m = if plain {
+      free(method);
+      text_of("GET")
+    } else {
+      method
+    };
+    let b = if plain {
+      free(body);
+      text_of("")
+    } else {
+      body
+    };
+    http_request { method: m, target: target, path: p, query: q, host: n, headers: hs, body: b, close: close, refused: refused || !good, old: old, route: route, allow: allow }
+  }
+}
+
+// http_with_json sets a JSON body and uses v up.
+pub fn http_with_json(r: http_request, v: json) -> http_request {
+  let t = json_to_text(v);
+  json_free(v);
+  http_with_body(r, "application/json", t)
+}
+
+// http_without_fragment is a URL without the '#' and what follows, which
+// is not sent.
+pub fn http_without_fragment(t: text) -> text {
+  let i = find_byte(t, 35);
+  if i < len(t) {
+    let r = slice(t, 0, i);
+    free(t);
+    r
+  } else {
+    t
+  }
+}
+
+// http_split_target takes the path, the query and the host from a target:
+// "/a?q" (no host), "http://host/a?q", or "*". None if it is neither, or
+// has a byte that no URL has.
+pub fn http_split_target(t: &text(n)) -> option[(text, text, text)] {
+  if len(t) == 0 {
+    None
+  } else if t[0] == 47 {
+    let q = find_byte(t, 63);
+    if url_bad_byte(t, 0, q, UrlPath) >= 0 || q < len(t) && url_bad_byte(t, q + 1, len(t), UrlQuery) >= 0 {
+      None
+    } else {
+      Some((slice(t, 0, q), if q < len(t) {
+        slice(t, q + 1, len(t))
+      } else {
+        text_of("")
+      }, text_of("")))
+    }
+  } else if len(t) == 1 && t[0] == 42 {
+    Some((text_of("*"), text_of(""), text_of("")))
+  } else {
+    match url_parse(t) {
+      Err(_) => None,
+      Ok(u) => {
+        let r = split_url(u);
+        free(u);
+        r
+      }
+    }
+  }
+}
+
+fn split_url(u: &url) -> option[(text, text, text)] {
+  let web = text_is(u.scheme, "http") || text_is(u.scheme, "https");
+  let named = match u.user { Some(_) => true, None => false };
+  let marked = match u.fragment { Some(_) => true, None => false };
+  if !web || named || marked || length(u.host) == 0 {
+    None
+  } else {
+    let path = if length(u.path) == 0 {
+      text_of("/")
+    } else {
+      text_copy(u.path)
+    };
+    let query = match u.query { Some(q) => text_copy(q), None => text_of("") };
+    let host = if u.port >= 0 {
+      f"{u.host}:{u.port}"
+    } else {
+      text_copy(u.host)
+    };
+    Some((path, query, host))
+  }
+}
+
+fn length(t: &text(n)) -> int(n) = len(t)
+
+// The first place of b in t, or len(t).
+fn find_byte(t: &text(n), b: int) -> (r: int)
+  ensures 0 <= r && r <= n
+{
+  var r = 0;
+  while r < len(t) && t[r] != b
+    invariant 0 <= r && r <= n
+    decreases n - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// ---- Errors of a handler ----
+
+// What a handler gives instead of a response. The server sends status and,
+// as JSON, {"error": message}; the message of a status from 500 on is for
+// the log only.
+pub type http_error
+  requires 400 <= status && status <= 599
+{
+  pub status: int,
+  pub message: text,
+  allow: int,
+}
+
+impl http_error {
+  // http_fail makes one: Err(http_fail(404, f"no order {id}")). It uses
+  // the message up.
+  pub fn http_fail(status: int, message: text) -> (r: http_error)
+    requires 400 <= status && status <= 599
+    ensures r.status == status
+  = http_error { status: status, message: message, allow: 0 }
+
+  // http_no_route is the error for a request that matched no http_route:
+  // 404, or 405 if only the method is wrong, with the methods that would
+  // do, or 501 for a method that HTTP does not have.
+  pub fn http_no_route(r: &http_request) -> http_error =
+    if method_bit(r.method) == 0 {
+      http_error { status: 501, message: text_of("unknown method"), allow: 0 }
+    } else if r.allow != 0 {
+      http_error { status: 405, message: text_of("method not allowed"), allow: r.allow }
+    } else {
+      http_error { status: 404, message: text_of("not found"), allow: 0 }
+    }
+}
+
+// http_require gives what an option holds, or the error 400 that it is
+// missing: http_require(json_get_int(doc, "count"), "count")?.
+pub fn http_require[T: type](o: option[T], what: str) -> result[T, http_error] =
+  match o {
+    Some(v) => Ok(v),
+    None => Err(http_fail(400, f"{what} is missing or has the wrong type")),
+  }
+
+// ---- Responses ----
+
+pub type http_response
+  requires 200 <= status && status <= 599
+{
+  pub status: int,
+  pub headers: vec[http_header],
+  pub body: text,
+  pub stream: option[own fn() -> option[text]],
+  pub close: bool,
+  pub refused: bool,
+}
+
+impl http_response {
+  // http_response_make puts a response together, for http_wire.
+  pub fn http_response_make(status: int, headers: vec[http_header], body: text, close: bool) -> (r: http_response)
+    requires 200 <= status && status <= 599
+    ensures r.status == status
+  = http_response { status: status, headers: headers, body: body, stream: None, close: close, refused: false }
+
+  // http_empty is a response without a body: http_empty(204).
+  pub fn http_empty(status: int) -> (r: http_response)
+    requires 200 <= status && status <= 599
+    ensures r.status == status
+  = http_response { status: status, headers: vec_empty[T = http_header](), body: text_of(""), stream: None, close: false, refused: false }
+
+  // http_bytes is a response with this body and Content-Type. Like all of
+  // these it uses the body up.
+  pub fn http_bytes(status: int, content_type: str, body: text) -> (r: http_response)
+    requires 200 <= status && status <= 599
+    ensures r.status == status
+  {
+    let (hs, good) = put_header(vec_empty[T = http_header](), "Content-Type", text_of(content_type), false);
+    http_response { status: status, headers: hs, body: body, stream: None, close: false, refused: !good }
+  }
+
+  // http_stream sends a body in pieces as they are made: next is called
+  // until it gives None. For what is too large to hold, or not known yet.
+  pub fn http_stream(status: int, content_type: str, next: own fn() -> option[text]) -> (r: http_response)
+    requires 200 <= status && status <= 599
+    ensures r.status == status
+  {
+    let (hs, good) = put_header(vec_empty[T = http_header](), "Content-Type", text_of(content_type), false);
+    http_response { status: status, headers: hs, body: text_of(""), stream: Some(next), close: false, refused: !good }
+  }
+
+  // http_set_body, http_with_header, http_add_header and http_get_header are
+  // the same for a response as for a request.
+  pub fn http_set_body(r: http_response, body: text) -> (o: http_response)
+    ensures o.status == r.status
+  {
+    let http_response { status, headers, body: had, stream, close, refused } = r;
+    free(had);
+    http_response { status: status, headers: headers, body: body, stream: stream, close: close, refused: refused }
+  }
+
+  pub fn http_with_header(r: http_response, name: str, value: text) -> (o: http_response)
+    ensures o.status == r.status
+  = response_put(r, name, value, true)
+
+  pub fn http_add_header(r: http_response, name: str, value: text) -> (o: http_response)
+    ensures o.status == r.status
+  = response_put(r, name, value, false)
+
+  fn response_put(r: http_response, name: str, value: text, over: bool) -> (o: http_response)
+    ensures o.status == r.status
+  {
+    let http_response { status, headers, body, stream, close, refused } = r;
+    let (hs, good) = put_header(headers, name, value, over);
+    http_response { status: status, headers: hs, body: body, stream: stream, close: close, refused: refused || !good }
+  }
+
+  pub fn http_get_header(r: &http_response, name: str) -> option[text] =
+    value_of(r.headers, name)
+}
+
+pub fn http_text(status: int, body: text) -> (r: http_response)
+  requires 200 <= status && status <= 599
+  ensures r.status == status
+= http_bytes(status, "text/plain; charset=utf-8", body)
+
+// http_json uses v up.
+pub fn http_json(status: int, v: json) -> (r: http_response)
+  requires 200 <= status && status <= 599
+  ensures r.status == status
+{
+  let t = json_to_text(v);
+  json_free(v);
+  http_bytes(status, "application/json", t)
+}
+
+// http_redirect sends the client to location: http_redirect(303, f"/a").
+pub fn http_redirect(status: int, location: text) -> (r: http_response)
+  requires 300 <= status && status <= 399
+  ensures r.status == status
+= http_with_header(http_empty(status), "Location", location)
+
+// http_error_response is what the server sends for an error, which it uses
+// up.
+pub fn http_error_response(e: http_error) -> (r: http_response)
+  ensures r.status == e.status
+{
+  let status = e.status;
+  let what = if status >= 500 {
+    text_of(http_status_text(status))
+  } else {
+    text_copy(e.message)
+  };
+  let allow = methods_text(e.allow);
+  free(e);
+  let r = http_json(status, json_with(json_object(), "error", JStr(what)));
+  if status == 405 {
+    http_with_header(r, "Allow", allow)
+  } else {
+    free(allow);
+    r
+  }
+}
+
+// ---- Reading a request ----
+
+// http_read_json parses the body; a body that is no JSON is a 400. Free the
+// value.
+pub fn http_read_json(r: &http_request) -> result[json, http_error] =
+  match json_parse(r.body) {
+    Ok(v) => Ok(v),
+    Err(e) => {
+      let why = json_error_text(e);
+      let m = f"the body is not JSON: {why}";
+      free(why);
+      Err(http_fail(400, m))
+    }
+  }
+
+// http_query_value is the first query parameter with this name, decoded.
+pub fn http_query_value(r: &http_request, name: str) -> option[text] =
+  match url_query_parse(r.query) {
+    Ok(v) => {
+      let o = url_query_value(v, name);
+      free(v);
+      o
+    }
+    Err(_) => None,
+  }
+
+// http_query_int is a query parameter that is a whole number, or other if
+// it is not there; one that is no number is a 400.
+pub fn http_query_int(r: &http_request, name: str, other: int) -> result[int, http_error] =
+  match http_query_value(r, name) {
+    None => Ok(other),
+    Some(t) => int_of(t, name),
+  }
+
+fn int_of(t: text, name: str) -> result[int, http_error] {
+  let r = parse_int(t);
+  free(t);
+  match r {
+    IsInt(x) => Ok(x),
+    NotInt => Err(http_fail(400, f"{name} is not a whole number")),
+  }
+}
+
+// ---- Routes ----
+
+// http_route: does the request fit "METHOD /path"? Where the pattern has
+// {name}, the path may have any one element that is not empty; {name...} at
+// its end takes all that is left, also nothing. http_path_value then gives
+// what stood there. The rest must be the same, the '/' at the end too.
+// "GET" also takes HEAD, and a pattern without a method takes any.
+//
+// Try the patterns in turn, the special ones first, and end with
+// http_no_route.
+pub fn http_route(r: &http_request, pattern: str) -> bool {
+  let p = text_of(pattern);
+  let space = find_byte(p, 32);
+  let from = if space < len(p) { space + 1 } else { 0 };
+  let method = slice(p, 0, if space < len(p) { space } else { 0 });
+  let fits = path_fits(p, from, r.path);
+  let same = len(method) == 0 || text_eq(method, r.method)
+    || text_is(method, "GET") && text_is(r.method, "HEAD");
+  if fits {
+    if same {
+      r.route = pattern;
+    } else {
+      r.allow = r.allow | method_bit(method);
+    }
+  }
+  free(method);
+  free(p);
+  fits && same
+}
+
+// The end of the element of a path that starts at i.
+fn element_end(t: &text(n), i: int) -> (r: int)
+  requires 0 <= i && i <= n
+  ensures i <= r && r <= n
+  ensures r < n ==> t[r] == 47
+{
+  var r = i;
+  while r < len(t) && t[r] != 47
+    invariant i <= r && r <= n
+    decreases n - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// Is p[i..j] "{name}"?
+fn is_hole(p: &text(n), i: int, j: int) -> (r: bool)
+  requires 0 <= i && i <= j && j <= n
+  ensures r ==> i + 2 <= j
+= j - i >= 2 && p[i] == 123 && p[j - 1] == 125
+
+// Is p[i..j] "{name...}"?
+fn is_rest(p: &text(n), i: int, j: int) -> (r: bool)
+  requires 0 <= i && i <= j && j <= n
+  ensures r ==> i + 5 <= j
+= is_hole(p, i, j) && j - i >= 5 && p[j - 2] == 46 && p[j - 3] == 46 && p[j - 4] == 46
+
+// Does the pattern p[from..] take the path t?
+fn path_fits(p: &text(n), from: int, t: &text(m)) -> bool
+  requires 0 <= from && from <= n
+{
+  var i = from;
+  var j = 0;
+  var fits = true;
+  while fits && i < len(p)
+    invariant from <= i && i <= n && 0 <= j && j <= m
+    decreases n - i, if fits { 1 } else { 0 }
+  {
+    if p[i] != 47 || j >= len(t) || t[j] != 47 {
+      fits = false;
+    } else {
+      let pe = element_end(p, i + 1);
+      let te = element_end(t, j + 1);
+      if is_rest(p, i + 1, pe) {
+        i = len(p);
+        j = len(t);
+      } else {
+        fits = if is_hole(p, i + 1, pe) {
+          te > j + 1
+        } else {
+          element_is(p, i + 1, pe, t, j + 1, te)
+        };
+        i = pe;
+        j = te;
+      }
+    }
+  }
+  fits && j == len(t) && len(t) > 0
+}
+
+// Does t[j..te], decoded, say p[i..pe]?
+fn element_is(p: &text(n), i: int, pe: int, t: &text(m), j: int, te: int) -> bool
+  requires 0 <= i && i <= pe && pe <= n && 0 <= j && j <= te && te <= m
+{
+  var same = true;
+  var a = i;
+  var b = j;
+  while same && a < pe && b < te
+    invariant i <= a && a <= pe && j <= b && b <= te
+    decreases te - b, if same { 1 } else { 0 }
+  {
+    if t[b] == 37 && b < te - 2 {
+      same = 16 * hex_digit_value(t[b + 1]) + hex_digit_value(t[b + 2]) == p[a];
+      b = b + 3;
+    } else {
+      same = t[b] == p[a];
+      b = b + 1;
+    }
+    a = a + 1;
+  }
+  same && a == pe && b == te
+}
+
+// http_path_value is what stood in the place of {name}, decoded. A decoded
+// value may hold any byte, a '/' or ".." too: check it before it becomes
+// part of a file name. It is empty if the pattern has no such place.
+pub fn http_path_value(r: &http_request, name: str) -> text {
+  let p = text_of(r.route);
+  let want = text_of(name);
+  let at = find_byte(p, 32);
+  let v = path_value(p, if at < len(p) { at + 1 } else { 0 }, r.path, want);
+  free(want);
+  free(p);
+  v
+}
+
+fn path_value(p: &text(n), from: int, t: &text(m), want: &text(k)) -> text
+  requires 0 <= from && from <= n
+{
+  var i = from;
+  var j = 0;
+  var lo = 0;
+  var hi = 0;
+  while i < len(p) && j < len(t)
+    invariant from <= i && i <= n && 0 <= j && j <= m
+    invariant 0 <= lo && lo <= hi && hi <= m
+    decreases n - i
+  {
+    let pe = element_end(p, i + 1);
+    let te = element_end(t, j + 1);
+    let rest = is_rest(p, i + 1, pe);
+    if rest || is_hole(p, i + 1, pe) {
+      let name = slice(p, i + 2, if rest { pe - 4 } else { pe - 1 });
+      if text_eq(name, want) {
+        lo = j + 1;
+        hi = if rest { len(t) } else { te };
+      }
+      free(name);
+    }
+    i = pe;
+    j = te;
+  }
+  let raw = slice(t, lo, hi);
+  let v = match url_decode(raw) { Ok(x) => x, Err(_) => text_of("") };
+  free(raw);
+  v
+}
+
+// http_path_int is a path value that is a whole number; another one is a
+// 400.
+pub fn http_path_int(r: &http_request, name: str) -> result[int, http_error] =
+  int_of(http_path_value(r, name), name)
+
+// The methods as bits of an int.
+fn method_name(i: int) -> str =
+  if i == 0 {
+    "GET"
+  } else if i == 1 {
+    "HEAD"
+  } else if i == 2 {
+    "POST"
+  } else if i == 3 {
+    "PUT"
+  } else if i == 4 {
+    "PATCH"
+  } else if i == 5 {
+    "DELETE"
+  } else {
+    "OPTIONS"
+  }
+
+fn method_bit(t: &text(n)) -> int {
+  var r = 0;
+  for i in 0..7 {
+    if text_is(t, method_name(i)) {
+      r = 1 << i;
+      break;
+    }
+  }
+  r
+}
+
+// "GET, HEAD, POST": GET brings HEAD with it.
+fn methods_text(bits: int) -> text {
+  let all = bits | (bits & 1) << 1;
+  var r = text_of("");
+  for i in 0..7 {
+    if all >> i & 1 == 1 {
+      let name = text_of(method_name(i));
+      if len(r) > 0 {
+        r = append_byte(append_byte(r, 44), 32);
+      }
+      r = append_text(r, name);
+      free(name);
+    }
+  }
+  r
+}
+
+// ---- Words for numbers ----
+
+// http_status_text is the usual phrase of a status: "Not Found".
+pub fn http_status_text(status: int) -> str =
+  if status == 100 {
+    "Continue"
+  } else if status == 200 {
+    "OK"
+  } else if status == 201 {
+    "Created"
+  } else if status == 202 {
+    "Accepted"
+  } else if status == 204 {
+    "No Content"
+  } else if status == 206 {
+    "Partial Content"
+  } else if status < 400 {
+    redirect_text(status)
+  } else if status < 500 {
+    client_text(status)
+  } else if status == 500 {
+    "Internal Server Error"
+  } else if status == 501 {
+    "Not Implemented"
+  } else if status == 502 {
+    "Bad Gateway"
+  } else if status == 503 {
+    "Service Unavailable"
+  } else if status == 504 {
+    "Gateway Timeout"
+  } else if status == 505 {
+    "HTTP Version Not Supported"
+  } else {
+    "Error"
+  }
+
+fn redirect_text(status: int) -> str =
+  if status < 300 {
+    "Success"
+  } else if status == 301 {
+    "Moved Permanently"
+  } else if status == 302 {
+    "Found"
+  } else if status == 303 {
+    "See Other"
+  } else if status == 304 {
+    "Not Modified"
+  } else if status == 307 {
+    "Temporary Redirect"
+  } else if status == 308 {
+    "Permanent Redirect"
+  } else {
+    "Redirect"
+  }
+
+fn client_text(status: int) -> str =
+  if status == 400 {
+    "Bad Request"
+  } else if status == 401 {
+    "Unauthorized"
+  } else if status == 403 {
+    "Forbidden"
+  } else if status == 404 {
+    "Not Found"
+  } else if status == 405 {
+    "Method Not Allowed"
+  } else if status == 406 {
+    "Not Acceptable"
+  } else if status == 408 {
+    "Request Timeout"
+  } else if status == 409 {
+    "Conflict"
+  } else if status == 410 {
+    "Gone"
+  } else if status == 411 {
+    "Length Required"
+  } else if status == 412 {
+    "Precondition Failed"
+  } else if status == 413 {
+    "Content Too Large"
+  } else if status == 414 {
+    "URI Too Long"
+  } else if status == 415 {
+    "Unsupported Media Type"
+  } else if status == 417 {
+    "Expectation Failed"
+  } else if status == 422 {
+    "Unprocessable Content"
+  } else if status == 429 {
+    "Too Many Requests"
+  } else if status == 431 {
+    "Request Header Fields Too Large"
+  } else {
+    "Client Error"
+  }
+
+// http_date is a moment as HTTP writes it, from Unix seconds:
+// "Sun, 06 Nov 1994 08:49:37 GMT". It is empty after the year 9999.
+pub fn http_date(unix_s: int) -> text =
+  if 0 <= unix_s && unix_s < 253402300800 {
+    let d = date_from_unix(unix_s);
+    let iso = date_format(d);  // "1994-11-06T08:49:37Z"
+    let day = text_of(weekday_name(date_weekday(d)));
+    free(d);
+    let months = text_of("JanFebMarAprMayJunJulAugSepOctNovDec");
+    let (_, mo, _) = civil_from_days(unix_s / 86400);
+    let month = slice(months, 3 * mo - 3, 3 * mo);
+    let name = if len(day) >= 3 { slice(day, 0, 3) } else { text_copy(day) };
+    let dom = slice(iso, 8, 10);
+    let year = slice(iso, 0, 4);
+    let clock = slice(iso, 11, 19);
+    let r = f"{name}, {dom} {month} {year} {clock} GMT";
+    free(clock);
+    free(year);
+    free(dom);
+    free(name);
+    free(month);
+    free(months);
+    free(day);
+    free(iso);
+    r
+  } else {
+    text_of("")
+  }

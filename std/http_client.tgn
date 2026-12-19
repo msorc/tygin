@@ -1,0 +1,311 @@
+// An HTTP/1.1 client: one request, one connection, one response.
+//
+//   match http_get(f"https://example.org/orders?page=2") {
+//     Ok(r) => { println(r.status); println(r.body); free(r); }
+//     Err(e) => { println(http_failure_text(e)); .. }
+//   }
+//
+// and for more, a request with http_send:
+//
+//   let r = http_request_new("POST", f"http://{host}/orders").http_with_json(v);
+//   let a = http_send(r, http_client_new())?;
+//
+// Any status is an Ok, 404 and 500 too: look at r.status. An Err is a
+// request that got no answer. Every wait is bounded by the options, the
+// look-up of the host name excepted, which the system bounds.
+//
+// For https the certificate is verified against the trust store of the
+// system, or a file of your own (o.ca). Connections are not kept for the
+// next request.
+import "std/http"
+import "std/http_wire"
+import "std/text"
+import "std/url"
+
+// The options of a client. The times are in milliseconds.
+//
+//   connect_ms  to connect, TLS handshake included
+//   total_ms    for all of it, redirects included
+//   redirects   how many to follow; 0: give the 3xx as it is
+//   limits      the size of a response (http_limits)
+//   ca          a PEM file to trust instead of the system's store, or ""
+pub extern struct http_client {
+  pub connect_ms: int,
+  pub total_ms: int,
+  pub redirects: int,
+  pub limits: http_limits,
+  pub ca: str,
+}
+
+// http_client_new: 10 s to connect, 30 s in all, 10 redirects, responses
+// of up to 10 MiB. Change a field of a var.
+pub fn http_client_new() -> http_client =
+  http_client { connect_ms: 10000, total_ms: 30000, redirects: 10, limits: http_limits { line: 8192, head: 65536, count: 200, body: 10485760 }, ca: "" }
+
+// Why there is no response.
+pub enum http_failure {
+  HttpNoUrl,                    // the target is no http or https URL
+  HttpRefused,                  // a header that must not be sent
+  HttpNoConnection(code: int),  // errno, or a negative resolver error
+  HttpNoTls(why: text),         // the handshake failed, or the certificate
+  HttpTimeout,                  // connect_ms or total_ms passed
+  HttpNotSent,                  // the server closed while it was sent
+  HttpBadAnswer(fault: http_fault),
+  HttpManyRedirects,
+}
+
+// http_failure_text says what went wrong, and uses the failure up.
+pub fn http_failure_text(e: http_failure) -> text =
+  match e {
+    HttpNoUrl => text_of("not an http or https URL"),
+    HttpRefused => text_of("a header of the request is not allowed"),
+    HttpNoConnection(code) => f"cannot connect (errno {code})",
+    HttpNoTls(why) => why,
+    HttpTimeout => text_of("no answer in time"),
+    HttpNotSent => text_of("the connection was closed before the request was sent"),
+    HttpBadAnswer(f) => {
+      let what = http_fault_text(f);
+      f"bad answer: {what}"
+    }
+    HttpManyRedirects => text_of("too many redirects"),
+  }
+
+// http_get gets a URL, which it uses up, with the usual options.
+pub fn http_get(target: text) -> result[http_response, http_failure] =
+  http_send(http_request_new("GET", target), http_client_new())
+
+// http_send sends r, whose target is a whole URL, and gives the answer. It
+// uses r up.
+//
+// Redirects are followed with the method and the body for 307 and 308, and
+// as a GET without them for 303, and for a POST with 301 and 302 as
+// browsers do. Where one leads to another scheme, host or port, the
+// Authorization and Cookie headers stay behind.
+pub fn http_send(r: http_request, o: http_client) -> result[http_response, http_failure] =
+  send_all(r, None, o)
+
+// http_send_stream sends a body in pieces (chunks), for what is too large to
+// hold: next is called until it gives None. Such a body cannot be sent
+// twice, so a 307 or 308 is given as it is.
+pub fn http_send_stream(r: http_request, next: own fn() -> option[text], o: http_client) -> result[http_response, http_failure] =
+  send_all(r, Some(next), o)
+
+fn send_all(r: http_request, next: option[own fn() -> option[text]], o: http_client) -> result[http_response, http_failure] {
+  var r = r;
+  var next = next;
+  let until = http_deadline(not_negative(o.total_ms));
+  var hops = 0;
+  var out: option[result[http_response, http_failure]] = None;
+  while out == None
+    invariant 0 <= hops && hops <= 1000000
+  {
+    match exchange(r, next, o, until) {
+      Err(e) => {
+        free(out);
+        out = Some(Err[T = http_response, E = http_failure](e));
+      }
+      Ok(a) => match next_target(r, a, is_some(next), o.redirects) {
+        None => {
+          free(out);
+          out = Some(Ok[T = http_response, E = http_failure](a));
+        }
+        Some(target) => if hops >= o.redirects || hops >= 1000000 {
+          free(target);
+          free(a);
+          free(out);
+          out = Some(Err[T = http_response, E = http_failure](HttpManyRedirects));
+        } else {
+          hops = hops + 1;
+          r = redirected(r, target, a.status);
+          free(a);
+          free(next);
+          next = None;
+        },
+      }
+    }
+  }
+  free(r);
+  free(next);
+  match out {
+    Some(a) => a,
+    None => Err(HttpManyRedirects),
+  }
+}
+
+fn not_negative(x: int) -> (r: int)
+  ensures 0 <= r
+= if x < 0 { 0 } else { x }
+
+// The time left, but at most ms.
+fn left(until: int, ms: int) -> (r: int)
+  ensures 0 <= r
+{
+  let now = now_ms();
+  let k = if now < until && 0 <= now { until - now } else { 0 };
+  if k < ms { k } else { not_negative(ms) }
+}
+
+// One request and its answer, over a connection of their own.
+fn exchange(r: &http_request, next: &option[own fn() -> option[text]], o: http_client, until: int) -> result[http_response, http_failure] =
+  if r.refused {
+    if no_path(r) { Err(HttpNoUrl) } else { Err(HttpRefused) }
+  } else {
+    let c = connect(r.target, o, until)?;
+    r.close = true;
+    let sent = http_write_request(c, r, next, left(until, o.total_ms));
+    // A server may answer and close before it has read everything, as with
+    // a 413: the answer counts.
+    let (c, a) = http_read_response(c, o.limits, until, is_head(r));
+    free(c);
+    match a {
+      Ok(a) => Ok(a),
+      Err(f) => if f == HttpSlow || left(until, 1) == 0 {
+        Err(HttpTimeout)
+      } else if !sent && (f == HttpQuiet || f == HttpCut) {
+        Err(HttpNotSent)
+      } else {
+        Err(HttpBadAnswer(f))
+      },
+    }
+  }
+
+fn no_path(r: &http_request) -> bool = text_is(r.path, "")
+
+fn is_head(r: &http_request) -> bool = text_is(r.method, "HEAD")
+
+fn connect(target: &text(n), o: http_client, until: int) -> result[http_wire, http_failure] =
+  match url_parse(target) {
+    Err(_) => Err(HttpNoUrl),
+    Ok(u) => {
+      let host = url_host_name(u);
+      let tls = text_is(u.scheme, "https");
+      let port = if u.port >= 0 {
+        u.port
+      } else if tls {
+        443
+      } else {
+        80
+      };
+      free(u);
+      let ms = left(until, o.connect_ms);
+      let r = if port < 1 || ms == 0 {
+        if port < 1 { failed(HttpNoUrl) } else { failed(HttpTimeout) }
+      } else if tls {
+        match connect_tls_with(host, port, o.ca, "", "", "http/1.1", ms) {
+          Connected(c) => ready(c),
+          ConnectFailed(code) => failed(no_connection(code)),
+          TlsFailed(why) => failed(HttpNoTls(why)),
+        }
+      } else {
+        match connect_tcp_within(host, port, ms) {
+          Connected(c) => ready(c),
+          ConnectFailed(code) => failed(no_connection(code)),
+        }
+      };
+      free(host);
+      r
+    }
+  }
+
+fn ready(c: conn) -> result[http_wire, http_failure] {
+  set_nodelay(c, true);
+  Ok(http_wire_conn(c))
+}
+
+fn failed(e: http_failure) -> result[http_wire, http_failure] = Err(e)
+
+// ETIMEDOUT is 110 on Linux and 60 on macOS.
+fn no_connection(code: int) -> http_failure =
+  if code == 110 || code == 60 { HttpTimeout } else { HttpNoConnection(code) }
+
+// ---- Redirects ----
+
+fn is_some(o: &option[own fn() -> option[text]]) -> bool =
+  match o { Some(_) => true, None => false }
+
+// Where the answer a sends the client, or None if it is to be given to the
+// program. once: the body cannot be sent again.
+fn next_target(r: &http_request, a: &http_response, once: bool, most: int) -> option[text] {
+  let again = a.status == 307 || a.status == 308;
+  let follow = again || a.status == 301 || a.status == 302 || a.status == 303;
+  if most <= 0 || !follow || again && once {
+    None
+  } else {
+    let place = http_get_header(a, "Location")?;
+    let t = resolved(r.target, place);
+    free(place);
+    t
+  }
+}
+
+// The target of a Location header: a whole http or https URL without a
+// fragment. Anything else is not followed.
+fn resolved(base: &text(n), place: &text(m)) -> option[text] =
+  match url_parse(base) {
+    Err(_) => None,
+    Ok(b) => {
+      let r = match url_parse_ref(place) {
+        Err(_) => nothing(),
+        Ok(u) => {
+          let x = url_resolve(b, u);
+          free(u);
+          let web = http_without_fragment(url_text(x));
+          free(x);
+          match http_split_target(web) {
+            None => {
+              free(web);
+              nothing()
+            }
+            Some(parts) => {
+              let (path, query, host) = parts;
+              free(path);
+              free(query);
+              free(host);
+              Some(web)
+            }
+          }
+        }
+      };
+      free(b);
+      r
+    }
+  }
+
+fn nothing() -> option[text] = None
+
+// Do two URLs name the same server?
+fn same_origin(a: &text(n), b: &text(m)) -> bool =
+  match url_parse(a) {
+    Err(_) => false,
+    Ok(x) => {
+      let r = match url_parse(b) {
+        Err(_) => false,
+        Ok(y) => {
+          let s = text_eq(x.scheme, y.scheme) && http_same_name(x.host, y.host)
+            && port_of(x) == port_of(y);
+          free(y);
+          s
+        }
+      };
+      free(x);
+      r
+    }
+  }
+
+fn port_of(u: &url) -> int =
+  if u.port >= 0 {
+    u.port
+  } else if text_is(u.scheme, "https") {
+    443
+  } else {
+    80
+  }
+
+// The request that follows r after an answer with this status.
+fn redirected(r: http_request, target: text, status: int) -> http_request {
+  let post = text_is(r.method, "POST");
+  let head = is_head(r);
+  let plain = status == 303 && !head || post && (status == 301 || status == 302);
+  let away = !same_origin(r.target, target);
+  http_moved(r, target, plain, away)
+}

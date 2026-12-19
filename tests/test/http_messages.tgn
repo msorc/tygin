@@ -1,0 +1,182 @@
+// std/http without a network: headers, bodies, routes and what is written.
+import "std/http"
+import "std/http_wire"
+import "std/json"
+import "std/text"
+import "std/url"
+import "std/vec"
+
+fn same(t: &text(n), s: str) -> bool {
+  let u = text_of(s);
+  defer free(u);
+  text_eq(t, u)
+}
+
+fn is(t: text, s: str) {
+  if !same(t, s) {
+    println(f"got  {t}\nwant {s}");
+  }
+  expect(same(t, s));
+  free(t);
+}
+
+fn get(target: str) -> http_request = http_request_new("GET", text_of(target))
+
+test fn headers_ignore_case_and_keep_their_order() {
+  let a = http_text(200, f"x").http_with_header("X-B", f"1").http_add_header("x-b", f"2").http_with_header("X-A", f"3");
+  is(match http_get_header(a, "X-b") { Some(t) => t, None => f"none" }, "1");
+  let a = http_with_header(a, "CONTENT-TYPE", f"text/csv");
+  is(http_response_text(a, false, false, 784111777), "HTTP/1.1 200 OK\r\nDate: Sun, 06 Nov 1994 08:49:37 GMT\r\nCONTENT-TYPE: text/csv\r\nX-B: 1\r\nx-b: 2\r\nX-A: 3\r\nContent-Length: 1\r\n\r\nx");
+  free(a);
+}
+
+fn refuses(name: str, value: text) {
+  let a = http_with_header(http_empty(200), name, value);
+  expect(a.refused);
+  free(a);
+}
+
+test fn headers_cannot_be_injected() {
+  refuses("X", f"a\r\nSet-Cookie: b");
+  refuses("X", f"a\nb");
+  refuses("X", f"a\rb");
+  refuses("X", append_byte(f"a", 0));
+  refuses("X: y", f"a");
+  refuses("X\r\nY", f"a");
+  refuses("", f"a");
+  refuses("content-length", f"3");
+  refuses("Transfer-Encoding", f"chunked");
+  let r = http_request_new("GET", f"/a b");
+  expect(r.refused);
+  free(r);
+  let r = http_request_new("GE T", f"/a");
+  expect(r.refused);
+  free(r);
+}
+
+test fn responses_without_a_body() {
+  let a = http_empty(204);
+  is(http_response_text(a, false, false, 0), "HTTP/1.1 204 No Content\r\nDate: Thu, 01 Jan 1970 00:00:00 GMT\r\n\r\n");
+  free(a);
+  let a = http_text(200, f"abc");
+  is(http_response_text(a, true, false, 0), "HTTP/1.1 200 OK\r\nDate: Thu, 01 Jan 1970 00:00:00 GMT\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 3\r\n\r\n");
+  free(a);
+}
+
+test fn requests_are_written() {
+  let r = http_request_new("POST", f"http://example.org:81/a?b=c#d").http_with_json(json_object().json_with("id", JInt(7)).json_with("ok", JBool(true)));
+  is(http_request_text(r, false), "POST /a?b=c HTTP/1.1\r\nHost: example.org:81\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"id\":7,\"ok\":true}");
+  free(r);
+}
+
+test fn routes() {
+  let r = get("/orders/7%2F8/lines/x%20y?n=5&s=a+b&bad=q");
+  expect(!http_route(r, "GET /orders/{id}"));
+  expect(!http_route(r, "POST /orders/{id}/lines/{line}"));
+  expect(http_route(r, "GET /orders/{id}/lines/{line}"));
+  is(http_path_value(r, "id"), "7/8");
+  is(http_path_value(r, "line"), "x y");
+  is(match http_query_value(r, "s") { Some(t) => t, None => f"none" }, "a b");
+  expect_eq(match http_query_int(r, "n", 1) {
+    Ok(n) => n,
+    Err(e) => {
+      free(e);
+      -1
+    }
+  }, 5);
+  expect_eq(match http_query_int(r, "m", 1) {
+    Ok(n) => n,
+    Err(e) => {
+      free(e);
+      -1
+    }
+  }, 1);
+  expect_eq(match http_query_int(r, "bad", 1) {
+    Ok(n) => n,
+    Err(e) => {
+      let s = e.status;
+      free(e);
+      s
+    }
+  }, 400);
+  expect(http_route(r, "GET /orders/{rest...}"));
+  is(http_path_value(r, "rest"), "7/8/lines/x y");
+  free(r);
+}
+
+test fn what_fits_no_route() {
+  let r = http_request_new("PUT", f"/orders");
+  expect(!http_route(r, "GET /orders") && !http_route(r, "POST /orders") && !http_route(r, "GET /x"));
+  let a = http_error_response(http_no_route(r));
+  expect_eq(a.status, 405);
+  is(match http_get_header(a, "Allow") { Some(t) => t, None => f"none" }, "GET, HEAD, POST");
+  free(a);
+  free(r);
+  let r = get("/y");
+  expect(!http_route(r, "GET /x"));
+  let a = http_error_response(http_no_route(r));
+  expect_eq(a.status, 404);
+  free(a);
+  free(r);
+}
+
+test fn errors_hide_what_is_internal() {
+  let a = http_error_response(http_fail(503, f"password is x"));
+  is(text_copy(a.body), "{\"error\":\"Service Unavailable\"}");
+  free(a);
+  let a = http_error_response(http_fail(400, f"a \"b\""));
+  is(text_copy(a.body), "{\"error\":\"a \\\"b\\\"\"}");
+  free(a);
+}
+
+fn leads(link: str, want: str) {
+  let b = text_of("http://a/b/c/d;p?q");
+  let l = text_of(link);
+  match url_parse(b) {
+    Ok(base) => {
+      match url_parse_ref(l) {
+        Ok(u) => {
+          let to = url_resolve(base, u);
+          is(url_text(to), want);
+          free(to);
+          free(u);
+        }
+        Err(_) => expect(false),
+      }
+      free(base);
+    }
+    Err(_) => expect(false),
+  }
+  free(l);
+  free(b);
+}
+
+// RFC 3986, 5.4.
+test fn links_lead_where_the_rfc_says() {
+  leads("g:h", "g:h");
+  leads("g", "http://a/b/c/g");
+  leads("./g", "http://a/b/c/g");
+  leads("g/", "http://a/b/c/g/");
+  leads("/g", "http://a/g");
+  leads("//g", "http://g");
+  leads("?y", "http://a/b/c/d;p?y");
+  leads("g?y", "http://a/b/c/g?y");
+  leads("#s", "http://a/b/c/d;p?q#s");
+  leads("g;x?y#s", "http://a/b/c/g;x?y#s");
+  leads("", "http://a/b/c/d;p?q");
+  leads(".", "http://a/b/c/");
+  leads("..", "http://a/b/");
+  leads("../g", "http://a/b/g");
+  leads("../..", "http://a/");
+  leads("../../g", "http://a/g");
+  leads("../../../../g", "http://a/g");
+  leads("/./g", "http://a/g");
+  leads("/../g", "http://a/g");
+  leads("g.", "http://a/b/c/g.");
+  leads("..g", "http://a/b/c/..g");
+  leads("./../g", "http://a/b/g");
+  leads("g/./h", "http://a/b/c/g/h");
+  leads("g/../h", "http://a/b/c/h");
+  leads("g;x=1/../y", "http://a/b/c/y");
+  leads("g?y/../x", "http://a/b/c/g?y/../x");
+}

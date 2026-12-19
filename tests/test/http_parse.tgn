@@ -1,0 +1,165 @@
+// std/http_wire reads what RFC 9112 and RFC 9110 show, whole and byte by
+// byte, and refuses what would let a request hide in another.
+import "std/http"
+import "std/http_wire"
+import "std/text"
+import "std/vec"
+
+fn same(t: &text(n), s: str) -> bool {
+  let u = text_of(s);
+  defer free(u);
+  text_eq(t, u)
+}
+
+// Reads s as requests in pieces of step bytes: one line for each, and the
+// fault at the end.
+fn requests(s: str, step: int, l: http_limits) -> text {
+  var w = http_wire_text(text_of(s), step);
+  var out = text_of("");
+  var more = true;
+  while more {
+    let (w2, r) = http_read_request(w, l, 0, 0);
+    w = w2;
+    let line = match r {
+      Ok(q) => {
+        let t = f"{q.method} {q.path} ? {q.query} @ {q.host} [{q.body}] {vec_len(q.headers)} {q.close}; ";
+        free(q);
+        t
+      }
+      Err(f) => {
+        more = false;
+        f"{f}"
+      }
+    };
+    out = append_text(out, line);
+    free(line);
+  }
+  free(w);
+  out
+}
+
+fn reads_as(s: str, want: str) {
+  for step in 1..4 {
+    let t = requests(s, if step == 3 { 4096 } else { step }, http_limits_new());
+    if !same(t, want) {
+      println(f"{s}\ngives {t}\nnot   {want}");
+    }
+    expect(same(t, want));
+    free(t);
+  }
+}
+
+test fn requests_of_the_rfcs() {
+  reads_as("GET /hello.txt HTTP/1.1\r\nUser-Agent: curl/7.64.1\r\nHost: www.example.com\r\nAccept-Language: en, mi\r\n\r\n", "GET /hello.txt ?  @ www.example.com [] 3 false; HttpQuiet");
+  reads_as("GET /where?q=now HTTP/1.1\r\nHost: www.example.org\r\n\r\n", "GET /where ? q=now @ www.example.org [] 1 false; HttpQuiet");
+  reads_as("GET http://www.example.org/pub/WWW/TheProject.html HTTP/1.1\r\nHost: www.example.org\r\n\r\n", "GET /pub/WWW/TheProject.html ?  @ www.example.org [] 1 false; HttpQuiet");
+  reads_as("OPTIONS * HTTP/1.1\r\nHost: www.example.org:8001\r\n\r\n", "OPTIONS * ?  @ www.example.org:8001 [] 1 false; HttpQuiet");
+}
+
+test fn bodies_and_pipelining() {
+  reads_as("POST /a HTTP/1.1\r\nHost: h\r\nContent-Length: 5\r\n\r\nhelloPOST /b HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: Chunked\r\n\r\n3;x=\"y\"\r\nabc\r\nA\r\n0123456789\r\n0\r\nTrailer: t\r\n\r\nGET /c HTTP/1.1\r\nHost: h\r\nConnection: x, Close\r\n\r\n", "POST /a ?  @ h [hello] 2 false; POST /b ?  @ h [abc0123456789] 2 false; GET /c ?  @ h [] 2 true; HttpQuiet");
+  reads_as("GET / HTTP/1.0\r\n\r\n", "GET / ?  @  [] 0 true; HttpQuiet");
+}
+
+// Each of these has been used to smuggle a request past a proxy.
+test fn smuggling_is_refused() {
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 6\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nG", "HttpBothLengths");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nContent-Length: 4\r\n\r\nabcd", "HttpBadLength");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3, 3\r\n\r\nabc", "HttpBadLength");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: +3\r\n\r\nabc", "HttpBadLength");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nContent-Length : 3\r\n\r\nabc", "HttpBadHeader");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: xchunked\r\n\r\n0\r\n\r\n", "HttpUnknownCoding");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked, gzip\r\n\r\n0\r\n\r\n", "HttpUnknownCoding");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: ,chunked\r\n\r\n0\r\n\r\n", "HttpBadCoding");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n", "HttpBadCoding");
+  reads_as("POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n", "HttpBadCoding");
+  reads_as("GET / HTTP/1.1\r\nHost: h\r\nX: a\r\n b\r\n\r\n", "HttpBadHeader");
+  reads_as("GET / HTTP/1.1\nHost: h\n\n", "HttpBadHeader");
+  reads_as("GET / HTTP/1.1\r\nHost: h\r\nX: a\rY: b\r\n\r\n", "HttpBadHeader");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n0x3\r\nabc\r\n0\r\n\r\n", "HttpBadChunk");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabcd\r\n0\r\n\r\n", "HttpBadChunk");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n3\nabc\r\n0\r\n\r\n", "HttpBadChunk");
+}
+
+test fn other_bad_requests() {
+  reads_as("", "HttpQuiet");
+  reads_as("GET / HT", "HttpCut");
+  reads_as("GET / HTTP/1.1\r\n\r\n", "HttpBadHost");
+  reads_as("GET / HTTP/1.1\r\nHost: a\r\nHost: a\r\n\r\n", "HttpBadHost");
+  reads_as("GET / HTTP/1.1\r\nHost: a/b\r\n\r\n", "HttpBadHost");
+  reads_as("GET / HTTP/2.0\r\nHost: a\r\n\r\n", "HttpBadVersion");
+  reads_as("GET  / HTTP/1.1\r\nHost: a\r\n\r\n", "HttpBadLine");
+  reads_as("GET /\r\n\r\n", "HttpBadLine");
+  reads_as("CONNECT a:80 HTTP/1.1\r\nHost: a\r\n\r\n", "HttpBadMethod");
+  reads_as("GET / HTTP/1.1\r\nHost: a\r\nExpect: gold\r\n\r\n", "HttpBadExpect");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 99999999999999999999999\r\n\r\n", "HttpBigBody");
+  reads_as("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffffffff\r\n", "HttpBigBody");
+}
+
+fn limited(s: str, want: str) {
+  var l = http_limits_new();
+  l.line = 20;
+  l.head = 40;
+  l.count = 3;
+  l.body = 5;
+  for step in 1..4 {
+    let t = requests(s, if step == 3 { 4096 } else { step }, l);
+    expect(same(t, want));
+    free(t);
+  }
+}
+
+test fn limits_hold_to_the_byte() {
+  limited("GET /45678 HTTP/1.1\r\nHost: h\r\n\r\n", "GET /45678 ?  @ h [] 1 false; HttpQuiet");
+}
+
+test fn limits_are_kept() {
+  limited("GET /4567890123456789 HTTP/1.1\r\nHost: h\r\n\r\n", "HttpLongLine");
+  limited("GET / HTTP/1.1\r\nHost: h\r\nX: 01234567890123456789012345678901234567890\r\n\r\n", "HttpBigHead");
+  limited("GET / HTTP/1.1\r\nHost: h\r\nA: 1\r\nB: 2\r\nC: 3\r\n\r\n", "HttpBigHead");
+  limited("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 6\r\n\r\nabcdef", "HttpBigBody");
+  limited("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n", "HttpBigBody");
+}
+
+test fn faults_have_the_right_status() {
+  expect_eq(http_fault_status(HttpBothLengths), 400);
+  expect_eq(http_fault_status(HttpSlow), 408);
+  expect_eq(http_fault_status(HttpBigBody), 413);
+  expect_eq(http_fault_status(HttpLongLine), 414);
+  expect_eq(http_fault_status(HttpBadExpect), 417);
+  expect_eq(http_fault_status(HttpBigHead), 431);
+  expect_eq(http_fault_status(HttpUnknownCoding), 501);
+  expect_eq(http_fault_status(HttpBadVersion), 505);
+}
+
+fn response_as(s: str, head: bool, want: str) {
+  let t = text_of(s);
+  let r = match http_parse_response(t, head) {
+    Ok(a) => {
+      let x = f"{a.status} {vec_len(a.headers)} [{a.body}] {a.close}";
+      free(a);
+      x
+    }
+    Err(f) => f"{f}",
+  };
+  if !same(r, want) {
+    println(f"{s}\ngives {r}\nnot   {want}");
+  }
+  expect(same(r, want));
+  free(r);
+  free(t);
+}
+
+test fn responses() {
+  response_as("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc", false, "200 1 [abc] false");
+  response_as("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: </s>\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\na", false, "200 1 [a] false");
+  response_as("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n", true, "200 1 [] false");
+  response_as("HTTP/1.1 204 No Content\r\n\r\n", false, "204 0 [] false");
+  response_as("HTTP/1.1 304 Not Modified\r\nContent-Length: 9\r\n\r\n", false, "304 1 [] false");
+  response_as("HTTP/1.1 200 OK\r\n\r\nto the end", false, "200 0 [to the end] true");
+  response_as("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n0\r\n\r\n", false, "200 1 [ab] false");
+  response_as("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabc", false, "HttpCut");
+  response_as("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n", false, "HttpCut");
+  response_as("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab", false, "HttpBadLength");
+  response_as("HTTP/1.1 99 No\r\n\r\n", false, "HttpBadLine");
+}

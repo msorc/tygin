@@ -1,0 +1,252 @@
+// A REST service: orders in memory, as JSON.
+//
+//   tygin run examples/http_orders.tgn -- 8080
+//   curl -d '{"item": "pen", "count": 3}' localhost:8080/orders
+//   curl localhost:8080/orders/1
+//
+// Without a port it serves on a free one, is its own client for a few
+// requests, and stops. std/http has the messages, std/http_server the
+// server and std/http_client the client.
+//
+// The shop lives in the closure that 'service' returns, and nothing else can
+// reach it: http_run_state calls it for one request after the other.
+import "std/http"
+import "std/http_client"
+import "std/http_server"
+import "std/json"
+import "std/log"
+import "std/map"
+import "std/text"
+
+type order {
+  id: int,
+  item: text,
+  count: int,
+}
+
+impl order {
+  fn order_new(id: int, item: text, count: int) -> order =
+    order { id: id, item: item, count: count }
+}
+
+fn order_json(o: &order) -> json =
+  json_object().json_with("id", JInt(o.id)).json_with("item", JStr(text_copy(o.item))).json_with("count", JInt(o.count))
+
+type shop {
+  orders: map[int, order],
+  last: int,  // the id given out last
+}
+
+impl shop {
+  fn shop_new() -> shop =
+    shop { orders: map_empty[K = int, V = order](), last: 0 }
+
+  // answer gives the shop back as the request leaves it, and the response.
+  fn answer(s: shop, r: &http_request) -> (shop, result[http_response, http_error]) =
+    if http_route(r, "GET /orders") {
+      let a = http_json(200, all_json(s.orders));
+      (s, Ok(a))
+    } else if http_route(r, "POST /orders") {
+      create(s, r)
+    } else if http_route(r, "GET /orders/{id}") {
+      let a = show(s.orders, r);
+      (s, a)
+    } else if http_route(r, "DELETE /orders/{id}") {
+      remove(s, r)
+    } else {
+      (s, Err(http_no_route(r)))
+    }
+
+  fn show(orders: &map[int, order](n), r: &http_request) -> result[http_response, http_error] {
+    let i = find(orders, r)?;
+    Ok(http_json(200, order_json(orders.vals[i])))
+  }
+
+  fn create(s: shop, r: &http_request) -> (shop, result[http_response, http_error]) {
+    let shop { orders, last } = s;
+    let id = if 0 <= last && last < 0x7fff_ffff { last + 1 } else { 1 };
+    match read_order(r, id) {
+      Err(e) => (shop { orders: orders, last: last }, Err(e)),
+      Ok(o) => {
+        let a = http_json(201, order_json(o)).http_with_header("Location", f"/orders/{id}");
+        let (old, m) = map_put(orders, id, o);
+        free(old);
+        (shop { orders: m, last: id }, Ok(a))
+      }
+    }
+  }
+
+  fn remove(s: shop, r: &http_request) -> (shop, result[http_response, http_error]) {
+    let shop { orders, last } = s;
+    match find(orders, r) {
+      Err(e) => (shop { orders: orders, last: last }, Err(e)),
+      Ok(i) => {
+        let id = orders.keys[i];
+        (shop { orders: map_remove(orders, id), last: last }, Ok(http_empty(204)))
+      }
+    }
+  }
+}
+
+// The place of the order that {id} names, or a 404.
+fn find(orders: &map[int, order](n), r: &http_request) -> (o: result[int, http_error])
+  ensures o == Ok ==> 0 <= o.value && o.value < n
+{
+  let id = http_path_int(r, "id")?;
+  let i = map_index(orders, id);
+  if i >= 0 { Ok(i) } else { Err(http_fail(404, f"no order {id}")) }
+}
+
+fn read_order(r: &http_request, id: int) -> result[order, http_error] {
+  let doc = http_read_json(r)?;
+  defer json_free(doc);
+  let count = http_require(json_get_int(doc, "count"), "count")?;
+  let item = http_require(json_get_string(doc, "item"), "item")?;
+  if count < 1 {
+    free(item);
+    Err(http_fail(422, f"count is {count}, not at least 1"))
+  } else {
+    Ok(order_new(id, item, count))
+  }
+}
+
+fn all_json(orders: &map[int, order](n)) -> json {
+  var l: jlist = JNil;
+  for i in 0..map_size(orders) rev {
+    l = JCons(order_json(orders.vals[i]), l);
+  }
+  JArr(l)
+}
+
+// ---- The server ----
+
+fn service() -> own fn(&http_request) -> result[http_response, http_error] {
+  var s = shop_new();
+  |r: &http_request| -> result[http_response, http_error] {
+    let (next, a) = answer(s, r);
+    s = next;
+    a
+  }
+}
+
+fn main() {
+  let port = arg_port();
+  match listen_tcp("127.0.0.1", port) {
+    ListenFailed(code) => println(f"cannot listen on port {port} ({code})"),
+    Listening(l) => if port > 0 {
+      var o = http_options_new();
+      o.log = log_new(LogInfo);
+      http_run_state(l, o, service());
+    } else {
+      let at = local_port(l);
+      let (stop, stopped) = channel[T = bool](1);
+      let t = spawn http_serve_state(l, http_options_new(), stopped, service());
+      demo(at);
+      close(stop);
+      join(t);
+      println("stopped");
+    },
+  }
+}
+
+fn arg_port() -> (p: int)
+  ensures 0 <= p && p <= 65535
+{
+  if arg_count() < 2 {
+    0
+  } else {
+    let a = arg(1);
+    defer free(a);
+    match parse_int(a) {
+      IsInt(p) => if 0 <= p && p <= 65535 { p } else { 0 },
+      NotInt => 0,
+    }
+  }
+}
+
+// ---- A client ----
+
+fn demo(port: int) {
+  let at = f"http://127.0.0.1:{port}/orders";
+  defer free(at);
+  ask("POST", f"{at}", "{\"item\": \"pen\", \"count\": 3}");
+  ask("POST", f"{at}", "{\"item\": \"ink\", \"count\": 0}");
+  ask("POST", f"{at}", "{\"item\": ");
+  ask("GET", f"{at}/1", "");
+  ask("GET", f"{at}/2", "");
+  ask("PUT", f"{at}/1", "");
+  ask("DELETE", f"{at}/1", "");
+  ask("GET", f"{at}", "");
+}
+
+fn ask(method: str, url: text, body: str) {
+  let r = http_request_new(method, url).http_with_body("application/json", text_of(body));
+  match http_send(r, http_client_new()) {
+    Ok(a) => {
+      println(f"{method} {a.status} {a.body}");
+      free(a);
+    }
+    Err(e) => {
+      let why = http_failure_text(e);
+      println(f"{method} failed: {why}");
+      free(why);
+    }
+  }
+}
+
+// ---- Tests: the service without a network ----
+
+fn call(s: shop, method: str, target: str, body: str) -> (shop, int, text) {
+  let r = http_request_new(method, text_of(target)).http_with_body("application/json", text_of(body));
+  defer free(r);
+  let (s, a) = answer(s, r);
+  let a = match a {
+    Ok(a) => a,
+    Err(e) => http_error_response(e),
+  };
+  let out = (a.status, text_copy(a.body));
+  free(a);
+  let (status, t) = out;
+  (s, status, t)
+}
+
+fn same(t: &text(n), s: str) -> bool {
+  let u = text_of(s);
+  defer free(u);
+  text_eq(t, u)
+}
+
+test fn an_order_lives_until_it_is_deleted() {
+  let (s, made, t1) = call(shop_new(), "POST", "/orders", "{\"item\": \"pen\", \"count\": 3}");
+  expect_eq(made, 201);
+  expect(same(t1, "{\"id\":1,\"item\":\"pen\",\"count\":3}"));
+  let (s, found, t2) = call(s, "GET", "/orders/1", "");
+  expect_eq(found, 200);
+  expect(text_eq(t2, t1));
+  let (s, gone, t3) = call(s, "DELETE", "/orders/1", "");
+  expect_eq(gone, 204);
+  let (s, missing, t4) = call(s, "GET", "/orders/1", "");
+  expect_eq(missing, 404);
+  expect(same(t4, "{\"error\":\"no order 1\"}"));
+  free(t1);
+  free(t2);
+  free(t3);
+  free(t4);
+  free(s);
+}
+
+fn refused(method: str, target: str, body: str, status: int) {
+  let (s, got, t) = call(shop_new(), method, target, body);
+  expect_eq(got, status);
+  free(t);
+  free(s);
+}
+
+test fn bad_requests_are_refused() {
+  refused("POST", "/orders", "{\"item\": ", 400);
+  refused("POST", "/orders", "{\"item\": \"pen\"}", 400);
+  refused("POST", "/orders", "{\"item\": \"pen\", \"count\": 0}", 422);
+  refused("GET", "/orders/pen", "", 400);
+  refused("PUT", "/orders/1", "", 405);
+  refused("GET", "/nothing", "", 404);
+}

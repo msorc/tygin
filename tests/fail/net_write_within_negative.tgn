@@ -1,0 +1,4 @@
+// expect: write_text_within needs a timeout >= 0
+fn send_it(c: &conn, ms: int) -> bool = write_text_within(c, "hi", ms)
+
+fn main() {}

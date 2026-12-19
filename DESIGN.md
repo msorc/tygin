@@ -1802,6 +1802,23 @@ goes out in one `write`, through an `extern fn` without a contract:
 opening `/dev/stderr` as a file fails where standard error is a socket,
 as under systemd.
 
+HTTP is four modules: messages without I/O (`std/http.tgn`), their bytes
+(`std/http_wire.tgn`), the server and the client. The reader works on a
+conn or on a text handed out in pieces of any size, so that tests and
+fuzzing can ask for the same result however the bytes come; what is wrong
+first in the bytes decides the fault. Allowed header bytes are a `requires` of
+`http_header_new` and not an invariant of the record, because a text field
+has no static value. `http_with_header` tests them and marks the message
+`refused` instead of giving a `result`: a chain stays a chain, and nothing
+unsafe is written. Tasks share no memory, so there are two kinds of server: a
+plain `fn` called by the task of each connection, and an `own fn` whose state
+one task owns. Connections go to that task through a channel, as records,
+since an endpoint to answer on cannot be sent; another task then writes the
+response. It costs a spawn for each request, which leaves about a third of the throughput.
+`write_text_within` and `connect_tcp_within` are built-ins because no library
+could bound those waits: a client that never reads would hold its task, and
+a shutdown, for ever.
+
 `ghost let x = e;` binds a name to a static value mid-body: `e` is
 checked as erased code and `x` is bound to its index term (a fresh
 variable equal to it, for contents). Because array writes rebind the

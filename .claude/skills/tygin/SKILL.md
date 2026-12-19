@@ -661,7 +661,7 @@ the file's line). See
   `sha256_equal(a, b)`, never `==`. `import "std/url"`: `url_parse(t)` /
   `url_parse_ref(t)` (`/a?b` too) -> `u.scheme`, `u.host` (texts),
   `u.port` (`-1`: none), `u.path`, `u.query` (`option[text]`),
-  `url_host_name(u)`, `url_text(u)`, `url_encode(t)`, `url_decode(t)`,
+  `url_host_name(u)`, `url_text(u)`, `url_resolve(base, u)`, `url_encode(t)`, `url_decode(t)`,
   `url_query_parse(q)` -> `vec[url_param]` (`v.data[i].name`, `.value`),
   `url_query_value(v, "q")`, `vec_push(v, url_param_new(name, value))`,
   `url_query_text(v)`. `import "std/csv"`: `let r = csv_file(f);` (owns
@@ -673,6 +673,20 @@ the file's line). See
   `out.log_info("request").log_text("path", p).log_int("status",
   200).log_end();` (stderr; `log_end` is required). See
   [references/patterns.md](references/patterns.md#services-signatures-urls-tables-logs).
+- **HTTP**: `import "std/http"`, `"std/http_server"`, `"std/http_client"`.
+  A handler is `fn(r: &http_request) -> result[http_response, http_error]`:
+  `if http_route(r, "GET /orders/{id}") { let id = http_path_int(r, "id")?;
+  Ok(http_json(200, v)) } else { Err(http_no_route(r)) }`; `http_text(200,
+  t)`, `http_empty(204)`, `http_fail(404, f"no order {id}")`,
+  `http_read_json(r)?`, `http_require(json_get_int(doc, "n"), "n")?`,
+  `http_query_int(r, "page", 1)?`, `json_object().json_with("id", JInt(id))`.
+  Serve with `http_run(l, http_options_new(), handler)`; with state,
+  `http_run_state(l, o, closure)`, where the closure only does `let (next, a)
+  = answer(s, r); s = next; a`: never assign captured state inside an `if`
+  or `match` (a hole in the checker). Client: `http_get(url)`,
+  `http_send(http_request_new("POST", url).http_with_json(v),
+  http_client_new())`. Test a handler by calling it. See
+  [references/patterns.md](references/patterns.md#an-http-service).
 - **UTF-8**: texts are bytes; `import "std/utf8"` reads them as code
   points. `match utf8_decode(t, i) { Char(c) => ..., Invalid => ... }`
   (any `i`; `c` is proved a scalar value) and `i = utf8_next(t, i)`
@@ -691,7 +705,8 @@ the file's line). See
   `Connected(c)`, `Data(t)`). File writes are buffered (`flush(f)`;
   `close_file` flushes). A server spawns a task per connection:
   `Accepted(c) => { spawn serve(c); }`. Timeouts: `read_text_within(c,
-  max, ms)` (`TimedOut`) and `wait_readable(h, ms)`; UDP: `bind_udp`,
+  max, ms)` (`TimedOut`), `wait_readable(h, ms)`, `write_text_within(c, x,
+  ms)` and `connect_tcp_within(host, port, ms)`; UDP: `bind_udp`,
   `send_to(u, host, port, x)`, `recv_from(u, max)`. TLS (system
   OpenSSL): `connect_tls(host, port)` (certificate and host name
   verified; `TlsFailed(why)` arm, free `why`), `connect_tls_ca(host,

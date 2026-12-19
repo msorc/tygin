@@ -1,0 +1,6 @@
+// expect: precondition of 'http_fail' may not hold
+import "std/http"
+
+fn no() -> http_error = http_fail(200, f"that is no error")
+
+fn main() {}

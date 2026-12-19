@@ -1,0 +1,11 @@
+// expect: a TCP port must be in 1..65535
+fn go(port: int) {
+  match connect_tcp_within("localhost", port, 10) {
+    Connected(c) => {
+      close_conn(c);
+    }
+    ConnectFailed(code) => println(code),
+  }
+}
+
+fn main() {}

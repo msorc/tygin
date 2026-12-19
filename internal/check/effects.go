@@ -58,12 +58,12 @@ func builtinEffect(name string) string {
 		return "may stop the program"
 	case "arg", "arg_count", "get_env", "process_id":
 		return "reads what the program was started with"
-	case "accept", "bind_udp", "close_conn", "close_file", "close_listener", "close_udp", "connect_tcp", "connect_tls",
+	case "accept", "bind_udp", "close_conn", "close_file", "close_listener", "close_udp", "connect_tcp", "connect_tcp_within", "connect_tls",
 		"connect_tls_ca", "connect_tls_with", "connect_unix", "file_exists", "file_info", "file_pos", "file_size", "flush", "list_dir", "listen_tcp", "listen_tls",
 		"listen_tls_with", "listen_unix", "set_keepalive", "set_nodelay", "tls_alpn", "tls_peer_verified",
 		"local_port", "make_dir", "open_read", "open_write", "open_append", "open_update", "open_new", "file_perms", "chmod",
 		"lock_file", "try_lock_file", "unlock_file", "read_bytes", "read_line_from", "read_text", "read_text_within",
-		"recv_from", "remove_dir", "remove_file", "seek_file", "send_to", "wait_readable", "write_bytes", "write_text",
+		"recv_from", "remove_dir", "remove_file", "seek_file", "send_to", "wait_readable", "write_bytes", "write_text", "write_text_within",
 		"spawn_process", "spawn_process_with", "wait_process", "kill_process":
 		return "does input or output"
 	case "real", "same_value":

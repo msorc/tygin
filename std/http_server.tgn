@@ -1,0 +1,379 @@
+// An HTTP/1.1 server: a task for each connection, which calls a handler
+// (see std/http) for each request.
+//
+//   fn main() {
+//     match listen_tcp("127.0.0.1", 8080) {
+//       ListenFailed(code) => println(f"cannot listen ({code})"),
+//       Listening(l) => http_run(l, http_options_new(), hello),
+//     }
+//   }
+//
+// http_run serves until SIGTERM or SIGINT, then lets the requests that are
+// under way end. http_serve takes a receiver to say when. A listener from
+// listen_tls makes it HTTPS.
+//
+// The handler of these two is a plain fn. Connections are served at the
+// same time, so it runs in many tasks at once and has no state between
+// calls: Tygin has nothing that tasks share. For state in memory, give
+// http_run_state or http_serve_state a closure that owns it. All requests
+// then go to one task that calls the closure for one after the other, as
+// if a mutex were held; reading and writing still happen for all
+// connections at once.
+//
+// What the server does by itself: persistent and pipelined connections,
+// bodies in chunks, "Expect: 100-continue", HEAD, Date, Content-Length, and
+// refusing what is malformed, too large or too slow with the right 4xx. An
+// http_error becomes its status with {"error": message}; the message of a
+// 5xx goes to the log only.
+import "std/http"
+import "std/http_wire"
+import "std/log"
+import "std/vec"
+
+// The limits of a server. The times are in milliseconds.
+//
+//   conns     connections at once; more wait until one ends
+//   limits    the size of a request (http_limits)
+//   idle_ms   how long a connection may wait for its next request
+//   read_ms   how long a request may take to arrive, TLS handshake included
+//   write_ms  how long one write may take: a response, or a piece of it
+//   log       requests at LogInfo, failures at LogError
+pub extern struct http_options {
+  pub conns: int,
+  pub limits: http_limits,
+  pub idle_ms: int,
+  pub read_ms: int,
+  pub write_ms: int,
+  pub log: log_handle,
+}
+
+// http_options_new: 1024 connections, requests of up to 1 MiB, 60 s idle,
+// 30 s to read and to write, and a log of failures only. Change a field of
+// a var: o.limits.body = 100; o.log = log_new(LogInfo).
+pub fn http_options_new() -> http_options =
+  http_options { conns: 1024, limits: http_limits_new(), idle_ms: 60000, read_ms: 30000, write_ms: 30000, log: log_new(LogError) }
+
+// ---- One connection ----
+
+// A request on its way to the task with the state.
+type http_job {
+  wire: http_wire,
+  request: http_request,
+}
+
+impl http_job {
+  fn job_new(wire: http_wire, request: http_request) -> http_job =
+    http_job { wire: wire, request: request }
+
+  fn job_parts(j: http_job) -> (http_wire, http_request) {
+    let http_job { wire, request } = j;
+    (wire, request)
+  }
+}
+
+// Who answers: the task of the connection itself, or the one with the state.
+enum http_mode {
+  HttpDirect(f: fn(&http_request) -> result[http_response, http_error]),
+  HttpQueued,
+}
+
+fn at_least_0(x: int) -> (r: int)
+  ensures 0 <= r
+= if x < 0 { 0 } else { x }
+
+// Was the server told to stop? Its end of the channel is then closed.
+fn stopping(down: &sender[bool]) -> bool =
+  select {
+    closed(down) => true,
+    after(0) => false,
+  }
+
+// Waits for the next request: false if none came in time, or the server
+// stops.
+fn another(w: &http_wire, down: &sender[bool], ms: nat) -> bool {
+  let until = http_deadline(ms);
+  var here = http_wire_waiting(w, 0);
+  var more = !here;
+  while more {
+    let now = now_ms();
+    if stopping(down) || now >= until {
+      more = false;
+    } else {
+      let left = until - now;
+      here = http_wire_waiting(w, if left < 500 { left } else { 500 });
+      more = !here;
+    }
+  }
+  here && !stopping(down)
+}
+
+// Serves the requests of one connection, from its first one or from where
+// answer_job left off. In the queued mode it ends by handing the connection on.
+fn connection(w: http_wire, mode: http_mode, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job]) {
+  var w = w;
+  var more = true;
+  var gone = false;  // the connection was handed on
+  while more && another(w, down, at_least_0(o.idle_ms)) {
+    let (w2, r) = http_read_request(w, o.limits, http_deadline(at_least_0(o.read_ms)), at_least_0(o.write_ms));
+    match r {
+      Err(f) => {
+        refuse(w2, f, o);
+        w = http_wire_text(text_of(""), 1);
+        more = false;
+      }
+      Ok(r) => match mode {
+        HttpDirect(f) => {
+          let start = now_ms();
+          let a = f(r);
+          more = answer(w2, r, a, o, stopping(down), start);
+          free(r);
+          w = w2;
+        }
+        HttpQueued => {
+          send(jobs, job_new(w2, r));
+          w = http_wire_text(text_of(""), 1);
+          more = false;
+          gone = true;
+        }
+      }
+    }
+  }
+  free(w);
+  if !gone {
+    send(over, 1);
+  }
+  close(down);
+  close(over);
+  close(jobs);
+}
+
+fn start_connection(c: conn, mode: http_mode, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job]) {
+  set_nodelay(c, true);
+  connection(http_wire_conn(c), mode, o, down, over, jobs);
+}
+
+fn since(start: int) -> int {
+  let now = now_ms();
+  if 0 <= start && start <= now { now - start } else { 0 }
+}
+
+// Sends the answer a to r: does the connection go on?
+fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error], o: http_options, last: bool, start: int) -> bool {
+  let a: result[http_response, http_error] = match a {
+    Ok(a) => if a.refused {
+      free(a);
+      Err(http_fail(500, f"the response has a header that is not allowed"))
+    } else {
+      Ok(a)
+    },
+    Err(e) => Err(e),
+  };
+  let a = match a {
+    Ok(a) => a,
+    Err(e) => {
+      if e.status >= 500 && e.status != 501 {
+        o.log.log_error("request failed").log_text("method", r.method).log_text("path", r.path).log_int("status", e.status).log_text("error", e.message).log_end();
+      }
+      http_error_response(e)
+    }
+  };
+  let piped = match a.stream { Some(_) => r.old, None => false };
+  a.close = a.close || r.close || last || piped;
+  let head = text_is_head(r.method);
+  let sent = http_write_response(w, a, head, r.old, wall_time_s(), at_least_0(o.write_ms));
+  if log_enabled(o.log, LogInfo) {
+    o.log.log_info("request").log_text("method", r.method).log_text("path", r.path).log_int("status", a.status).log_int("ms", since(start)).log_bool("sent", sent).log_end();
+  }
+  let more = sent && !a.close;
+  free(a);
+  more
+}
+
+fn text_is_head(t: &text(n)) -> bool {
+  let h = text_of("HEAD");
+  let r = text_eq(t, h);
+  free(h);
+  r
+}
+
+// Answers what could not be read, and closes the connection.
+fn refuse(w: http_wire, f: http_fault, o: http_options) {
+  if f == HttpQuiet || f == HttpCut {
+    free(w);
+  } else {
+    let why = http_fault_text(f);
+    o.log.log_info("bad request").log_str("error", why).log_end();
+    let a = http_error_response(http_fail(http_fault_status(f), text_of(why)));
+    a.close = true;
+    http_write_response(w, a, false, false, wall_time_s(), at_least_0(o.write_ms));
+    free(a);
+    http_drain(w, 500);
+  }
+}
+
+// ---- State ----
+
+// The task that owns the state: calls handler for one request after the
+// other, until quit is closed.
+fn keeper(handler: own fn(&http_request) -> result[http_response, http_error], o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job], work: receiver[http_job], quit: receiver[bool]) {
+  var more = true;
+  while more {
+    select {
+      j = recv(work) => {
+        let (w, r) = job_parts(j);
+        let start = now_ms();
+        let a = handler(r);
+        spawn answer_job(w, r, a, start, o, clone(down), clone(over), clone(jobs));
+      }
+      closed(quit) => {
+        more = false;
+      }
+    }
+  }
+  free(handler);
+  close(down);
+  close(over);
+  close(jobs);
+  close(work);
+  close(quit);
+}
+
+// Sends an answer of the keeper, and goes on with the connection.
+fn answer_job(w: http_wire, r: http_request, a: result[http_response, http_error], start: int, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job]) {
+  let more = answer(w, r, a, o, stopping(down), start);
+  free(r);
+  if more {
+    connection(w, HttpQueued, o, down, over, jobs);
+  } else {
+    free(w);
+    send(over, 1);
+    close(down);
+    close(over);
+    close(jobs);
+  }
+}
+
+// ---- Serving ----
+
+// http_serve answers the connections of l with handler, until stop gets a
+// message or its senders are closed. Then it takes no more, lets the
+// requests that came in be answered, and returns when the last connection
+// has ended, after read_ms + write_ms and the time of the handler at the
+// latest. Other calls, and the rest of the program, go on meanwhile: run it
+// with spawn for that.
+pub fn http_serve(l: listener, o: http_options, stop: receiver[bool], handler: fn(&http_request) -> result[http_response, http_error]) {
+  let (jobs, work) = channel[T = http_job](1);
+  close(work);
+  let (down, up) = channel[T = bool](1);
+  let (over, ended) = channel[T = int](64);
+  serve_until(l, HttpDirect(handler), o, stop, down, up, over, ended, jobs);
+}
+
+// http_serve_state is http_serve for a closure with state, which runs for
+// one request at a time. It is freed with its state at the end.
+pub fn http_serve_state(l: listener, o: http_options, stop: receiver[bool], handler: own fn(&http_request) -> result[http_response, http_error]) {
+  let (jobs, work) = channel[T = http_job](64);
+  let (down, up) = channel[T = bool](1);
+  let (over, ended) = channel[T = int](64);
+  let (quit, done) = channel[T = bool](1);
+  let k = spawn keeper(handler, o, clone(down), clone(over), clone(jobs), work, done);
+  serve_until(l, HttpQueued, o, stop, down, up, over, ended, jobs);
+  close(quit);
+  join(k);
+}
+
+// http_run is http_serve until the program gets SIGTERM or SIGINT.
+pub fn http_run(l: listener, o: http_options, handler: fn(&http_request) -> result[http_response, http_error]) {
+  let (tx, stop) = channel[T = bool](1);
+  spawn on_signal(watch_signals(SigTerm, SigInt), tx);
+  http_serve(l, o, stop, handler);
+}
+
+// http_run_state is http_serve_state until SIGTERM or SIGINT.
+pub fn http_run_state(l: listener, o: http_options, handler: own fn(&http_request) -> result[http_response, http_error]) {
+  let (tx, stop) = channel[T = bool](1);
+  spawn on_signal(watch_signals(SigTerm, SigInt), tx);
+  http_serve_state(l, o, stop, handler);
+}
+
+fn on_signal(signals: receiver[signal], tell: sender[bool]) {
+  recv(signals);
+  close(signals);
+  close(tell);
+}
+
+// Has stop a message, or nobody left to send one?
+fn told(stop: &receiver[bool]) -> bool =
+  select {
+    _ = recv(stop) => true,
+    closed(stop) => true,
+    after(0) => false,
+  }
+
+// The loop that accepts connections. Tasks ask by down whether up is closed,
+// and say by over that a connection has ended.
+fn serve_until(l: listener, mode: http_mode, o: http_options, stop: receiver[bool], down: sender[bool], up: receiver[bool], over: sender[int], ended: receiver[int], jobs: sender[http_job]) {
+  var live = 0;
+  while !told(stop) invariant 0 <= live {
+    live = settle(ended, live);
+    if live >= o.conns && live > 0 {
+      // Full: wait until one ends.
+      select {
+        _ = recv(ended) => {
+          live = live - 1;
+        }
+        after(100) => {}
+      }
+    } else if wait_readable(l, 100) {
+      match accept(l) {
+        Accepted(c) => {
+          if live < 0x7fff_ffff {
+            live = live + 1;
+            spawn start_connection(c, mode, o, clone(down), clone(over), clone(jobs));
+          } else {
+            close_conn(c);
+          }
+        }
+        AcceptFailed(code) => {
+          // Out of descriptors, mostly: it passes when a connection ends.
+          o.log.log_error("cannot accept a connection").log_int("errno", code).log_end();
+          sleep_ms(50);
+        }
+      }
+    }
+  }
+  close_listener(l);
+  close(stop);
+  close(up);  // the connections see it
+  while live > 0 invariant 0 <= live decreases live {
+    recv(ended);
+    live = live - 1;
+  }
+  close(ended);
+  close(down);
+  close(over);
+  close(jobs);
+}
+
+// Takes the messages of connections that have ended: how many are left.
+fn settle(ended: &receiver[int], live: int) -> (r: int)
+  requires 0 <= live
+  ensures 0 <= r
+{
+  var left = live;
+  var more = true;
+  while more && left > 0
+    invariant 0 <= left
+    decreases left, if more { 1 } else { 0 }
+  {
+    select {
+      _ = recv(ended) => {
+        left = left - 1;
+      }
+      after(0) => {
+        more = false;
+      }
+    }
+  }
+  left
+}

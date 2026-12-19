@@ -1,0 +1,132 @@
+// std/http_server and std/http_client over loopback: what the client gets,
+// and raw bytes on one connection.
+import "std/http"
+import "std/http_client"
+import "std/http_server"
+import "std/log"
+import "std/text"
+
+fn handler(r: &http_request) -> result[http_response, http_error] =
+  if http_route(r, "GET /hello/{name}") {
+    let name = http_path_value(r, "name");
+    defer free(name);
+    Ok(http_text(200, f"hello {name}"))
+  } else if http_route(r, "POST /size") {
+    Ok(http_text(200, f"{len(r.body)} bytes"))
+  } else if http_route(r, "GET /lines") {
+    var n: u32 = 0;
+    Ok(http_stream(200, "text/plain", || -> option[text] {
+      n = wrap_u32(n + 1);
+      if n <= 3 { Some(f"line {n};") } else { None }
+    }))
+  } else if http_route(r, "GET /moved") {
+    Ok(http_redirect(302, f"/hello/again"))
+  } else if http_route(r, "GET /loop") {
+    Ok(http_redirect(302, f"/loop"))
+  } else if http_route(r, "GET /broken") {
+    Err(http_fail(500, f"a secret"))
+  } else if http_route(r, "GET /inject") {
+    Ok(http_empty(200).http_with_header("X", f"a\r\nY: b"))
+  } else {
+    Err(http_no_route(r))
+  }
+
+fn show(what: str, a: result[http_response, http_failure]) {
+  match a {
+    Ok(a) => {
+      println(f"{what}: {a.status} {a.body}");
+      free(a);
+    }
+    Err(e) => {
+      let why = http_failure_text(e);
+      println(f"{what}: {why}");
+      free(why);
+    }
+  }
+}
+
+fn get(port: int, path: str) {
+  show(path, http_get(f"http://127.0.0.1:{port}{path}"));
+}
+
+// Sends s on a connection of its own and prints what comes back
+// without the headers.
+fn raw(port: int, what: str, s: str) {
+  println(f"-- {what}");
+  if port < 1 || port > 65535 {
+    println("no port");
+  } else {
+    match connect_tcp("127.0.0.1", port) {
+      ConnectFailed(code) => println(code),
+      Connected(c) => {
+        write_text(c, s);
+        var more = true;
+        while more {
+          match read_line_from(c) {
+            Eof => {
+              more = false;
+            }
+            Line(l) => {
+              if has(l, "HTTP/") || has(l, "{") || has(l, "hello") {
+                let t = text_trim(l);
+                println(t);
+                free(t);
+              }
+              free(l);
+            }
+          }
+        }
+        close_conn(c);
+      }
+    }
+  }
+}
+
+fn has(t: &text(n), s: str) -> bool {
+  let u = text_of(s);
+  defer free(u);
+  text_contains(t, u)
+}
+
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      let port = local_port(l);
+      let (stop, stopped) = channel[T = bool](1);
+      var o = http_options_new();
+      o.read_ms = 300;
+      o.limits.body = 100000;
+      o.log = log_off();
+      let t = spawn http_serve(l, o, stopped, handler);
+      get(port, "/hello/b%20c");
+      get(port, "/lines");
+      get(port, "/moved");
+      get(port, "/loop");
+      get(port, "/broken");
+      get(port, "/inject");
+      get(port, "/nothing");
+      let x = text_of("0123456789");
+      let big = text_repeat(x, 9000);
+      show("big", http_send(http_request_new("POST", f"http://127.0.0.1:{port}/size").http_with_body("a/b", big), http_client_new()));
+      let big = text_repeat(x, 11000);
+      show("too big", http_send(http_request_new("POST", f"http://127.0.0.1:{port}/size").http_with_body("a/b", big), http_client_new()));
+      free(x);
+      var n: u32 = 0;
+      show("stream", http_send_stream(http_request_new("POST", f"http://127.0.0.1:{port}/size"), || -> option[text] {
+        n = wrap_u32(n + 1);
+        if n <= 100 { Some(f"0123456789") } else { None }
+      }, http_client_new()));
+      show("header", http_send(http_request_new("GET", f"http://127.0.0.1:{port}/lines").http_with_header("X", f"a\nb"), http_client_new()));
+      show("ftp", http_get(f"ftp://127.0.0.1/"));
+      raw(port, "three requests at once", "GET /hello/1 HTTP/1.1\r\nHost: x\r\n\r\nPOST /size HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\nGET /nothing HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+      raw(port, "a hidden request", "POST /size HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /hello/hidden HTTP/1.1\r\nHost: x\r\n\r\n");
+      raw(port, "a slow one", "GET /hello/1 HTTP/1.1\r\nHo");
+      raw(port, "HTTP/1.0", "GET /hello/1 HTTP/1.0\r\n\r\n");
+      raw(port, "Expect", "POST /size HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: 2\r\nConnection: close\r\n\r\nab");
+      close(stop);
+      join(t);
+      println("stopped");
+    }
+  }
+}

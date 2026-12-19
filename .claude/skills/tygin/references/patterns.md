@@ -1019,6 +1019,43 @@ Edge cases: `text_split` keeps empty pieces (an empty text is one),
 `text_words` has none; `text_lines` drops `\n` and `\r\n` and a newline
 at the end starts no further line; an empty needle is found at once.
 
+## An HTTP service
+
+`std/http` and `std/http_server` (`docs/language/http.md`). The state goes
+through `answer` and comes back; `examples/http_orders.tgn` does the same
+with a map of orders and tests it without a network.
+
+```tygin
+import "std/http"
+import "std/http_server"
+
+fn answer(hits: u32, r: &http_request) -> (u32, result[http_response, http_error]) =
+  if http_route(r, "POST /hits") {
+    let n = wrap_u32(hits + 1);
+    (n, Ok(http_text(200, f"{n}\n")))
+  } else {
+    (hits, Err(http_no_route(r)))
+  }
+
+fn counter() -> own fn(&http_request) -> result[http_response, http_error] {
+  var hits: u32 = 0;
+  |r: &http_request| -> result[http_response, http_error] {
+    let (next, a) = answer(hits, r);
+    hits = next;
+    a
+  }
+}
+
+fn main() {
+  if arg_count() > 1 {
+    match listen_tcp("127.0.0.1", 8080) {
+      ListenFailed(code) => println(f"cannot listen ({code})"),
+      Listening(l) => http_run_state(l, http_options_new(), counter()),
+    }
+  }
+}
+```
+
 ## Services: signatures, URLs, tables, logs
 
 `std/sha256`, `std/hex`, `std/url`, `std/csv` and `std/log`

@@ -1322,6 +1322,8 @@ fn main() {
 - Timeouts: `match read_text_within(c, 64, 500) { TimedOut => .., TimedClosed => .., TimedData(t) => { ..; free(t); } }`
   (`ms >= 0` proved); `wait_readable(h, ms)` is a `bool` for a `conn`,
   `listener` or `udp`. In tasks the wait parks on the poller and a timer.
+  `write_text_within(c, x, ms)` is `false` when the peer does not read in
+  time (the conn then takes no more); `connect_tcp_within(host, port, ms)`.
 - UDP: `match bind_udp("127.0.0.1", 0) { BindFailed(c) => .., Bound(u) => { send_to(u, "127.0.0.1", port, "hi"); if wait_readable(u, 1000) { match recv_from(u, 64) { RecvFailed(c) => .., Datagram(t, host, port) => { free(t); free(host); } } } close_udp(u); } }`;
   `send_to` needs `1 <= port <= 65535`; `Datagram` has `0 <= len(t) <= max`.
 - TLS (system OpenSSL; linked automatically): a TLS conn is a `conn`, so

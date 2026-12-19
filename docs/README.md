@@ -77,6 +77,7 @@ reference.
 | [JSON](language/json.md) | `std/json`: a verified parser with error positions, compact and pretty printers, accessors and the linear `json` value |
 | [Processes and signals](language/processes.md) | Child processes: `spawn_process` with argv, environment, directory and each stream inherited, discarded or piped; pipes as linear `file`s, a linear `process` that must be waited for (`wait_process`, `kill_process`), spawn failures as values; `watch_signals` turns SIGTERM, SIGINT, ... into messages for `select` |
 | [Networking](language/network.md) | TCP, TLS (`connect_tls`, `listen_tls`, client certificates and ALPN, through the system's OpenSSL), UDP and Unix domain sockets, TCP options, read timeouts (`read_text_within`, `wait_readable`): linear `conn` and `listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, a task per connection, non-blocking I/O on the poller |
+| [HTTP](language/http.md) | `std/http`, `std/http_server`, `std/http_client`: handlers as functions, routes with parameters, JSON bodies, errors with a status, headers that cannot be injected, streaming, state in one closure, limits and timeouts, graceful shutdown, HTTPS, a client with redirects |
 
 ### Concurrency
 

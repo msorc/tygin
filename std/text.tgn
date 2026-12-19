@@ -115,6 +115,11 @@ pub fn text_is(t: &text(n), s: str) -> bool {
   r
 }
 
+// text_copy is a copy of t: for a text in a field that only borrows it.
+pub fn text_copy(t: &text(n)) -> (r: text(n))
+  ensures forall k :: 0 <= k && k < n ==> r[k] == t[k]
+= slice(t, 0, len(t))
+
 // ---- White space ----
 
 // Space, tab, newline, vertical tab, form feed and carriage return.

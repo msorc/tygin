@@ -74,6 +74,13 @@ other is a `JNum`.
 | `json_as_text(v)`, `json_get_string(v, "key")` | `option[text]`: `Some(t)` with an owned copy, or `None` |
 | `json_get_int(v, "key")`, `json_get_float`, `json_get_bool` | `option` of the member's scalar |
 
+## Building
+
+`json_object()` is an empty object and `json_with(v, "key", x)` adds a member
+at its end, using `v` and `x` up:
+`json_object().json_with("id", JInt(7)).json_with("ok", JBool(true))`. Each
+call walks the members, so build a large object from `JFCons` instead.
+
 ## Errors
 
 `json_error` is an enum, each variant with the byte offset `at`:

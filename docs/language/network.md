@@ -13,9 +13,11 @@ so a refused connection or a failed `accept` is a value, never a crash.
 | `local_port(x)` | `int` in `0..65535` | the port a `listener` (or a `conn`'s local end) is bound to |
 | `accept(l)` | `accepted` | the next connection; borrows `l` |
 | `connect_tcp(host, port)` | `connected` | `port` is proved in `1..65535`; `host` is a name or an address |
+| `connect_tcp_within(host, port, ms)` | `connected` | the same, or `ConnectFailed(110)` (`ETIMEDOUT`; 60 on macOS) after `ms` milliseconds |
 | `read_text(c, max)` | `chunk(max)` | what has arrived, at most `max` bytes (`max >= 1` is proved); `Closed` once the peer closed its side |
 | `read_line_from(c)` | `line` | the next line, as for files; `Eof` once the peer closed |
 | `write_text(c, x)` | `bool` | sends the str, text or f-text `x` whole; `false` if the peer is gone |
+| `write_text_within(c, x, ms)` | `bool` | the same with `ms` milliseconds for all of it (`ms >= 0` is proved); `false` too if the time is up ([Timeouts](#timeouts)) |
 | `close_conn(c)` | `bool` | uses up `c` |
 | `close_listener(l)` | `bool` | uses up `l` |
 | `read_text_within(c, max, ms)` | `timed_chunk(max)` | like `read_text`, or `TimedOut` after `ms` milliseconds (`ms >= 0` is proved) |
@@ -208,6 +210,13 @@ ways out: whichever fires first claims the task's wakeup (one atomic
 step), so it is woken exactly once, and then it removes the other from
 the poller's lists. Other tasks run meanwhile. The clock is monotonic.
 A timeout over about 12 days is cut to that.
+
+A plain `write_text` waits for as long as the peer does not read, which a
+peer can use to hold a task for ever. `write_text_within(c, x, ms)` gives up
+when all of `x` is not out after `ms` milliseconds. A part may have gone by
+then, so the conn takes no more: later writes and `close_conn` give `false`.
+`connect_tcp_within(host, port, ms)` bounds the connecting, but not the
+look-up of the name.
 
 ## Unix domain sockets
 

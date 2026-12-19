@@ -2,7 +2,7 @@ package cgen
 
 // TLS on sockets through the system's OpenSSL (libssl, libcrypto). A
 // TLS conn is a tl_file of kind TL_CONN whose ssl field holds its SSL,
-// so read_text, read_text_within, read_line_from, write_text,
+// so read_text, read_text_within, read_line_from, write_text(_within),
 // wait_readable and close_conn work on it unchanged: hooks in textC and
 // netC (under TL_TLS, defined only in programs that use TLS) send its
 // I/O here. A TLS listener carries its SSL_CTX in sslctx, and accept
@@ -481,7 +481,7 @@ static bool tl_tls_write(tl_file *f, const void *p, int64_t n) {
 			s += w, n -= (int64_t)w;
 			continue;
 		}
-		if (tl_tls_wait(f, SSL_get_error(f->ssl, 0), INT64_MAX)) {
+		if (tl_tls_wait(f, SSL_get_error(f->ssl, 0), f->wat ? f->wat : INT64_MAX)) {
 			ERR_clear_error();
 			return false;
 		}

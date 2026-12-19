@@ -22,7 +22,7 @@ var netBuiltins = map[string]bool{
 	"flush": true, "listen_tcp": true, "accept": true, "connect_tcp": true, "local_port": true,
 	"read_text": true, "close_conn": true, "close_listener": true,
 	"list_dir": true, "make_dir": true, "remove_dir": true,
-	"read_text_within": true, "wait_readable": true,
+	"read_text_within": true, "wait_readable": true, "write_text_within": true, "connect_tcp_within": true,
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
 	"connect_unix": true, "listen_unix": true, "set_nodelay": true, "set_keepalive": true,
@@ -50,7 +50,7 @@ var netUsers = map[string]string{
 	"read_text_within": "timed_chunk", "bind_udp": "bound", "recv_from": "datagram",
 	"connect_tls": "connected", "connect_tls_ca": "connected", "listen_tls": "listened",
 	"connect_unix": "connected", "listen_unix": "listened",
-	"connect_tls_with": "connected", "listen_tls_with": "listened", "tls_alpn": "negotiated",
+	"connect_tcp_within": "connected", "connect_tls_with": "connected", "listen_tls_with": "listened", "tls_alpn": "negotiated",
 }
 
 var netVariants = map[string]string{
@@ -119,6 +119,14 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 2)
 		fs.strOrText(e.Args[0], e.Name)
 		fs.portArg(e.Args[1], 1, "TCP")
+		return fs.indexedEnum("connected", static.Bool(false), e)
+	case "connect_tcp_within":
+		// connect_tcp_within(host, port, ms): like connect_tcp, or
+		// ConnectFailed(ETIMEDOUT) after ms.
+		fs.arity(e, 3)
+		fs.strOrText(e.Args[0], e.Name)
+		fs.portArg(e.Args[1], 1, "TCP")
+		fs.msArg(e.Args[2], e.Name)
 		return fs.indexedEnum("connected", static.Bool(false), e)
 	case "connect_tls", "connect_tls_ca":
 		// A TLS conn: the server's certificate is verified against the
@@ -219,6 +227,14 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 			"read_text_within needs max >= 1", "max is "+m.String())
 		fs.msArg(e.Args[2], e.Name)
 		return fs.indexedEnum("timed_chunk", m, e)
+	case "write_text_within":
+		// write_text_within(c, x, ms): like write_text, false too if not
+		// everything went out within ms; later writes then fail as well.
+		fs.arity(e, 3)
+		fs.handleArg(e.Args[0], e.Name, false, "conn")
+		fs.strOrTextOut(e.Args[1], e.Name)
+		fs.msArg(e.Args[2], e.Name)
+		return TyBool{fs.freshBool("write_text_within(...)")}
 	case "wait_readable":
 		// wait_readable(h, ms): true when h can be read (or accepted from)
 		// without waiting, false after ms milliseconds.

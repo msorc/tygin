@@ -1,0 +1,4 @@
+// expect: 'write_text_within' expects a conn, found listener
+fn send_it(l: &listener) -> bool = write_text_within(l, "hi", 10)
+
+fn main() {}

@@ -1,0 +1,1385 @@
+// HTTP/1.1 on the wire (RFC 9112): reading requests and responses from a
+// connection and writing them. std/http_server and std/http_client do this
+// for a program; use this file to parse a message that is already there:
+//
+//   match http_parse_request(t) { Ok(r) => .., Err(f) => .. }
+//
+// Reading is strict, since two programs that read one message differently
+// are how requests are smuggled past a proxy. A message is refused, not
+// repaired, if it has a line that does not end in "\r\n", a space before a
+// ':', a folded header line, a byte that does not belong, Content-Length
+// twice or next to Transfer-Encoding, a length that is no plain number, or a
+// coding other than "chunked". Everything read is bounded by http_limits
+// and by a time.
+import "std/hex"
+import "std/http"
+import "std/text"
+import "std/url"
+import "std/vec"
+
+// How large a message may be: the first line, all header lines together,
+// their number, and the body.
+pub extern struct http_limits {
+  pub line: int,
+  pub head: int,
+  pub count: int,
+  pub body: int,
+}
+
+pub fn http_limits_new() -> http_limits =
+  http_limits { line: 8192, head: 32768, count: 100, body: 1048576 }
+
+// Why a message could not be read. http_fault_status says with which status
+// a server answers.
+pub enum http_fault {
+  HttpQuiet,          // the connection ended, or nothing came in time
+  HttpCut,            // it ended in the middle of a message
+  HttpSlow,           // the message did not come in time
+  HttpBadLine,        // the first line is none
+  HttpLongLine,       // it is too long
+  HttpBadVersion,     // not HTTP/1
+  HttpBadMethod,      // CONNECT, which needs a proxy
+  HttpBadHeader,      // a header line is none
+  HttpBigHead,        // too many header lines, or too long ones
+  HttpBadHost,        // no Host, two of them, or none that can be one
+  HttpBadLength,      // Content-Length is no number, or there are two
+  HttpBothLengths,    // Content-Length and Transfer-Encoding
+  HttpBadCoding,      // Transfer-Encoding is wrong
+  HttpUnknownCoding,  // it names something else than chunked
+  HttpBadChunk,       // a chunk is wrong
+  HttpBigBody,        // the body is too large
+  HttpBadExpect,      // Expect asks for something unknown
+}
+
+pub fn http_fault_status(f: http_fault) -> (r: int)
+  ensures 400 <= r && r <= 599
+= match f {
+  HttpSlow => 408,
+  HttpBigBody => 413,
+  HttpLongLine => 414,
+  HttpBadExpect => 417,
+  HttpBigHead => 431,
+  HttpBadMethod => 501,
+  HttpUnknownCoding => 501,
+  HttpBadVersion => 505,
+  _ => 400,
+}
+
+pub fn http_fault_text(f: http_fault) -> str =
+  match f {
+    HttpQuiet => "the connection ended",
+    HttpCut => "the connection ended in the middle of a message",
+    HttpSlow => "the message did not come in time",
+    HttpBadLine => "bad first line",
+    HttpLongLine => "the first line is too long",
+    HttpBadVersion => "unknown HTTP version",
+    HttpBadMethod => "CONNECT is not supported",
+    HttpBadHeader => "bad header line",
+    HttpBigHead => "too many or too long header lines",
+    HttpBadHost => "missing or bad Host header",
+    HttpBadLength => "bad Content-Length",
+    HttpBothLengths => "both Content-Length and Transfer-Encoding",
+    HttpBadCoding => "bad Transfer-Encoding",
+    HttpUnknownCoding => "unknown Transfer-Encoding",
+    HttpBadChunk => "bad chunk",
+    HttpBigBody => "the body is too large",
+    HttpBadExpect => "unknown Expect header",
+  }
+
+// ---- Where the bytes come from ----
+
+// A text is read in pieces of step bytes, as a network might deliver it.
+enum http_source { FromConn(c: conn), FromText(t: text) }
+
+// A connection with what was read from it and not used yet: buf[at..].
+pub type http_wire(n)
+  requires 0 <= at && at <= n && 0 <= pos
+{
+  from: http_source,
+  buf: text(n),
+  at: int,
+  pos: int,  // FromText: the bytes taken
+  step: int,
+}
+
+enum got { GotMore, GotEnd, GotLate }
+
+impl http_wire {
+  // http_wire_conn owns c: free the wire to close it.
+  pub fn http_wire_conn(c: conn) -> http_wire =
+    http_wire { from: FromConn(c), buf: text_of(""), at: 0, pos: 0, step: 1 }
+
+  // http_wire_text reads t in pieces of step bytes; what is written goes
+  // nowhere.
+  pub fn http_wire_text(t: text, step: int) -> http_wire =
+    http_wire { from: FromText(t), buf: text_of(""), at: 0, pos: 0, step: step }
+
+  // Reads once, at most max bytes, behind what is there. until is a time
+  // of now_ms().
+  fn fill(w: http_wire, max: int, until: int) -> (http_wire, got)
+    requires max >= 1
+  {
+    let http_wire { from, buf, at, pos, step } = w;
+    let (t, pos, g) = take(from, pos, step, max, until);
+    let left = if at == 0 {
+      buf
+    } else {
+      let rest = slice(buf, at, len(buf));
+      free(buf);
+      rest
+    };
+    let all = if len(left) == 0 {
+      free(left);
+      t
+    } else {
+      let r = append_text(left, t);
+      free(t);
+      r
+    };
+    (http_wire { from: from, buf: all, at: 0, pos: pos, step: step }, g)
+  }
+}
+
+// The time left until then, for a wait.
+fn left_ms(until: int) -> (r: int)
+  ensures 0 <= r
+{
+  let now = now_ms();
+  if until > now { until - now } else { 0 }
+}
+
+fn take(s: &http_source, pos: int, step: int, max: int, until: int) -> (t: text, at: int, g: got)
+  requires max >= 1 && 0 <= pos
+  ensures 0 <= at
+= match s {
+  FromConn(c) => match read_text_within(c, max, left_ms(until)) {
+    TimedData(t) => (t, pos, GotMore),
+    TimedClosed => (text_of(""), pos, GotEnd),
+    TimedOut => (text_of(""), pos, GotLate),
+  }
+  FromText(t) => {
+    let n = len(t);
+    if pos >= n {
+      (text_of(""), pos, GotEnd)
+    } else {
+      let want = if step < 1 { 1 } else if step < max { step } else { max };
+      let stop = if want < n - pos { pos + want } else { n };
+      (slice(t, pos, stop), stop, GotMore)
+    }
+  }
+}
+
+// http_wire_waiting: is there something to read, also the end, within ms?
+pub fn http_wire_waiting(w: &http_wire, ms: nat) -> bool =
+  if w.at < len(w.buf) {
+    true
+  } else {
+    match w.from {
+      FromConn(c) => wait_readable(c, ms),
+      FromText(_) => true,
+    }
+  }
+
+// ---- Lines and heads ----
+
+// Where the search for the end of a head stands: LookMore(i) goes on at i.
+enum look { LookMore(next: int), LookEnd(stop: int), LookBad(place: int) }
+
+// The end of the head that starts at t[from]: just after the line end
+// before its empty line. i is where an earlier look stopped. A "\n" without
+// a "\r" is wrong at once, so nobody waits for the end of such a head.
+fn head_end(t: &text(n), from: int, i: int) -> (r: look)
+  requires 0 <= from && from <= i && i <= n
+  ensures r == LookMore ==> i <= r.next && r.next <= n
+  ensures r == LookBad ==> i <= r.place && r.place < n
+  ensures r == LookEnd ==> from + 2 <= r.stop && r.stop + 2 <= n
+{
+  var k = i;
+  var found = -1;
+  var bad = -1;
+  while k < len(t) && found < 0 && bad < 0
+    invariant i <= k && k <= n
+    invariant found == -1 || from + 2 <= found && found + 2 <= n
+    invariant bad == -1 || i <= bad && bad < n
+    decreases n - k
+  {
+    if t[k] == 10 {
+      if k == from || t[k - 1] != 13 {
+        bad = k;
+      } else if k - from >= 3 && t[k - 2] == 10 {
+        found = k - 1;
+      }
+    }
+    k = k + 1;
+  }
+  if bad >= 0 {
+    LookBad(bad)
+  } else if found >= 0 {
+    LookEnd(found)
+  } else {
+    LookMore(k)
+  }
+}
+
+// The first line end in t[from..], or len(t).
+fn line_end(t: &text(n), from: int) -> (r: int)
+  requires 0 <= from && from <= n
+  ensures from <= r && r <= n
+  ensures r < n ==> r + 2 <= n
+{
+  var r = from;
+  while r < len(t) && !(t[r] == 13 && r + 1 < len(t) && t[r + 1] == 10)
+    invariant from <= r && r <= n
+    decreases n - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// Reads a head: the first line and the header lines, with their line ends.
+// skip: one empty line before it is left out, as the RFC asks of servers.
+fn read_head(w: http_wire, l: http_limits, until: int, skip: bool) -> (http_wire, result[text, http_fault]) {
+  var w = w;
+  var seen = 0;  // what was searched, from w.at on
+  var skip = skip;
+  var fault = HttpQuiet;
+  var head = -1;
+  var going = true;
+  while going
+    invariant 0 <= seen && seen <= w.n - w.at
+    invariant head == -1 || 2 <= head && head <= w.n - w.at - 2
+    invariant going ==> head == -1
+  {
+    let have = len(w.buf) - w.at;
+    if skip && have >= 2 && w.buf[w.at] == 13 && w.buf[w.at + 1] == 10 {
+      w = step_over(w, 2);
+      skip = false;
+      seen = 0;
+    } else {
+      match head_end(w.buf, w.at, w.at + seen) {
+        LookBad(at) => {
+          // What is wrong first counts, however the bytes came.
+          let line = line_end(w.buf, w.at);
+          fault = if line < at && line - w.at <= l.line && at - line - 2 <= l.head || line >= at && at - w.at < 2 + small(l.line) {
+            HttpBadHeader
+          } else if line < at && line - w.at <= l.line {
+            HttpBigHead
+          } else {
+            HttpLongLine
+          };
+          going = false;
+        }
+        LookEnd(at) => {
+          head = at - w.at;
+          going = false;
+        }
+        LookMore(at) => {
+          seen = at - w.at;
+          // The last bytes may be the start of a line end: they do not count.
+          let line = line_end(w.buf, w.at) - w.at;
+          if line - 1 > l.line || line < have && line > l.line {
+            fault = HttpLongLine;
+            going = false;
+          } else if have - line - 2 > l.head {
+            fault = HttpBigHead;
+            going = false;
+          } else {
+            let (w2, g) = fill(w, 16384, until);
+            w = w2;
+            match g {
+              GotMore => {}
+              GotEnd => {
+                fault = if have == 0 { HttpQuiet } else { HttpCut };
+                going = false;
+              }
+              GotLate => {
+                fault = if have == 0 { HttpQuiet } else { HttpSlow };
+                going = false;
+              }
+            }
+            if seen > len(w.buf) - w.at {
+              seen = 0;
+            }
+          }
+        }
+      }
+    }
+  }
+  if head >= 0 && head <= len(w.buf) - w.at - 2 {
+    let line = line_end(w.buf, w.at) - w.at;
+    if line > l.line {
+      (w, Err(HttpLongLine))
+    } else if head - line > l.head {
+      (w, Err(HttpBigHead))
+    } else {
+      let t = slice(w.buf, w.at, w.at + head);
+      w = step_over(w, head + 2);
+      (w, Ok(t))
+    }
+  } else {
+    (w, Err(fault))
+  }
+}
+
+// A limit that stays away from the end of an int.
+fn small(x: int) -> (r: int)
+  ensures r <= 0x3fff_ffff_ffff_ffff && (0 <= x && x <= 0x3fff_ffff_ffff_ffff ==> r == x)
+  ensures -0x3fff_ffff_ffff_ffff <= r
+= if x > 0x3fff_ffff_ffff_ffff {
+  0x3fff_ffff_ffff_ffff
+} else if x < 0 {
+  0
+} else {
+  x
+}
+
+// Leaves out the next k bytes.
+fn step_over(w: http_wire(n), k: int) -> http_wire(n)
+  requires 0 <= k && w.at + k <= n
+{
+  if k <= len(w.buf) - w.at {
+    w.at = w.at + k;
+  }
+  w
+}
+
+// ---- Header lines ----
+
+// An error unless ok, for a '?'.
+fn must(ok: bool, f: http_fault) -> result[bool, http_fault] =
+  if ok { Ok(true) } else { Err(f) }
+
+// The header lines t[from..], each with its line end.
+fn parse_headers(t: &text(n), from: int, most: int) -> result[vec[http_header], http_fault]
+  requires 0 <= from && from <= n
+{
+  var v = vec_empty[T = http_header]();
+  errdefer free(v);
+  var i = from;
+  while i < len(t)
+    invariant from <= i && i <= n
+    decreases n - i
+  {
+    must(vec_len(v) < most, HttpBigHead)?;
+    let stop = line_end(t, i);
+    v = vec_push(v, parse_header(t, i, stop)?);
+    i = if stop < len(t) { stop + 2 } else { stop };
+  }
+  Ok(v)
+}
+
+// The header line t[i..j]: "Name: value". A space before the ':' and a
+// line that goes on the one before it are errors, as no name has a space.
+fn parse_header(t: &text(n), i: int, j: int) -> result[http_header, http_fault]
+  requires 0 <= i && i <= j && j <= n
+{
+  var colon = i;
+  while colon < j && t[colon] != 58
+    invariant i <= colon && colon <= j
+    decreases j - colon
+  {
+    colon = colon + 1;
+  }
+  let name = slice(t, i, colon);
+  let value = if colon < j { trimmed(t, colon + 1, j) } else { text_of("") };
+  if colon < j && http_token_ok(name) && http_value_ok(value) {
+    Ok(http_header_new(name, value))
+  } else {
+    free(name);
+    free(value);
+    Err(HttpBadHeader)
+  }
+}
+
+// t[i..j] without the spaces and tabs around it.
+fn trimmed(t: &text(n), i: int, j: int) -> text
+  requires 0 <= i && i <= j && j <= n
+{
+  var a = i;
+  while a < j && (t[a] == 32 || t[a] == 9)
+    invariant i <= a && a <= j
+    decreases j - a
+  {
+    a = a + 1;
+  }
+  var b = j;
+  while b > a && (t[b - 1] == 32 || t[b - 1] == 9)
+    invariant a <= b && b <= j
+    decreases b
+  {
+    b = b - 1;
+  }
+  slice(t, a, b)
+}
+
+// How often is there a header with this name?
+fn count_of(v: &vec[http_header](n, c), name: &text(m)) -> (r: int)
+  ensures 0 <= r && r <= n
+{
+  var r = 0;
+  for i in 0..vec_len(v) invariant 0 <= r && r <= i {
+    if http_same_name(v.data[i].name, name) {
+      r = r + 1;
+    }
+  }
+  r
+}
+
+fn length(t: &text(n)) -> int(n) = len(t)
+
+// The elements of a header that is a list, over all its lines: how many
+// there are, and how many of them are this word, in any case.
+fn count_words(v: &vec[http_header](n, c), name: str, word: str) -> (all: int, same: int) {
+  let want = text_of(name);
+  let w = text_of(word);
+  var all = 0;
+  var same = 0;
+  for i in 0..vec_len(v)
+    invariant all >= 0 && same >= 0 && all <= 1000000000 && same <= all
+  {
+    if http_same_name(v.data[i].name, want) {
+      let (a, s) = words_in(v.data[i].value, w);
+      if all + a <= 1000000000 {
+        all = all + a;
+        same = same + s;
+      }
+    }
+  }
+  free(w);
+  free(want);
+  (all, same)
+}
+
+fn words_in(t: &text(n), w: &text(m)) -> (all: int, same: int)
+  ensures 0 <= same && same <= all && all <= 500000000
+{
+  var all = 0;
+  var same = 0;
+  var i = 0;
+  while i < len(t) && all < 500000000
+    invariant 0 <= i && i <= n && 0 <= same && same <= all && all <= 500000000
+    decreases n - i
+  {
+    var j = i;
+    while j < len(t) && t[j] != 44
+      invariant i <= j && j <= n
+      decreases n - j
+    {
+      j = j + 1;
+    }
+    let e = trimmed(t, i, j);
+    if len(e) > 0 {
+      all = all + 1;
+      if http_same_name(e, w) {
+        same = same + 1;
+      }
+    }
+    free(e);
+    i = if j < len(t) { j + 1 } else { j };
+  }
+  (all, same)
+}
+
+// Does the connection stay open after a message with these headers?
+fn is_last(v: &vec[http_header](n, c), old: bool) -> bool {
+  let (_, close) = count_words(v, "Connection", "close");
+  let (_, keep) = count_words(v, "Connection", "keep-alive");
+  close > 0 || old && keep == 0
+}
+
+// ---- Bodies ----
+
+// How the end of a body is found (RFC 9112, 6.3).
+pub enum http_length {
+  HttpCounted(size: int),
+  HttpChunked,
+  HttpUntilEnd,
+}
+
+// Is the first Transfer-Encoding the one word, without a stray comma?
+fn exactly_chunked(v: &vec[http_header](n, c)) -> bool {
+  let name = text_of("Transfer-Encoding");
+  let word = text_of("chunked");
+  let i = http_find_header(v, name);
+  let r = i >= 0 && http_same_name(v.data[i].value, word);
+  free(word);
+  free(name);
+  r
+}
+
+// What the headers say about the body; none: neither of the two is there.
+fn body_length(v: &vec[http_header](n, c), old: bool, none: http_length) -> (r: result[http_length, http_fault])
+  requires none == HttpCounted ==> none.size == 0
+  ensures r == Ok && r.value == HttpCounted ==> r.value.size >= 0
+{
+  let cl = text_of("Content-Length");
+  let te = text_of("Transfer-Encoding");
+  let lengths = count_of(v, cl);
+  let codings = count_of(v, te);
+  let at = http_find_header(v, cl);
+  free(cl);
+  free(te);
+  if codings > 0 {
+    let (all, chunked) = count_words(v, "Transfer-Encoding", "chunked");
+    if lengths > 0 {
+      Err(HttpBothLengths)
+    } else if old || all == 0 || chunked > 1 || chunked == all && !exactly_chunked(v) {
+      Err(HttpBadCoding)
+    } else if chunked < all {
+      Err(HttpUnknownCoding)
+    } else {
+      Ok(HttpChunked)
+    }
+  } else if at < 0 {
+    Ok(none)
+  } else if lengths > 1 {
+    Err(HttpBadLength)
+  } else {
+    match decimal(v.data[at].value) {
+      Some(k) => Ok(HttpCounted(k)),
+      None => Err(HttpBadLength),
+    }
+  }
+}
+
+// A number of digits only; one that is too large for any limit is the
+// largest int.
+fn decimal(t: &text(n)) -> (r: option[int])
+  ensures r == Some ==> r.value >= 0
+{
+  var x = 0;
+  var ok = len(t) > 0;
+  for b in t
+    invariant 0 <= x
+  {
+    if b < 48 || b > 57 {
+      ok = false;
+      break;
+    }
+    x = if x <= 100000000000000000 {
+      x * 10 + (b - 48)
+    } else {
+      0x7fff_ffff_ffff_ffff
+    };
+  }
+  if ok { Some(x) } else { None }
+}
+
+// Reads a body of k bytes.
+fn read_counted(w: http_wire, k: int, until: int) -> (http_wire, result[text, http_fault])
+  requires 0 <= k
+{
+  var w = w;
+  let have = len(w.buf) - w.at;
+  let first = if k < have { k } else { have };
+  var body = slice(w.buf, w.at, w.at + first);
+  w = step_over(w, first);
+  var fault: option[http_fault] = None;
+  while len(body) < k && fault == None
+    invariant len(body) <= k
+  {
+    let need = k - len(body);
+    let (w2, g) = fill(w, if need < 65536 { need } else { 65536 }, until);
+    w = w2;
+    match g {
+      GotMore => {
+        let more = len(w.buf) - w.at;
+        let use = if more < need { more } else { need };
+        let t = slice(w.buf, w.at, w.at + use);
+        body = append_text(body, t);
+        free(t);
+        w = step_over(w, use);
+      }
+      GotEnd => {
+        fault = Some(HttpCut);
+      }
+      GotLate => {
+        fault = Some(HttpSlow);
+      }
+    }
+  }
+  match fault {
+    Some(f) => {
+      free(body);
+      (w, Err(f))
+    }
+    None => (w, Ok(body)),
+  }
+}
+
+// Reads a line of at most most bytes, without its line end.
+fn read_line_end(w: http_wire, most: int, until: int, wrong: http_fault) -> (http_wire, result[text, http_fault]) {
+  var w = w;
+  var fault: option[http_fault] = None;
+  var line = -1;
+  while line < 0 && fault == None
+    invariant line == -1 || 0 <= line && line <= w.n - w.at - 2
+  {
+    let have = len(w.buf) - w.at;
+    let stop = line_end(w.buf, w.at);
+    if stop < len(w.buf) {
+      line = stop - w.at;
+    } else if have - 1 > most {  // one more may be the "\r" of the line end
+      fault = Some(wrong);
+    } else {
+      let (w2, g) = fill(w, 16384, until);
+      w = w2;
+      match g {
+        GotMore => {}
+        GotEnd => {
+          fault = Some(HttpCut);
+        }
+        GotLate => {
+          fault = Some(HttpSlow);
+        }
+      }
+    }
+  }
+  match fault {
+    Some(f) => (w, Err(f)),
+    None => if line > most || line < 0 || line > len(w.buf) - w.at - 2 {
+      (w, Err(wrong))
+    } else {
+      let t = slice(w.buf, w.at, w.at + line);
+      w = step_over(w, line + 2);
+      (w, Ok(t))
+    },
+  }
+}
+
+// The size in a chunk line: hexadecimal digits, then nothing, or a ';' with
+// an extension, which is left out. -1 if it is none. A size beyond 2^59 is
+// more than any limit.
+fn chunk_size(t: &text(n)) -> (r: int)
+  ensures -1 <= r
+{
+  var x = 0;
+  var i = 0;
+  while i < len(t) && hex_digit_value(t[i]) >= 0
+    invariant 0 <= i && i <= n && 0 <= x
+    decreases n - i
+  {
+    x = if x < 0x800_0000_0000_0000 {
+      x * 16 + hex_digit_value(t[i])
+    } else {
+      x
+    };
+    i = i + 1;
+  }
+  let digits = i;
+  while i < len(t) && (t[i] == 32 || t[i] == 9)
+    invariant digits <= i && i <= n
+    decreases n - i
+  {
+    i = i + 1;
+  }
+  if digits == 0 || digits < len(t) && (i == len(t) || t[i] != 59) || !http_value_ok(t) {
+    -1
+  } else {
+    x
+  }
+}
+
+// Reads a body in chunks (RFC 9112, 7.1). The trailer is checked and left
+// out.
+fn read_chunked(w: http_wire, l: http_limits, until: int) -> (http_wire, result[text, http_fault]) {
+  var w = w;
+  var body = text_of("");
+  var fault: option[http_fault] = None;
+  var more = true;
+  while more {
+    let (w2, r) = read_chunk(w, l.body - min_int(len(body), l.body), until);
+    w = w2;
+    match r {
+      Ok(t) => {
+        more = len(t) > 0;
+        body = append_text(body, t);
+        free(t);
+      }
+      Err(f) => {
+        fault = Some(f);
+        more = false;
+      }
+    }
+  }
+  if fault == None {
+    let (w2, r) = read_trailer(w, l, until);
+    w = w2;
+    match r {
+      Ok(_) => {}
+      Err(f) => {
+        fault = Some(f);
+      }
+    }
+  }
+  match fault {
+    Some(f) => {
+      free(body);
+      (w, Err(f))
+    }
+    None => (w, Ok(body)),
+  }
+}
+
+fn min_int(a: int, b: int) -> int(if a < b { a } else { b }) =
+  if a < b { a } else { b }
+
+// Reads one chunk of at most most bytes, with what stands around it; the
+// last one is empty.
+fn read_chunk(w: http_wire, most: int, until: int) -> (http_wire, result[text, http_fault]) {
+  let (w, r) = read_line_end(w, 256, until, HttpBadChunk);
+  match r {
+    Err(f) => (w, Err(f)),
+    Ok(line) => {
+      let size = chunk_size(line);
+      free(line);
+      if size < 0 {
+        (w, Err(HttpBadChunk))
+      } else if size == 0 {
+        (w, Ok(text_of("")))
+      } else if size > most {
+        (w, Err(HttpBigBody))
+      } else {
+        let (w, r) = read_counted(w, size, until);
+        match r {
+          Err(f) => (w, Err(f)),
+          Ok(t) => {
+            let (w, e) = read_line_end(w, 0, until, HttpBadChunk);
+            match e {
+              Ok(empty) => {
+                free(empty);
+                (w, Ok(t))
+              }
+              Err(f) => {
+                free(t);
+                (w, Err(f))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// Reads the lines after the last chunk up to the empty one: how many.
+fn read_trailer(w: http_wire, l: http_limits, until: int) -> (http_wire, result[int, http_fault]) {
+  var w = w;
+  var lines = 0;
+  var room = l.head;
+  var fault: option[http_fault] = None;
+  var more = true;
+  while more invariant 0 <= lines && lines <= 1000000000 {
+    let (w2, r) = read_line_end(w, room, until, HttpBigHead);
+    w = w2;
+    match r {
+      Err(f) => {
+        fault = Some(f);
+        more = false;
+      }
+      Ok(t) => {
+        if len(t) == 0 {
+          more = false;
+        } else if lines >= l.count || lines >= 1000000000 {
+          fault = Some(HttpBigHead);
+          more = false;
+        } else {
+          lines = lines + 1;
+          room = if len(t) < room { room - len(t) } else { 0 };
+          match parse_header(t, 0, len(t)) {
+            Ok(h) => free(h),
+            Err(f) => {
+              fault = Some(f);
+              more = false;
+            }
+          }
+        }
+        free(t);
+      }
+    }
+  }
+  match fault {
+    Some(f) => (w, Err(f)),
+    None => (w, Ok(lines)),
+  }
+}
+
+// Reads what is left, up to the end of the connection.
+fn read_rest(w: http_wire, most: int, until: int) -> (http_wire, result[text, http_fault]) {
+  var w = w;
+  var body = text_of("");
+  var fault: option[http_fault] = None;
+  var more = true;
+  while more {
+    let t = slice(w.buf, w.at, len(w.buf));
+    w = step_over(w, len(t));
+    body = append_text(body, t);
+    free(t);
+    if len(body) > most {
+      fault = Some(HttpBigBody);
+      more = false;
+    } else {
+      let (w2, g) = fill(w, 65536, until);
+      w = w2;
+      match g {
+        GotMore => {}
+        GotEnd => {
+          more = false;
+        }
+        GotLate => {
+          fault = Some(HttpSlow);
+          more = false;
+        }
+      }
+    }
+  }
+  match fault {
+    Some(f) => {
+      free(body);
+      (w, Err(f))
+    }
+    None => (w, Ok(body)),
+  }
+}
+
+fn read_body(w: http_wire, k: http_length, l: http_limits, until: int) -> (http_wire, result[text, http_fault])
+  requires k == HttpCounted ==> k.size >= 0
+= match k {
+  HttpCounted(size) => if size > l.body {
+    (w, Err(HttpBigBody))
+  } else {
+    read_counted(w, size, until)
+  },
+  HttpChunked => read_chunked(w, l, until),
+  HttpUntilEnd => read_rest(w, l.body, until),
+}
+
+// ---- Requests ----
+
+// The first place of b in t[i..j], or j.
+fn place_of(t: &text(n), i: int, j: int, b: int) -> (r: int)
+  requires 0 <= i && i <= j && j <= n
+  ensures i <= r && r <= j
+  ensures r < j ==> t[r] == b
+{
+  var r = i;
+  while r < j && t[r] != b
+    invariant i <= r && r <= j
+    decreases j - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// Reads "HTTP/1.1" in t[i..j]: is it an old one, HTTP/1.0? A later 1.x is
+// read as 1.1.
+fn parse_version(t: &text(n), i: int, j: int) -> result[bool, http_fault]
+  requires 0 <= i && i <= j && j <= n
+{
+  let http = text_of("HTTP/");
+  let name = slice(t, i, if j - i < 5 { j } else { i + 5 });
+  let same = text_eq(name, http);
+  free(name);
+  free(http);
+  if !same || j - i != 8 || !digit(t[i + 5]) || t[i + 6] != 46 || !digit(t[i + 7]) {
+    Err(HttpBadLine)
+  } else if t[i + 5] != 49 {
+    Err(HttpBadVersion)
+  } else {
+    Ok(t[i + 7] == 48)
+  }
+}
+
+fn digit(b: int) -> bool = 48 <= b && b <= 57
+
+// May this be the value of Host? "name", "name:80", "[::1]:80" or nothing.
+fn host_ok(t: &text(n)) -> bool =
+  if len(t) == 0 {
+    true
+  } else {
+    let u = f"http://{t}";
+    let r = match url_parse(u) {
+      Ok(x) => {
+        let only = length(x.path) == 0 && length(x.host) > 0
+          && match x.user { Some(_) => false, None => true }
+          && match x.query { Some(_) => false, None => true }
+          && match x.fragment { Some(_) => false, None => true };
+        free(x);
+        only
+      }
+      Err(_) => false,
+    };
+    free(u);
+    r
+  }
+
+// Reads the head of a request, as read_head gave it. The body is still
+// empty.
+fn parse_request(t: &text(n), l: http_limits) -> result[http_request, http_fault] {
+  let stop = line_end(t, 0);
+  let a = place_of(t, 0, stop, 32);
+  let b = if a < stop { place_of(t, a + 1, stop, 32) } else { stop };
+  if a == stop || b == stop {
+    Err(HttpBadLine)
+  } else {
+    let method = slice(t, 0, a);
+    defer free(method);
+    let target = slice(t, a + 1, b);
+    defer free(target);
+    let old = parse_version(t, b + 1, stop)?;
+    must(http_token_ok(method), HttpBadLine)?;
+    must(!text_is(method, "CONNECT"), HttpBadMethod)?;
+    let (path, query, named) = split_target(target, method)?;
+    errdefer free(path);
+    errdefer free(query);
+    defer free(named);
+    let v = parse_headers(t, if stop < len(t) { stop + 2 } else { stop }, l.count)?;
+    errdefer free(v);
+    let host = host_of(v, old)?;
+    let close = is_last(v, old);
+    let host = if len(named) > 0 {
+      free(host);
+      text_copy(named)
+    } else {
+      host
+    };
+    Ok(http_request_make(text_copy(method), text_copy(target), path, query, host, v, text_of(""), close, old))
+  }
+}
+
+fn split_target(target: &text(n), method: &text(m)) -> result[(text, text, text), http_fault] =
+  match http_split_target(target) {
+    None => Err(HttpBadLine),
+    Some(parts) => {
+      let (path, query, host) = parts;
+      if text_is(path, "*") && !text_is(method, "OPTIONS") {
+        free(path);
+        free(query);
+        free(host);
+        Err(HttpBadLine)
+      } else {
+        Ok((path, query, host))
+      }
+    }
+  }
+
+// The Host header: HTTP/1.1 asks for exactly one.
+fn host_of(v: &vec[http_header](n, c), old: bool) -> result[text, http_fault] {
+  let name = text_of("Host");
+  let count = count_of(v, name);
+  let at = http_find_header(v, name);
+  free(name);
+  if at < 0 {
+    if old { Ok(text_of("")) } else { Err(HttpBadHost) }
+  } else if count > 1 || !host_ok(v.data[at].value) {
+    Err(HttpBadHost)
+  } else {
+    Ok(text_copy(v.data[at].value))
+  }
+}
+
+// Does a client wait for "100 Continue" before it sends the body? Anything
+// else it may expect is an error.
+fn wants_continue(v: &vec[http_header](n, c), old: bool) -> result[bool, http_fault] {
+  let (all, same) = count_words(v, "Expect", "100-continue");
+  if old || all == 0 {
+    Ok(false)
+  } else if same == all {
+    Ok(true)
+  } else {
+    Err(HttpBadExpect)
+  }
+}
+
+// http_read_request reads the next request. until is the time of now_ms()
+// at which it must be there; ms is for the one thing written here, the "100
+// Continue" that a client may ask for before it sends the body. After an
+// error the place of the next request is unknown: answer, and close.
+pub fn http_read_request(w: http_wire, l: http_limits, until: int, ms: nat) -> (http_wire, result[http_request, http_fault]) {
+  let (w, head) = read_head(w, l, until, true);
+  match head {
+    Err(f) => (w, Err(f)),
+    Ok(t) => {
+      let r = parse_request(t, l);
+      free(t);
+      match r {
+        Err(f) => (w, Err(f)),
+        Ok(r) => match expected(r, l) {
+          Err(f) => {
+            free(r);
+            (w, Err(f))
+          }
+          Ok(plan) => {
+            let (k, wait) = plan;
+            if wait && w.at == len(w.buf) {
+              http_wire_write(w, "HTTP/1.1 100 Continue\r\n\r\n", ms);
+            }
+            let (w, body) = read_body(w, k, l, until);
+            match body {
+              Ok(b) => (w, Ok(http_set_body(r, b))),
+              Err(f) => {
+                free(r);
+                (w, Err(f))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// How the body of r comes, and whether the client waits for a go-ahead.
+fn expected(r: &http_request, l: http_limits) -> (o: result[(http_length, bool), http_fault])
+  ensures o == Ok && o.value.0 == HttpCounted ==> o.value.0.size >= 0
+{
+  let k = body_length(r.headers, r.old, HttpCounted(0))?;
+  let wait = wants_continue(r.headers, r.old)?;
+  let big = match k { HttpCounted(size) => size > l.body, _ => false };
+  let empty = match k { HttpCounted(size) => size == 0, _ => false };
+  if big { Err(HttpBigBody) } else { Ok((k, wait && !empty)) }
+}
+
+// http_parse_request reads the request at the start of t.
+pub fn http_parse_request(t: &text(n)) -> result[http_request, http_fault] {
+  let (w, r) = http_read_request(http_wire_text(slice(t, 0, len(t)), 65536), http_limits_new(), 0, 0);
+  free(w);
+  r
+}
+
+// ---- Responses ----
+
+// http_read_response reads the answer to a request; head: that was a HEAD,
+// so there is no body, whatever the headers say. Answers like "100
+// Continue" that come before the one that counts are left out.
+pub fn http_read_response(w: http_wire, l: http_limits, until: int, head: bool) -> (http_wire, result[http_response, http_fault]) {
+  var w = w;
+  var out: option[result[http_response, http_fault]] = None;
+  for tries in 0..20 {
+    let (w2, h) = read_head(w, l, until, false);
+    w = w2;
+    match h {
+      Err(f) => {
+        free(out);
+        out = Some(Err[T = http_response, E = http_fault](f));
+        break;
+      }
+      Ok(t) => {
+        let s = parse_status(t);
+        match s {
+          Err(f) => {
+            free(t);
+            free(out);
+            out = Some(Err[T = http_response, E = http_fault](f));
+            break;
+          }
+          Ok(line) => {
+            let (status, old) = line;
+            if status >= 200 {
+              let (w2, r) = finish_response(w, t, status, old, l, until, head);
+              w = w2;
+              free(t);
+              free(out);
+              out = Some(r);
+              break;
+            }
+            free(t);
+          }
+        }
+      }
+    }
+  }
+  match out {
+    Some(r) => (w, r),
+    None => (w, Err(HttpBadLine)),
+  }
+}
+
+// Reads "HTTP/1.1 200 OK": the status, and whether it is HTTP/1.0.
+fn parse_status(t: &text(n)) -> (r: result[(int, bool), http_fault])
+  ensures r == Ok ==> 100 <= r.value.0 && r.value.0 <= 599 && r.value.0 != 101
+{
+  let stop = line_end(t, 0);
+  let old = parse_version(t, 0, if stop < 8 { stop } else { 8 })?;
+  if stop < 12 || t[8] != 32 || !digit(t[9]) || !digit(t[10]) || !digit(t[11]) || stop > 12 && t[12] != 32 {
+    Err(HttpBadLine)
+  } else {
+    let status = 100 * (t[9] - 48) + 10 * (t[10] - 48) + (t[11] - 48);
+    let words = slice(t, 12, stop);
+    let ok = http_value_ok(words);
+    free(words);
+    if !ok || status < 100 || status > 599 || status == 101 {
+      Err(HttpBadLine)
+    } else {
+      Ok((status, old))
+    }
+  }
+}
+
+fn finish_response(w: http_wire, t: &text(n), status: int, old: bool, l: http_limits, until: int, head: bool) -> (http_wire, result[http_response, http_fault])
+  requires 200 <= status && status <= 599
+{
+  let stop = line_end(t, 0);
+  match parse_headers(t, if stop < len(t) { stop + 2 } else { stop }, l.count) {
+    Err(f) => (w, Err(f)),
+    Ok(v) => {
+      let close = is_last(v, old);
+      let r = http_response_make(status, v, text_of(""), close);
+      match body_length(r.headers, old, HttpUntilEnd) {
+        Err(f) => {
+          free(r);
+          (w, Err(f))
+        }
+        Ok(k) => if head || status == 204 || status == 304 {
+          (w, Ok(r))
+        } else {
+          // Without a length the body ends with the connection.
+          r.close = close || k == HttpUntilEnd;
+          let (w, body) = read_body(w, k, l, until);
+          match body {
+            Ok(b) => (w, Ok(http_set_body(r, b))),
+            Err(f) => {
+              free(r);
+              (w, Err(f))
+            }
+          }
+        },
+      }
+    }
+  }
+}
+
+// http_parse_response reads the response at the start of t.
+pub fn http_parse_response(t: &text(n), head: bool) -> result[http_response, http_fault] {
+  let (w, r) = http_read_response(http_wire_text(slice(t, 0, len(t)), 65536), http_limits_new(), 0, head);
+  free(w);
+  r
+}
+
+// ---- Writing ----
+
+// http_wire_write sends x within ms: false if it did not go out.
+pub fn http_wire_write(w: &http_wire, x: str, ms: nat) -> bool {
+  let t = text_of(x);
+  let r = write_wire(w, t, ms);
+  free(t);
+  r
+}
+
+fn write_wire(w: &http_wire, t: &text(n), ms: nat) -> bool =
+  match w.from {
+    FromConn(c) => write_text_within(c, t, ms),
+    FromText(_) => true,
+  }
+
+fn headers_onto(t: text, v: &vec[http_header](n, c)) -> text {
+  var r = t;
+  for i in 0..vec_len(v) {
+    r = append_text(r, v.data[i].name);
+    r = append_byte(append_byte(r, 58), 32);
+    r = append_text(r, v.data[i].value);
+    r = append_byte(append_byte(r, 13), 10);
+  }
+  r
+}
+
+fn str_onto(t: text, s: str) -> text {
+  let x = text_of(s);
+  let r = append_text(t, x);
+  free(x);
+  r
+}
+
+// http_request_text is a request as it is sent; chunked: up to the body,
+// which follows in pieces.
+pub fn http_request_text(r: &http_request, chunked: bool) -> text {
+  var t = text_copy(r.method);
+  t = append_byte(t, 32);
+  t = append_text(t, r.path);
+  if length(r.query) > 0 {
+    t = append_text(append_byte(t, 63), r.query);
+  }
+  t = str_onto(t, " HTTP/1.1\r\nHost: ");
+  t = append_text(t, r.host);
+  t = str_onto(t, "\r\n");
+  t = headers_onto(t, r.headers);
+  if r.close {
+    t = str_onto(t, "Connection: close\r\n");
+  }
+  if chunked {
+    str_onto(t, "Transfer-Encoding: chunked\r\n\r\n")
+  } else {
+    let quiet = text_is(r.method, "GET") || text_is(r.method, "HEAD");
+    if length(r.body) > 0 || !quiet {
+      let size = f"Content-Length: {length(r.body)}\r\n";
+      t = append_text(t, size);
+      free(size);
+    }
+    append_text(str_onto(t, "\r\n"), r.body)
+  }
+}
+
+// http_response_text is a response as it is sent, up to the body if that
+// comes in pieces. head: it answers a HEAD, so it has no body. old: it
+// answers HTTP/1.0. date is in Unix seconds, or -1 to leave it out.
+pub fn http_response_text(r: &http_response, head: bool, old: bool, date: int) -> text {
+  let words = http_status_text(r.status);
+  var t = f"HTTP/1.1 {r.status} {words}\r\n";
+  if date >= 0 && !has(r.headers, "Date") {
+    let d = http_date(date);
+    let line = f"Date: {d}\r\n";
+    free(d);
+    t = append_text(t, line);
+    free(line);
+  }
+  t = headers_onto(t, r.headers);
+  if r.close {
+    t = str_onto(t, "Connection: close\r\n");
+  } else if old {
+    t = str_onto(t, "Connection: keep-alive\r\n");
+  }
+  let bare = r.status == 204 || r.status == 304;
+  match r.stream {
+    Some(_) => {
+      t = str_onto(t, if old || bare {
+        "\r\n"
+      } else {
+        "Transfer-Encoding: chunked\r\n\r\n"
+      });
+    }
+    None => {
+      if !bare {
+        let size = f"Content-Length: {length(r.body)}\r\n";
+        t = append_text(t, size);
+        free(size);
+      }
+      t = str_onto(t, "\r\n");
+      if !head && !bare {
+        t = append_text(t, r.body);
+      }
+    }
+  }
+  t
+}
+
+fn has(v: &vec[http_header](n, c), name: str) -> bool {
+  let t = text_of(name);
+  let r = http_find_header(v, t) >= 0;
+  free(t);
+  r
+}
+
+// Sends the pieces that next gives, as chunks or as they are.
+fn write_pieces(w: &http_wire, next: &own fn() -> option[text], chunked: bool, ms: nat) -> bool {
+  var ok = true;
+  var more = true;
+  while more {
+    match next() {
+      None => {
+        more = false;
+        if chunked {
+          ok = http_wire_write(w, "0\r\n\r\n", ms);
+        }
+      }
+      Some(t) => {
+        if len(t) > 0 {
+          let x = if chunked {
+            let size = hex_number(len(t));
+            let a = append_text(append_byte(append_byte(size, 13), 10), t);
+            append_byte(append_byte(a, 13), 10)
+          } else {
+            text_copy(t)
+          };
+          ok = write_wire(w, x, ms);
+          free(x);
+          more = ok;
+        }
+        free(t);
+      }
+    }
+  }
+  ok
+}
+
+fn hex_number(x: int) -> text
+  requires 0 <= x
+{
+  var r = text_of("");
+  for i in 0..16 rev {
+    let d = x >> 4 * i & 15;
+    if d > 0 || len(r) > 0 || i == 0 {
+      r = append_byte(r, hex_digit(d));
+    }
+  }
+  r
+}
+
+// http_write_request sends r, each write within ms. If there is a next,
+// the body is what it gives until it gives None.
+pub fn http_write_request(w: &http_wire, r: &http_request, next: &option[own fn() -> option[text]], ms: nat) -> bool =
+  match next {
+    Some(f) => {
+      let t = http_request_text(r, true);
+      let ok = write_wire(w, t, ms);
+      free(t);
+      ok && write_pieces(w, f, true, ms)
+    }
+    None => {
+      let t = http_request_text(r, false);
+      let ok = write_wire(w, t, ms);
+      free(t);
+      ok
+    }
+  }
+
+// http_write_response sends r, each write within ms; the rest as for
+// http_response_text.
+pub fn http_write_response(w: &http_wire, r: &http_response, head: bool, old: bool, date: int, ms: nat) -> bool {
+  let t = http_response_text(r, head, old, date);
+  let ok = write_wire(w, t, ms);
+  free(t);
+  match r.stream {
+    Some(next) => if ok && !head && r.status != 204 && r.status != 304 {
+      write_pieces(w, next, !old, ms)
+    } else {
+      ok
+    },
+    None => ok,
+  }
+}
+
+// http_drain reads what the peer still sends, for at most ms, before the
+// connection is closed: a close with bytes unread may take the last
+// response away from the peer before it has read it.
+pub fn http_drain(w: http_wire, ms: nat) {
+  var w = w;
+  let until = deadline(ms);
+  var left = 64;
+  while left > 0
+    invariant 0 <= left
+    decreases left
+  {
+    let k = len(w.buf) - w.at;
+    w = step_over(w, k);
+    let (w2, g) = fill(w, 65536, until);
+    w = w2;
+    left = match g { GotMore => left - 1, _ => 0 };
+  }
+  free(w);
+}
+
+// http_deadline is the time of now_ms() in ms from now.
+pub fn http_deadline(ms: nat) -> int = deadline(ms)
+
+fn deadline(ms: nat) -> (r: int)
+  ensures 0 <= r
+{
+  let now = now_ms();
+  if now < 0x3fff_ffff_ffff_ffff && ms < 0x3fff_ffff_ffff_ffff {
+    now + ms
+  } else {
+    0x7fff_ffff_ffff_ffff
+  }
+}

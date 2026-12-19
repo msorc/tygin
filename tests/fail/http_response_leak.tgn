@@ -1,0 +1,7 @@
+// expect: http_response 'a' is never used up
+import "std/http"
+
+fn main() {
+  let a = http_text(200, f"hi");
+  println(a.status);
+}

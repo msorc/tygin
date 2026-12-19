@@ -1,0 +1,6 @@
+// expect: precondition of 'http_text' may not hold
+import "std/http"
+
+fn answer(code: int) -> http_response = http_text(code, f"hi")
+
+fn main() {}

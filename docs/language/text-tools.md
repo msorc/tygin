@@ -62,6 +62,7 @@ With `t: &text(n)` and a needle or separator `p: &text(m)`:
 | `text_replace(t, p, by)` | `text`; needs `len(p) > 0` | the same length if `p` and `by` have the same |
 | `text_lower_ascii(t)`, `text_upper_ascii(t)` | `text(n)` | every byte: `r[k] == text_lower(t[k])` |
 | `text_repeat(t, times)` | `text`; `times >= 0` | `len(r) == n * times` |
+| `text_copy(t)` | `text(n)`: a copy, such as of a field that is only borrowed | it holds the same bytes |
 | `text_is_space(b)` | `bool`: is the byte space, `\t`, `\n`, vertical tab, form feed or carriage return | equal to `text_space(b)` |
 
 The edge cases:

@@ -1,0 +1,6 @@
+// expect: only functions inside 'impl http_header' can create
+import "std/http"
+
+fn header(v: text) -> http_header = http_header { name: f"X", value: v }
+
+fn main() {}

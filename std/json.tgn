@@ -969,3 +969,39 @@ pub fn json_get_string(v: &json, key: str) -> option[text] =
       r
     }
   }
+
+// ---- Building ----
+
+// json_object is an object without members, for json_with:
+// json_with(json_with(json_object(), "id", JInt(7)), "ok", JBool(true)), or
+// json_object().json_with("id", JInt(7)).json_with("ok", JBool(true)).
+pub fn json_object() -> json = JObj(JFNil)
+
+// json_with adds a member at the end of an object (a key twice stays twice).
+// Anything but an object is dropped for a new one.
+pub fn json_with(v: json, key: str, x: json) -> json =
+  JObj(fields_with(fields_of(v), text_of(key), x))
+
+fn fields_of(v: json) -> jfields =
+  match v {
+    JObj(f) => f,
+    JArr(l) => {
+      free(l);
+      JFNil
+    }
+    JStr(t) => {
+      free(t);
+      JFNil
+    }
+    JNull => JFNil,
+    JBool(_) => JFNil,
+    JInt(_) => JFNil,
+    JNum(_) => JFNil,
+  }
+
+fn fields_with(f: jfields(n), key: text, x: json) -> jfields
+  decreases n
+= match f {
+  JFNil => JFCons(key, x, JFNil),
+  JFCons(k, v, rest) => JFCons(k, v, fields_with(rest, key, x)),
+}

@@ -1,0 +1,9 @@
+ok requests_of_the_rfcs
+ok bodies_and_pipelining
+ok smuggling_is_refused
+ok other_bad_requests
+ok limits_hold_to_the_byte
+ok limits_are_kept
+ok faults_have_the_right_status
+ok responses
+8 passed

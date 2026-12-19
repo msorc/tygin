@@ -1,0 +1,17 @@
+// expect: 'n' cannot be assigned in the closure
+import "std/http"
+import "std/http_server"
+
+// http_serve runs the handler in many tasks: state needs http_run_state.
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      var n = 0;
+      http_run(l, http_options_new(), |r: &http_request| -> result[http_response, http_error] {
+        n = wrap_i32(n + 1);
+        Ok(http_text(200, f"{n}"))
+      });
+    }
+  }
+}

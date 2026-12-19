@@ -4,6 +4,7 @@
 //   url_parse(t)         "https://example.org:8443/a/b?q=x#top" to a url
 //   url_parse_ref(t)     the same, for "/a/b?q=x" and "../c" too
 //   url_text(u)          the text again
+//   url_resolve(base, u) where a link u on the page base leads
 //   url_encode(t)        "a b/c" gives "a%20b%2Fc"; url_decode undoes it
 //   url_query_parse(q)   "q=a+b&lang=en" to a list of names and values
 //   url_query_text(v)    and back, "q=a%20b&lang=en"
@@ -135,6 +136,14 @@ fn first_bad(t: &text(n), i: int, j: int, part: url_part) -> (r: int)
   }
   r
 }
+
+// url_bad_byte is the first place in t[i..j] that this part of a URL does
+// not allow, or -1: for a part that comes without the rest, as the path in
+// the first line of an HTTP request.
+pub fn url_bad_byte(t: &text(n), i: int, j: int, part: url_part) -> (r: int)
+  requires 0 <= i && i <= j && j <= n
+  ensures r == -1 || i <= r && r < j
+= first_bad(t, i, j, part)
 
 // The first place in t[i..j] with one of three bytes, or j.
 fn first_of(t: &text(n), i: int, j: int, a: int, b: int, c: int) -> (r: int)
@@ -432,14 +441,123 @@ pub fn url_text(u: &url) -> text {
   r
 }
 
+// ---- References ----
+
+// url_resolve gives the URL that a reference (from url_parse_ref) stands
+// for in a document at base, as RFC 3986, 5.2 says: "../c?q" at
+// "http://h/a/b/x" is "http://h/a/c?q". base needs a scheme.
+pub fn url_resolve(base: &url, r: &url) -> url {
+  let own = length(r.scheme) > 0;
+  let host = own || r.authority;            // the host is the reference's
+  let same = !host && length(r.path) == 0;  // so is the path the base's
+  let from = if own { text_copy(r.scheme) } else { text_copy(base.scheme) };
+  let path = if host || starts_with_slash(r.path) {
+    without_dots(r.path)
+  } else if same {
+    text_copy(base.path)
+  } else {
+    let all = merged(base, r.path);
+    let p = without_dots(all);
+    free(all);
+    p
+  };
+  let query = if same && is_none(r.query) {
+    copy_option(base.query)
+  } else {
+    copy_option(r.query)
+  };
+  let fragment = copy_option(r.fragment);
+  if host {
+    url_new(from, r.authority, copy_option(r.user), text_copy(r.host), r.port, path, query, fragment)
+  } else {
+    url_new(from, base.authority, copy_option(base.user), text_copy(base.host), base.port, path, query, fragment)
+  }
+}
+
+fn length(t: &text(n)) -> int(n) = len(t)
+
+fn starts_with_slash(t: &text(n)) -> bool = len(t) > 0 && t[0] == 47
+
+fn is_none(o: &option[text]) -> bool =
+  match o { Some(_) => false, None => true }
+
+fn copy_option(o: &option[text]) -> option[text] =
+  match o { Some(t) => Some(text_copy(t)), None => None }
+
+// The path of a reference behind the last '/' of the path of base.
+fn merged(base: &url, path: &text(n)) -> text {
+  let start = if base.authority && length(base.path) == 0 {
+    text_of("/")
+  } else {
+    let t = text_copy(base.path);
+    let r = slice(t, 0, last_slash(t) + 1);
+    free(t);
+    r
+  };
+  append_text(start, path)
+}
+
+// The last '/' in t, or -1.
+fn last_slash(t: &text(n)) -> (r: int)
+  ensures -1 <= r && r < n
+{
+  var r = len(t) - 1;
+  while r >= 0 && t[r] != 47
+    invariant -1 <= r && r < n
+    decreases r + 1
+  {
+    r = r - 1;
+  }
+  r
+}
+
+// A path without its "." and ".." elements (RFC 3986, 5.2.4); a ".." at
+// the top is left out.
+fn without_dots(p: &text(n)) -> text {
+  var out = text_of("");
+  var i = 0;
+  while i < len(p)
+    invariant 0 <= i && i <= n
+    decreases n - i
+  {
+    let slash = p[i] == 47;
+    let at = if slash { i + 1 } else { i };
+    let stop = first_of(p, at, len(p), 47, 47, 47);
+    let dots = if stop - at == 1 && p[at] == 46 {
+      1
+    } else if stop - at == 2 && p[at] == 46 && p[at + 1] == 46 {
+      2
+    } else {
+      0
+    };
+    if dots == 0 {
+      let part = slice(p, i, stop);
+      out = append_text(out, part);
+      free(part);
+      i = stop;
+    } else {
+      if dots == 2 && slash {
+        let k = last_slash(out);
+        let less = slice(out, 0, if k >= 0 { k } else { 0 });
+        free(out);
+        out = less;
+      }
+      // "/." at the end leaves the '/'; a "./" at the start goes whole.
+      if slash && stop == len(p) {
+        out = append_byte(out, 47);
+      }
+      i = if !slash && stop < len(p) { stop + 1 } else { stop };
+    }
+  }
+  out
+}
+
 // url_host_name is the host without the brackets of an IPv6 address: what
 // connect_tcp takes.
 pub fn url_host_name(u: &url) -> text = without_brackets(u.host)
 
 fn without_brackets(t: &text(n)) -> text =
-  if len(t) >= 2 && t[0] == 91 { slice(t, 1, len(t) - 1) } else { copy(t) }
-
-fn copy(t: &text(n)) -> text(n) = slice(t, 0, len(t))
+  if len(t) >= 2 && t[0] == 91 { slice(t, 1, len(t) - 1) } else { text_copy(t) }
 
 // url_error_text says what was wrong.
 pub fn url_error_text(e: url_error) -> text =
@@ -612,7 +730,7 @@ pub fn url_query_value(v: &vec[url_param](n, c), name: str) -> option[text] {
     }
   }
   if at >= 0 {
-    Some(copy(v.data[at].value))
+    Some(text_copy(v.data[at].value))
   } else {
     None
   }

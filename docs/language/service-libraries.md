@@ -203,7 +203,9 @@ of `UrlScheme`, `UrlUser`, `UrlHost`, `UrlPort`, `UrlPath`, `UrlQuery` and
 - In a query, `+` is a space to `url_query_parse`, as HTML forms write it;
   `url_query_text` writes `%20`, which everyone reads.
 
-A relative reference is parsed but not resolved against a base URL.
+`url_resolve(base, u)` gives the URL that a reference `u` stands for in a
+document at `base`, as RFC 3986, 5.2 says: `../c?q` at `http://h/a/b/x` is
+`http://h/a/c?q`.
 
 ## CSV: `std/csv`
 

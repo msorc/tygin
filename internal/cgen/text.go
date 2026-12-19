@@ -277,10 +277,11 @@ typedef struct { int64_t len; uint8_t *data; } tl_text;
    once a write failed. eof sticks at the end and after a failed read,
    whose errno is rerr (0 at the end); a seek clears both. Writes to a
    conn are not buffered. A TLS conn has its OpenSSL SSL in ssl, a TLS
-   listener its SSL_CTX in sslctx (tls.go); both are NULL otherwise. */
+   listener its SSL_CTX in sslctx (tls.go); both are NULL otherwise. wat
+   is the deadline of the write_text_within that runs (TL_MONO_NS), or 0. */
 enum { TL_FILE, TL_CONN, TL_LISTENER, TL_UDP, TL_PIPE, TL_PROCESS };
 #define TL_WBUF 8192
-typedef struct tl_file { int fd; int eof; int kind; int werr; int rerr; long start, end; char *wbuf; long wlen; void *ssl, *sslctx; char buf[4096]; int pid; } tl_file;
+typedef struct tl_file { int fd; int eof; int kind; int werr; int rerr; long start, end; char *wbuf; long wlen; void *ssl, *sslctx; char buf[4096]; int pid; int64_t wat; } tl_file;
 #ifdef TL_PROC
 static int64_t tl_wait_process(tl_file *p);
 static ssize_t tl_pipe_write(int fd, const void *p, size_t n);
@@ -498,7 +499,7 @@ static bool tl_write_raw(tl_file *f, const void *p, int64_t n) {
 #endif
 	const char *s = p;
 	while (n > 0) {
-		ssize_t r = f->kind == TL_CONN ? send(f->fd, s, (size_t)n, MSG_NOSIGNAL) :
+		ssize_t r = f->kind == TL_CONN ? send(f->fd, s, (size_t)n, MSG_NOSIGNAL | (f->wat ? MSG_DONTWAIT : 0)) :
 #ifdef TL_PROC
 			f->kind == TL_PIPE ? tl_pipe_write(f->fd, s, (size_t)n) :
 #endif
@@ -509,7 +510,8 @@ static bool tl_write_raw(tl_file *f, const void *p, int64_t n) {
 		}
 		if (r < 0 && errno == EINTR) continue;
 		if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-			TL_WAIT_FD(f->fd, POLLOUT);
+			if (!f->wat) TL_WAIT_FD(f->fd, POLLOUT);
+			else if (TL_WAIT_FD_UNTIL(f->fd, POLLOUT, f->wat)) return false;
 			continue;
 		}
 		return false;
@@ -524,8 +526,8 @@ static bool tl_flush(tl_file *f) {
 	return !f->werr;
 }
 static bool tl_write_bytes(tl_file *f, const void *p, int64_t n) {
-	if (f->kind != TL_FILE) return tl_write_raw(f, p, n);
 	if (f->werr) return false;
+	if (f->kind != TL_FILE) return tl_write_raw(f, p, n);
 	tl_file_unread(f);
 	if (f->wlen + n > TL_WBUF && !tl_flush(f)) return false;
 	if (n >= TL_WBUF) {

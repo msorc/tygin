@@ -1,0 +1,6 @@
+// expect: precondition of 'http_header_new' may not hold
+import "std/http"
+
+fn header(v: text) -> http_header = http_header_new(f"X", v)
+
+fn main() {}
