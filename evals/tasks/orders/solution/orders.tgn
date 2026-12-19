@@ -1,0 +1,190 @@
+// Reads orders in a line format from stdin and prints them as one JSON document.
+import "std/json"
+import "std/text"
+import "std/vec"
+
+enum tier { Plain, Vip }
+
+type customer {
+  name: text,
+  tier: tier,
+}
+
+type item {
+  sku: text,
+  quantity: int,
+  unit_cents: int,
+  note: option[text],
+}
+
+type order {
+  order_id: int,
+  customer: customer,
+  lines: vec[item],
+  total_cents: int,
+}
+
+type report {
+  orders: vec[order],
+  order_count: int,
+  line_count: int,
+}
+
+impl customer {
+  fn customer_new(name: text, tier: tier) -> customer =
+    customer { name: name, tier: tier }
+}
+
+impl item {
+  fn item_new(sku: text, quantity: int, unit_cents: int, note: option[text]) -> item =
+    item { sku: sku, quantity: quantity, unit_cents: unit_cents, note: note }
+}
+
+impl order {
+  fn order_new(order_id: int, customer: customer, lines: vec[item], total_cents: int) -> order =
+    order { order_id: order_id, customer: customer, lines: lines, total_cents: total_cents }
+}
+
+impl report {
+  fn report_new(orders: vec[order], order_count: int, line_count: int) -> report =
+    report { orders: orders, order_count: order_count, line_count: line_count }
+}
+
+derive Json for tier { Plain as "plain", Vip as "vip" }
+
+derive Json for customer;
+
+derive Json for item { unit_cents as "unitCents" }
+
+derive Json for order { order_id as "orderId", total_cents as "totalCents" }
+
+derive Json for report {
+  order_count as "orderCount",
+  line_count as "lineCount",
+}
+
+// The position of the first space of t from i on, or the end.
+fn field_end(t: &text(n), i: int) -> (r: int)
+  requires 0 <= i && i <= n
+  ensures i <= r && r <= n
+{
+  var j = i;
+  while j < n && t[j] != 32 {
+    j += 1;
+  }
+  j
+}
+
+// The start of the next field after the word that ends at e.
+fn skip_space(e: int, n: int) -> (r: int)
+  requires 0 <= e && e <= n
+  ensures 0 <= r && r <= n
+= if e < n { e + 1 } else { n }
+
+// The part of t from i on, with \n made a line break and \\ a backslash.
+fn unescape(t: &text(n), from: int) -> text
+  requires 0 <= from && from <= n
+{
+  var r = text_of("");
+  var i = from;
+  while i < n {
+    if t[i] == 92 && i + 1 < n {
+      r = append_byte(r, if t[i + 1] == 110 { 10 } else { t[i + 1] });
+      i += 2;
+    } else {
+      r = append_byte(r, t[i]);
+      i += 1;
+    }
+  }
+  r
+}
+
+fn number(t: &text, lo: int, hi: int) -> (r: int)
+  requires lo <= hi
+  ensures lo <= r && r <= hi
+= match parse_int(t) {
+  IsInt(v) => if lo <= v && v <= hi { v } else { lo },
+  NotInt => lo,
+}
+
+// Moves the finished order into the list.
+fn finish_order(orders: vec[order], have: bool, id: int, name: text, vip: bool, lines: vec[item], total: int) -> vec[order] {
+  if have {
+    let c = customer_new(name, if vip { Vip } else { Plain });
+    vec_push(orders, order_new(id, c, lines, total))
+  } else {
+    free(name);
+    free(lines);
+    orders
+  }
+}
+
+fn main() {
+  var orders = vec_empty[T = order]();
+  var have = false;
+  var id = 0;
+  var name = text_of("");
+  var vip = false;
+  var lines = vec_empty[T = item]();
+  var total = 0;
+  var line_count = 0;
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        if text_starts_with(t, "order ") {
+          orders = finish_order(orders, have, id, name, vip, lines, total);
+          lines = vec_empty[T = item]();
+          total = 0;
+          have = true;
+          let n = len(t);
+          let e1 = field_end(t, 6);
+          let a = slice(t, 6, e1);
+          id = number(a, 0, 1_000_000_000);
+          free(a);
+          let s2 = skip_space(e1, n);
+          let e2 = field_end(t, s2);
+          let tw = slice(t, s2, e2);
+          vip = text_eq(tw, "vip");
+          free(tw);
+          name = unescape(t, skip_space(e2, n));
+        } else if text_starts_with(t, "line ") {
+          let n = len(t);
+          let e1 = field_end(t, 5);
+          let sku = slice(t, 5, e1);
+          let s2 = skip_space(e1, n);
+          let e2 = field_end(t, s2);
+          let qs = slice(t, s2, e2);
+          let q = number(qs, 0, 1000);
+          free(qs);
+          let s3 = skip_space(e2, n);
+          let e3 = field_end(t, s3);
+          let cs = slice(t, s3, e3);
+          let c = number(cs, 0, 1_000_000);
+          free(cs);
+          let note: option[text] = if e3 < n {
+            Some(unescape(t, e3 + 1))
+          } else {
+            None
+          };
+          lines = vec_push(lines, item_new(sku, q, c, note));
+          if total < 1_000_000_000_000 && line_count < 1_000_000_000 {
+            total += q * c;
+            line_count += 1;
+          }
+        }
+        free(t);
+      }
+    }
+  }
+  orders = finish_order(orders, have, id, name, vip, lines, total);
+  let count = vec_len(orders);
+  let r = report_new(orders, count, line_count);
+  let out = json_encode(r);
+  println(out);
+  free(out);
+  free(r);
+}

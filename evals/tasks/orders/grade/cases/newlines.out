@@ -1,0 +1,1 @@
+{"orders":[{"orderId":3,"customer":{"name":"two\nlines\\","tier":"plain"},"lines":[{"sku":"N-1","quantity":1,"unitCents":1,"note":"first\nsecond\n\nfourth"},{"sku":"N-2","quantity":1,"unitCents":2,"note":"\\\n\\"}],"totalCents":3}],"orderCount":1,"lineCount":2}

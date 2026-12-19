@@ -1,0 +1,1 @@
+{"items":[{"sku":"A1","qty":5,"tags":["new"]},{"sku":"B2","qty":10},{"sku":"C\"3","qty":-2,"tags":null,"extra":1.5}],"restock":7,"note":"ignored"}

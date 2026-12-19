@@ -1,0 +1,75 @@
+// The request document: reading it from JSON and checking what JSON cannot say.
+import "std/json"
+import "std/vec"
+
+pub type request
+  requires 1 <= len
+{
+  pub who: text,
+  pub len: u8,
+  pub pinned_slot: option[u8],
+}
+
+pub type document
+  requires 1 <= slots && slots <= 96
+{
+  pub room: text,
+  pub date: text,
+  pub slots: int,
+  pub requests: vec[request],
+}
+
+impl document {
+  // The members of a document, to be used one by one.
+  pub fn document_parts(d: document) -> (room: text, date: text, slots: int, reqs: vec[request])
+    ensures 1 <= slots && slots <= 96
+  {
+    let document { room, date, slots, requests } = d;
+    (room, date, slots, requests)
+  }
+}
+
+derive Json for request { pinned_slot as "pinnedSlot" }
+
+derive Json for document;
+
+pub enum parsed {
+  Parsed(d: document),
+  NotJson,
+  BadDocument,
+}
+
+// Whether the texts of the document have their lengths.
+fn texts_ok(d: &document) -> bool {
+  var ok = len(d.room) >= 1 && len(d.room) <= 40 && len(d.date) >= 1
+    && len(d.date) <= 20;
+  ok = ok && vec_len(d.requests) <= 100;
+  for i in 0..vec_len(d.requests) {
+    let w = len(d.requests.data[i].who);
+    if w < 1 || w > 30 {
+      ok = false;
+    }
+  }
+  ok
+}
+
+pub fn parse_input(src: &text) -> parsed {
+  match json_decode[T = document](src) {
+    Err(e) => {
+      let r = match e.why {
+        JSyntax(_) => NotJson,
+        _ => BadDocument,
+      };
+      free(e);
+      r
+    }
+    Ok(d) => {
+      if texts_ok(d) {
+        Parsed(d)
+      } else {
+        free(d);
+        BadDocument
+      }
+    }
+  }
+}

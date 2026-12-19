@@ -1,0 +1,1 @@
+{"room":"Back\\slash \u00e9","date":"2025-12-31","slots":4,"requests":[{"who":"a","len":4},{"who":"b","len":1},{"who":"c","len":5},{"who":"d b","len":255,"pinnedSlot":0},{"who":"e","len":1,"pinnedSlot":null}]}

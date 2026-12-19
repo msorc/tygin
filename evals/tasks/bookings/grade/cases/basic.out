@@ -1,0 +1,28 @@
++----------------------------------------------+
+| BOOKING REPORT                               |
++----------------------------------------------+
+Room:  Aula "B"
+Date:  2025-03-14
+Slots: 8  (numbered from 0)
+
+Requests, in the order received:
+  1. ann (len 3): booked at slots 0-2
+  2. bob (len 2): booked at slots 4-5
+  3. cy (len 2): refused, those slots are not all free
+  4. di (len 4): refused, no free run of that length
+  5. ed (len 1): booked at slots 3-3
+  6. flo (len 3): refused, it does not fit in the day
+
+Day plan: [######..]  (# taken, . free)
+
+Summary
+  booked: 3 of 6 requests
+  free slots: 2
+
+Notes
+  * "pinnedSlot" books exactly that slot onward; {"pinnedSlot": 4}
+    means slot 4, counted from 0.
+  * Without it the earliest free run is used.
+  * Paths such as C:\rooms\day.json are never read.
+  * To cancel, mail rooms@example.org with the subject "cancel 2025-03-14".
+  * Format v2: only the <values> change; the rest is fixed text.

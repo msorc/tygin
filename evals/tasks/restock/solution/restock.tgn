@@ -1,0 +1,203 @@
+// Reads a stock document as JSON on stdin, restocks the low items and prints the result.
+import "std/json"
+import "std/vec"
+
+type in_item {
+  sku: text,
+  qty: i32,
+  tags: option[vec[text]],
+}
+
+type out_item {
+  sku: text,
+  qty: int,
+  tags: vec[text],
+}
+
+type report {
+  items: vec[out_item],
+  restock: int,
+  restocked: int,
+}
+
+impl out_item {
+  fn out_item_new(sku: text, qty: int, tags: vec[text]) -> out_item =
+    out_item { sku: sku, qty: qty, tags: tags }
+}
+
+impl report {
+  fn report_new(items: vec[out_item], restock: int, restocked: int) -> report =
+    report { items: items, restock: restock, restocked: restocked }
+}
+
+derive Json for in_item;
+
+derive Json for out_item;
+
+derive Json for report;
+
+fn read_all() -> text {
+  var t = text_of("");
+  var b = read_byte();
+  while b >= 0 invariant b <= 255 {
+    t = append_byte(t, b);
+    b = read_byte();
+  }
+  t
+}
+
+fn is_object(v: &json) -> bool = match v {
+  JObj(_) => true,
+  _ => false,
+}
+
+fn is_array(v: &json) -> bool = match v {
+  JArr(_) => true,
+  _ => false,
+}
+
+// The name of the field that a path such as ".tags[1]" starts with.
+fn field_of(path: &text(n)) -> text {
+  var r = text_of("");
+  var i = 1;
+  while i < n && path[i] != 46 && path[i] != 91 {
+    r = append_byte(r, path[i]);
+    i += 1;
+  }
+  r
+}
+
+fn has_tag(tags: &vec[text](n, c), tag: &text) -> bool {
+  var found = false;
+  for i in 0..n {
+    if tags.data[i] == tag {
+      found = true;
+    }
+  }
+  found
+}
+
+impl in_item {
+  // The item after restocking; the bool tells whether its quantity changed.
+  fn in_item_restock(x: in_item, by: int) -> (out_item, bool)
+    requires 0 <= by && by <= 1000
+  {
+    let in_item { sku, qty, tags } = x;
+    var all = match tags {
+      Some(v) => v,
+      None => vec_empty[T = text](),
+    };
+    if qty < 10 {
+      if !has_tag(all, "restocked") {
+        all = vec_push(all, text_of("restocked"));
+      }
+      (out_item_new(sku, qty + by, all), true)
+    } else {
+      (out_item_new(sku, qty, all), false)
+    }
+  }
+}
+
+// Reads item i of the array; gives the message of what is wrong with it, or "".
+fn read_item(items: &json, i: int, by: int, out: vec[out_item], count: int) -> (vec[out_item], int, text)
+  requires 0 <= by && by <= 1000
+{
+  match json_at(items, i) {
+    None => (out, count, text_of("not an object")),
+    Some(v) => {
+      let r = if is_object(v) {
+        match from_json[Self = in_item](v) {
+          Ok(x) => {
+            let (o, changed) = in_item_restock(x, by);
+            (vec_push(out, o), if changed && count < 1_000_000_000 {
+              count + 1
+            } else {
+              count
+            }, text_of(""))
+          }
+          Err(e) => {
+            let f = field_of(e.path);
+            free(e);
+            let m = f"item {i}: bad {f}";
+            free(f);
+            (out, count, m)
+          }
+        }
+      } else {
+        (out, count, f"item {i}: not an object")
+      };
+      json_free(v);
+      r
+    }
+  }
+}
+
+// Prints the restocked document, or the first thing that is wrong with it.
+fn process(doc: &json) {
+  if !is_object(doc) {
+    println("error: not an object");
+  } else {
+    match json_get(doc, "items") {
+      None => println("error: bad items"),
+      Some(items) => {
+        if !is_array(items) {
+          println("error: bad items");
+        } else {
+          match json_get_int(doc, "restock") {
+            None => println("error: bad restock"),
+            Some(by) => {
+              if by < 1 || by > 1000 {
+                println("error: bad restock");
+              } else {
+                restock_all(items, by);
+              }
+            }
+          }
+        }
+        json_free(items);
+      }
+    }
+  }
+}
+
+fn restock_all(items: &json, by: int) requires 1 <= by && by <= 1000 {
+  let n = json_len(items);
+  var out = vec_empty[T = out_item]();
+  var count = 0;
+  var msg = text_of("");
+  var i = 0;
+  while i < n && len(msg) == 0 decreases n - i {
+    let (o2, c2, m2) = read_item(items, i, by, out, count);
+    out = o2;
+    count = c2;
+    free(msg);
+    msg = m2;
+    i += 1;
+  }
+  if len(msg) > 0 {
+    println(f"error: {msg}");
+    free(out);
+  } else {
+    let r = report_new(out, by, count);
+    let text = json_encode(r);
+    println(text);
+    free(text);
+    free(r);
+  }
+  free(msg);
+}
+
+fn main() {
+  let src = read_all();
+  match json_parse(src) {
+    Err(e) => {
+      println("error: invalid JSON");
+      free(e);
+    }
+    Ok(doc) => {
+      process(doc);
+      json_free(doc);
+    }
+  }
+  free(src);
+}

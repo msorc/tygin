@@ -1,0 +1,6 @@
+SELECT c.id, c.name, c."x" AS "col"
+  FROM grid_cells AS c
+ WHERE c.name <> 'it''s'
+   AND c.path NOT LIKE 'C:\\%' ESCAPE '\'
+ ORDER BY c.created DESC, c.id DESC
+ LIMIT 1000;

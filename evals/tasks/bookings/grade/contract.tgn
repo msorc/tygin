@@ -1,0 +1,38 @@
+import "calendar"
+
+fn made(n: int, k: int) requires 0 <= n && n <= 1000 && 0 <= k && k < n {
+  let c = cal_new(n);
+  assert !c.taken[k];
+  free(c);
+}
+
+fn booked(c: &calendar(n), start: int, len: int, k: int)
+  requires 0 <= start && 1 <= len && start + len <= n && 0 <= k && k < n
+{
+  ghost let before = c.taken;
+  let r = cal_book(c, start, len);
+  assert r == (forall j :: start <= j && j < start + len ==> !before[j]);
+  assert r ==> (c.taken[k] == (before[k] || start <= k && k < start + len));
+  assert !r ==> c.taken[k] == before[k];
+}
+
+fn fits(c: &calendar(n), len: int, s: int, k: int)
+  requires 1 <= len && 0 <= s && s + len <= n && 0 <= k && k < n
+{
+  ghost let before = c.taken;
+  let r = cal_first_fit(c, len);
+  assert c.taken[k] == before[k];
+  assert r == -1 || 0 <= r && r + len <= n;
+  assert r >= 0 && r <= k && k < r + len ==> !before[k];
+  assert r >= 0 && s < r ==> (exists j :: s <= j && j < s + len && before[j]);
+  assert r == -1 ==> (exists j :: s <= j && j < s + len && before[j]);
+}
+
+fn after_booking(len: int) requires 1 <= len && len <= 10 {
+  let c = cal_new(10);
+  let a = cal_book(c, 0, len);
+  assert a;
+  let r = cal_first_fit(c, 1);
+  assert r == len || r == -1 && len == 10;
+  free(c);
+}

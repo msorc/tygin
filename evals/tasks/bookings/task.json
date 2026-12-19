@@ -1,0 +1,7 @@
+{
+  "tier": "hard",
+  "kind": "program",
+  "file": "main.tgn",
+  "files": ["calendar.tgn", "input.tgn", "plan.tgn", "report.tgn"],
+  "no_runtime_checks": true
+}

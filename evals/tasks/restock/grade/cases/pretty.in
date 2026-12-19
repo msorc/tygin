@@ -1,0 +1,7 @@
+{
+  "restock": 3,
+  "items": [
+    {"qty": 9, "sku": "x\\y", "tags": ["restocked", "a\nb"]},
+    {"qty": 2147483647, "sku": ""}
+  ]
+}

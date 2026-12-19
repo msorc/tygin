@@ -1,0 +1,171 @@
+// A command line tool that prints its help page, a sample config and a query.
+
+fn is_digit(b: int) -> bool(48 <= b && b <= 57) = 48 <= b && b <= 57
+
+fn is_lower(b: int) -> bool = 97 <= b && b <= 122
+
+fn is_alnum(b: int) -> bool = is_digit(b) || is_lower(b) || 65 <= b && b <= 90
+
+// A whole number from lo to hi in digits only, without a leading zero.
+fn number(t: &text(n), lo: int, hi: int) -> (r: int)
+  requires 0 <= lo && lo <= hi
+  ensures r == -1 || lo <= r && r <= hi
+{
+  if n == 0 || n > 5 || t[0] == 48 {
+    -1
+  } else {
+    var v = 0;
+    var ok = true;
+    for i in 0..n invariant 0 <= v && v <= 99999 {
+      if is_digit(t[i]) && v <= 9999 {
+        v = v * 10 + (t[i] - 48);
+      } else {
+        ok = false;
+      }
+    }
+    if ok && lo <= v && v <= hi { v } else { -1 }
+  }
+}
+
+fn good_name(t: &text(n)) -> bool {
+  var ok = n >= 1 && n <= 20;
+  for i in 0..n {
+    if !(is_alnum(t[i]) || t[i] == 45 || t[i] == 95) {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn good_host(t: &text(n)) -> bool {
+  var ok = n >= 1 && n <= 60;
+  for i in 0..n {
+    if !(is_alnum(t[i]) || t[i] == 45 || t[i] == 46) {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn good_table(t: &text(n)) -> bool {
+  var ok = n >= 1 && n <= 30;
+  for i in 0..n {
+    if !(is_lower(t[i]) || t[i] == 95) {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn usage(p: &text) {
+  println(f"""
+    {p} - a tiny grid manager (version 2.4.1)
+
+    USAGE
+        {p} usage [NAME]
+        {p} config PORT HOST
+        {p} sql TABLE LIMIT
+
+    COMMANDS
+        usage    Print this page. NAME stands for the program name
+                 in the examples below, "{p}" by default.
+        config   Print a sample config file for PORT and HOST.
+        sql      Print the query that lists the newest rows of TABLE.
+
+    PATTERNS
+        Cell names match the regex ^[a-z]+\\d{{1,3}}$ and are written
+        in a config as "cell": "a1", never as 'a1'.
+        A template holds {{row}} and {{col}}; write {{{{ and }}}} for braces.
+
+    PATHS
+        Windows:  C:\\grid\\conf\\site.json
+        Unix:     ~/.config/grid/site.json  (or $GRID_HOME/site.json)
+        A literal \\n in a path is two characters, not a line break.
+
+    EXAMPLES
+        $ {p} config 8080 example.org
+        $ {p} sql cells 25
+        $ {p} usage mygrid
+
+    EXIT STATUS
+        0 always; errors are printed to the standard output.
+    """);
+}
+
+fn config(port: int, host: &text) {
+  println(f"""
+    {{
+      "server": {{
+        "host": "{host}",
+        "port": {port},
+        "paths": ["C:\\\\grid\\\\conf", "/etc/grid"]
+      }},
+      "template": "{{row}}-{{col}}",
+      "pattern": "^[a-z]+\\\\d{{1,3}}$"
+    }}
+    """);
+}
+
+fn sql(table: &text, limit: int) {
+  println(f"""
+    SELECT c.id, c.name, c."x" AS "col"
+      FROM {table} AS c
+     WHERE c.name <> 'it''s'
+       AND c.path NOT LIKE 'C:\\\\%' ESCAPE '\\'
+     ORDER BY c.created DESC, c.id DESC
+     LIMIT {limit};
+    """);
+}
+
+fn main() {
+  let argc = arg_count();
+  if argc < 2 {
+    println("error: no command");
+  } else {
+    let cmd = arg(1);
+    if text_eq(cmd, "usage") && argc <= 3 {
+      if argc == 2 {
+        usage("gridctl");
+      } else {
+        let name = arg(2);
+        if good_name(name) {
+          usage(name);
+        } else {
+          println("error: bad name");
+        }
+        free(name);
+      }
+    } else if text_eq(cmd, "config") && argc == 4 {
+      let port = arg(2);
+      let host = arg(3);
+      let p = number(port, 1, 65535);
+      if p < 0 {
+        println("error: bad port");
+      } else if !good_host(host) {
+        println("error: bad host");
+      } else {
+        config(p, host);
+      }
+      free(port);
+      free(host);
+    } else if text_eq(cmd, "sql") && argc == 4 {
+      let table = arg(2);
+      let lim = arg(3);
+      let l = number(lim, 1, 1000);
+      if !good_table(table) {
+        println("error: bad table");
+      } else if l < 0 {
+        println("error: bad limit");
+      } else {
+        sql(table, l);
+      }
+      free(table);
+      free(lim);
+    } else if text_eq(cmd, "usage") || text_eq(cmd, "config") || text_eq(cmd, "sql") {
+      println("error: wrong arguments");
+    } else {
+      println("error: unknown command");
+    }
+    free(cmd);
+  }
+}

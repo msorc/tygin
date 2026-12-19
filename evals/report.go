@@ -287,7 +287,38 @@ func report(w io.Writer, dir string) error {
 			return err
 		}
 	}
+	reportUses(w, res)
 	return reportErrors(w, res)
+}
+
+// reportUses says in how many graded runs the files had a derive Json item
+// or a triple-quoted string: whether those features are used at all. The
+// held-out tasks are left out, like everywhere else.
+func reportUses(w io.Writer, res *results) {
+	if res.lang != "tygin" {
+		return
+	}
+	graded, derives, multiline := 0, 0, 0
+	for _, p := range parts {
+		if p.heldOut {
+			continue
+		}
+		for _, r := range res.all(p) {
+			if r.Grades == nil {
+				continue
+			}
+			graded++
+			if r.Grades.Derives > 0 {
+				derives++
+			}
+			if r.Grades.Multiline > 0 {
+				multiline++
+			}
+		}
+	}
+	if graded > 0 {
+		fmt.Fprintf(w, "\nUse of features, in %d graded runs: derive Json in %d, \"\"\" strings in %d\n", graded, derives, multiline)
+	}
 }
 
 // reportErrors prints how often each cause of a failed check was seen, and

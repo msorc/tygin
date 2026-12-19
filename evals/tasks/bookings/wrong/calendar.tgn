@@ -1,0 +1,74 @@
+// A day of slots, each free or taken.
+
+pub type calendar(n)
+  requires 0 <= n && n <= 1000
+{
+  pub taken: arr(bool, n),
+}
+
+// A day of n free slots.
+impl calendar {
+  pub fn cal_new(n: int) -> (r: calendar(n))
+    requires 0 <= n && n <= 1000
+    ensures forall k :: 0 <= k && k < n ==> !r.taken[k]
+  {
+    calendar { taken: arr_new(n, false) }
+  }
+}
+
+// Takes the slots start .. start + len - 1 if all of them are free, and says
+// whether it did. Nothing else changes.
+pub fn cal_book(c: &calendar(n), start: int, len: int) -> (r: bool)
+  requires 0 <= start && 1 <= len && start + len <= n
+  ensures r == (forall k :: start <= k && k < start + len ==> !old(c.taken)[k])
+  ensures r ==> (forall k :: start <= k && k < start + len ==> c.taken[k])
+  ensures forall k :: 0 <= k && k < n && (!r || k < start || k >= start + len) ==> c.taken[k] == old(c.taken)[k]
+{
+  var j = 0;
+  while j < len && !c.taken[start + j]
+    invariant forall k :: start <= k && k < start + j ==> !c.taken[k]
+    decreases len - j
+  {
+    j += 1;
+  }
+  if j < len {
+    false
+  } else {
+    for i in 0..len
+      invariant forall k :: 0 <= k && k < n ==> c.taken[k] == (if start <= k && k < start + i { true } else { old(c.taken)[k] })
+    {
+      c.taken[start + i] = true;
+    }
+    true
+  }
+}
+
+// The first start from which len slots in a row are free, or -1 if there is no
+// such start.
+pub fn cal_first_fit(c: &calendar(n), len: int) -> (r: int)
+  requires 1 <= len
+  ensures r == -1 || 0 <= r && r + len <= n && (forall k :: r <= k && k < r + len ==> !c.taken[k])
+  ensures c.taken == old(c.taken)
+{
+  var s = 0;
+  var found = -1;
+  while s <= n - len
+    invariant found == -1
+    invariant forall t :: 0 <= t && t < s && t + len <= n ==> (exists k :: t <= k && k < t + len && c.taken[k])
+    decreases n - s
+  {
+    var j = 0;
+    while j < len && !c.taken[s + j]
+      invariant forall k :: s <= k && k < s + j ==> !c.taken[k]
+      decreases len - j
+    {
+      j += 1;
+    }
+    if j == len {
+      found = s;
+      break;
+    }
+    s += 1;
+  }
+  found
+}

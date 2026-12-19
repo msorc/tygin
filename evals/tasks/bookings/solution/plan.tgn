@@ -1,0 +1,101 @@
+// What happens to the requests: they are booked into a calendar.
+import "calendar"
+import "input"
+import "std/json"
+import "std/text"
+import "std/vec"
+
+pub enum status { Booked, Taken, Outside, Full }
+
+pub type row
+  requires 0 <= len && len <= 255
+{
+  pub who: text,
+  pub len: int,
+  pub status: status,
+  pub start: option[int],
+}
+
+pub type plan {
+  pub room: text,
+  pub date: text,
+  pub slots: int,
+  pub rows: vec[row],
+  pub booked: int,
+  pub free_slots: int,
+  pub grid: text,
+}
+
+impl row {
+  fn row_new(who: text, len: int, status: status, start: option[int]) -> row
+    requires 0 <= len && len <= 255
+  = row { who: who, len: len, status: status, start: start }
+}
+
+impl plan {
+  fn plan_new(room: text, date: text, slots: int, rows: vec[row], booked: int, free_slots: int, grid: text) -> plan =
+    plan { room: room, date: date, slots: slots, rows: rows, booked: booked, free_slots: free_slots, grid: grid }
+}
+
+derive Json for status {
+  Booked as "booked",
+  Taken as "taken",
+  Outside as "outside",
+  Full as "full",
+}
+
+derive Json for row;
+
+derive Json for plan { rows as "results", free_slots as "freeSlots" }
+
+// Tries one request.
+fn place(cal: &calendar(n), r: &request) -> (status, option[int]) {
+  let len = r.len;
+  match r.pinned_slot {
+    Some(p) => {
+      if p + len > n {
+        (Outside, None)
+      } else if cal_book(cal, p, len) {
+        (Booked, Some(p))
+      } else {
+        (Taken, None)
+      }
+    }
+    None => {
+      let s = cal_first_fit(cal, len);
+      if s >= 0 && cal_book(cal, s, len) {
+        (Booked, Some(s))
+      } else {
+        (Full, None)
+      }
+    }
+  }
+}
+
+pub fn make_plan(d: document) -> plan {
+  let (room, date, slots, requests) = document_parts(d);
+  let cal = cal_new(slots);
+  var rows = vec_empty[T = row]();
+  var booked = 0;
+  for i in 0..vec_len(requests) {
+    let r = &requests.data[i];
+    let (st, start) = place(cal, r);
+    if st == Booked && booked < 1_000_000 {
+      booked += 1;
+    }
+    rows = vec_push(rows, row_new(text_copy(r.who), r.len, st, start));
+  }
+  var grid = text_of("");
+  var used = 0;
+  for k in 0..slots {
+    if cal.taken[k] {
+      grid = append_byte(grid, 35);
+      used += 1;
+    } else {
+      grid = append_byte(grid, 46);
+    }
+  }
+  free(cal);
+  free(requests);
+  plan_new(room, date, slots, rows, booked, slots - used, grid)
+}

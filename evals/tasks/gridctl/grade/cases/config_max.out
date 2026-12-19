@@ -1,0 +1,9 @@
+{
+  "server": {
+    "host": "Host-1.example.org",
+    "port": 65535,
+    "paths": ["C:\\grid\\conf", "/etc/grid"]
+  },
+  "template": "{row}-{col}",
+  "pattern": "^[a-z]+\\d{1,3}$"
+}

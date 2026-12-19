@@ -1,0 +1,1 @@
+{"orders":[{"orderId":9,"customer":{"name":"Café Müller","tier":"vip"},"lines":[{"sku":"U-1","quantity":1000,"unitCents":1000000,"note":"€100"}],"totalCents":1000000000},{"orderId":10,"customer":{"name":"{}[]:,","tier":"plain"},"lines":[{"sku":"U-2","quantity":0,"unitCents":0,"note":null}],"totalCents":0}],"orderCount":2,"lineCount":2}

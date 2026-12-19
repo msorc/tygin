@@ -1,0 +1,1 @@
+{"room":"Back\\slash é","date":"2025-12-31","slots":4,"results":[{"who":"a","len":4,"status":"booked","start":0},{"who":"b","len":1,"status":"full","start":null},{"who":"c","len":5,"status":"full","start":null},{"who":"d b","len":255,"status":"outside","start":null},{"who":"e","len":1,"status":"full","start":null}],"booked":1,"freeSlots":0,"grid":"####"}

@@ -1,0 +1,23 @@
++----------------------------------------------+
+| BOOKING REPORT                               |
++----------------------------------------------+
+Room:  R
+Date:  d
+Slots: 1  (numbered from 0)
+
+Requests, in the order received:
+  (none)
+
+Day plan: [.]  (# taken, . free)
+
+Summary
+  booked: 0 of 0 requests
+  free slots: 1
+
+Notes
+  * "pinnedSlot" books exactly that slot onward; {"pinnedSlot": 4}
+    means slot 4, counted from 0.
+  * Without it the earliest free run is used.
+  * Paths such as C:\rooms\day.json are never read.
+  * To cancel, mail rooms@example.org with the subject "cancel d".
+  * Format v2: only the <values> change; the rest is fixed text.

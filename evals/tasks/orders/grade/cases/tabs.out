@@ -1,0 +1,1 @@
+{"orders":[{"orderId":2,"customer":{"name":"Tab\tName","tier":"plain"},"lines":[{"sku":"T-1","quantity":1,"unitCents":5,"note":"a\tb"},{"sku":"T-2","quantity":2,"unitCents":5,"note":" two  spaces  "}],"totalCents":15}],"orderCount":1,"lineCount":2}

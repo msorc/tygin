@@ -1,0 +1,49 @@
+// Reads booking requests as JSON and prints a report or a JSON plan.
+import "input"
+import "plan"
+import "report"
+
+fn read_all() -> text {
+  var t = text_of("");
+  var b = read_byte();
+  while b >= 0 invariant b <= 255 {
+    t = append_byte(t, b);
+    b = read_byte();
+  }
+  t
+}
+
+fn run(as_json: bool) {
+  let src = read_all();
+  match parse_input(src) {
+    NotJson => println("error: invalid JSON"),
+    BadDocument => println("error: bad document"),
+    Parsed(d) => {
+      let p = make_plan(d);
+      let out = if as_json { plan_json(p) } else { plan_text(p) };
+      println(out);
+      free(out);
+      free(p);
+    }
+  }
+  free(src);
+}
+
+fn main() {
+  let argc = arg_count();
+  if argc == 1 {
+    run(false);
+  } else if argc == 2 {
+    let mode = arg(1);
+    if text_eq(mode, "json") {
+      run(true);
+    } else if text_eq(mode, "report") {
+      run(false);
+    } else {
+      println("error: unknown mode");
+    }
+    free(mode);
+  } else {
+    println("error: unknown mode");
+  }
+}

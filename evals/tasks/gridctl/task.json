@@ -1,0 +1,6 @@
+{
+  "tier": "easy",
+  "kind": "cli",
+  "file": "gridctl.tgn",
+  "go": true
+}

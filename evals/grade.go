@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +28,10 @@ type grades struct {
 	Failed map[string]string `json:"failed"`
 	// The check or the contract passed only after a retry: see verify.
 	Slow bool `json:"slow,omitempty"`
+	// What the files use of two features that are meant to save work: the
+	// number of derive Json items and of multi-line (triple-quoted) strings.
+	Derives   int `json:"derives,omitempty"`
+	Multiline int `json:"multiline,omitempty"`
 	auditResult
 }
 
@@ -66,6 +71,7 @@ func (g *grader) grade(t *task, lang, src string) (grades, error) {
 		return r, nil
 	}
 
+	r.Derives, r.Multiline = countUses(dir, files)
 	failure := ""
 	for _, f := range files {
 		if failure == "" {
@@ -271,4 +277,20 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return os.WriteFile(dst, b, 0o644)
+}
+
+var deriveJSON = regexp.MustCompile(`(?m)^\s*derive\b[^\n;{]*\bJson\b`)
+
+// countUses counts the derive Json items and the triple-quoted strings of
+// the files (each pair of triple quotes is one string).
+func countUses(dir string, files []string) (derives, multiline int) {
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			continue
+		}
+		derives += len(deriveJSON.FindAll(b, -1))
+		multiline += strings.Count(string(b), `"""`) / 2
+	}
+	return
 }

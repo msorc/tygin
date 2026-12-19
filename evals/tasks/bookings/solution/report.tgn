@@ -1,0 +1,63 @@
+// The two ways to show a plan: a text report and JSON.
+import "plan"
+import "std/json"
+import "std/vec"
+
+fn outcome(r: &row) -> text {
+  let s = match r.start {
+    Some(v) => if 0 <= v && v <= 1000 { v } else { 0 },
+    None => 0,
+  };
+  match r.status {
+    Booked => f"booked at slots {s}-{s + r.len - 1}",
+    Taken => text_of("refused, those slots are not all free"),
+    Outside => text_of("refused, it does not fit in the day"),
+    Full => text_of("refused, no free run of that length"),
+  }
+}
+
+pub fn plan_json(p: &plan) -> text = json_encode(p)
+
+pub fn plan_text(p: &plan) -> text {
+  var out = f"""
+    +----------------------------------------------+
+    | BOOKING REPORT                               |
+    +----------------------------------------------+
+    Room:  {p.room}
+    Date:  {p.date}
+    Slots: {p.slots}  (numbered from 0)
+
+    Requests, in the order received:
+    """;
+  out = append_byte(out, 10);
+  let n = vec_len(p.rows);
+  if n == 0 {
+    out = append_text(out, "  (none)\n");
+  }
+  for i in 0..n {
+    let o = outcome(p.rows.data[i]);
+    let line = f"  {i + 1}. {p.rows.data[i].who} (len {p.rows.data[i].len}): {o}\n";
+    free(o);
+    out = append_text(out, line);
+    free(line);
+  }
+  let tail = f"""
+
+    Day plan: [{p.grid}]  (# taken, . free)
+
+    Summary
+      booked: {p.booked} of {n} requests
+      free slots: {p.free_slots}
+
+    Notes
+      * "pinnedSlot" books exactly that slot onward; {{"pinnedSlot": 4}}
+        means slot 4, counted from 0.
+      * Without it the earliest free run is used.
+      * Paths such as C:\\rooms\\day.json are never read.
+      * To cancel, mail rooms@example.org with the subject "cancel {p.date}".
+      * Format v2: only the <values> change; the rest is fixed text.
+    """;
+  out = append_text(out, tail);
+  free(tail);
+  out
+}

@@ -420,3 +420,30 @@ func TestVerify(t *testing.T) {
 		}
 	}
 }
+
+func TestCountUses(t *testing.T) {
+	dir := t.TempDir()
+	src := "derive Json for a;\n  derive Json for b { x as \"y\" }\nderive[T: Json] Json for page[T];\n// derive Eq\nlet s = \"\"\"\nx\n\"\"\";\nlet t = \"\"\"{\"a\": 1}\"\"\";\nlet f = f\"\"\"{x}\n\"\"\";\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.tgn"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if d, m := countUses(dir, []string{"a.tgn", "missing.tgn"}); d != 3 || m != 3 {
+		t.Errorf("countUses = %d derives, %d strings, want 3 and 3", d, m)
+	}
+}
+
+func TestReportUses(t *testing.T) {
+	run := func(task string, n, derives, multiline int) *record {
+		return &record{Task: task, Tier: "easy", Run: n, Grades: &grades{Derives: derives, Multiline: multiline}}
+	}
+	secret := run("zeta", 1, 4, 4)
+	secret.HeldOut = true
+	dir := writeRecords(t, secret, run("a", 1, 2, 0), run("a", 2, 0, 0), run("b", 1, 0, 1))
+	var b strings.Builder
+	if err := report(&b, dir); err != nil {
+		t.Fatal(err)
+	}
+	if want := `Use of features, in 3 graded runs: derive Json in 1, """ strings in 1`; !strings.Contains(b.String(), want) {
+		t.Errorf("no %q in the report:\n%s", want, b.String())
+	}
+}

@@ -1,0 +1,122 @@
++----------------------------------------------+
+| BOOKING REPORT                               |
++----------------------------------------------+
+Room:  r
+Date:  d
+Slots: 96  (numbered from 0)
+
+Requests, in the order received:
+  1. p0 (len 1): booked at slots 0-0
+  2. p1 (len 1): booked at slots 1-1
+  3. p2 (len 1): booked at slots 2-2
+  4. p3 (len 1): booked at slots 3-3
+  5. p4 (len 1): booked at slots 4-4
+  6. p5 (len 1): booked at slots 5-5
+  7. p6 (len 1): booked at slots 6-6
+  8. p7 (len 1): booked at slots 7-7
+  9. p8 (len 1): booked at slots 8-8
+  10. p9 (len 1): booked at slots 9-9
+  11. p10 (len 1): booked at slots 10-10
+  12. p11 (len 1): booked at slots 11-11
+  13. p12 (len 1): booked at slots 12-12
+  14. p13 (len 1): booked at slots 13-13
+  15. p14 (len 1): booked at slots 14-14
+  16. p15 (len 1): booked at slots 15-15
+  17. p16 (len 1): booked at slots 16-16
+  18. p17 (len 1): booked at slots 17-17
+  19. p18 (len 1): booked at slots 18-18
+  20. p19 (len 1): booked at slots 19-19
+  21. p20 (len 1): booked at slots 20-20
+  22. p21 (len 1): booked at slots 21-21
+  23. p22 (len 1): booked at slots 22-22
+  24. p23 (len 1): booked at slots 23-23
+  25. p24 (len 1): booked at slots 24-24
+  26. p25 (len 1): booked at slots 25-25
+  27. p26 (len 1): booked at slots 26-26
+  28. p27 (len 1): booked at slots 27-27
+  29. p28 (len 1): booked at slots 28-28
+  30. p29 (len 1): booked at slots 29-29
+  31. p30 (len 1): booked at slots 30-30
+  32. p31 (len 1): booked at slots 31-31
+  33. p32 (len 1): booked at slots 32-32
+  34. p33 (len 1): booked at slots 33-33
+  35. p34 (len 1): booked at slots 34-34
+  36. p35 (len 1): booked at slots 35-35
+  37. p36 (len 1): booked at slots 36-36
+  38. p37 (len 1): booked at slots 37-37
+  39. p38 (len 1): booked at slots 38-38
+  40. p39 (len 1): booked at slots 39-39
+  41. p40 (len 1): booked at slots 40-40
+  42. p41 (len 1): booked at slots 41-41
+  43. p42 (len 1): booked at slots 42-42
+  44. p43 (len 1): booked at slots 43-43
+  45. p44 (len 1): booked at slots 44-44
+  46. p45 (len 1): booked at slots 45-45
+  47. p46 (len 1): booked at slots 46-46
+  48. p47 (len 1): booked at slots 47-47
+  49. p48 (len 1): booked at slots 48-48
+  50. p49 (len 1): booked at slots 49-49
+  51. p50 (len 1): booked at slots 50-50
+  52. p51 (len 1): booked at slots 51-51
+  53. p52 (len 1): booked at slots 52-52
+  54. p53 (len 1): booked at slots 53-53
+  55. p54 (len 1): booked at slots 54-54
+  56. p55 (len 1): booked at slots 55-55
+  57. p56 (len 1): booked at slots 56-56
+  58. p57 (len 1): booked at slots 57-57
+  59. p58 (len 1): booked at slots 58-58
+  60. p59 (len 1): booked at slots 59-59
+  61. p60 (len 1): booked at slots 60-60
+  62. p61 (len 1): booked at slots 61-61
+  63. p62 (len 1): booked at slots 62-62
+  64. p63 (len 1): booked at slots 63-63
+  65. p64 (len 1): booked at slots 64-64
+  66. p65 (len 1): booked at slots 65-65
+  67. p66 (len 1): booked at slots 66-66
+  68. p67 (len 1): booked at slots 67-67
+  69. p68 (len 1): booked at slots 68-68
+  70. p69 (len 1): booked at slots 69-69
+  71. p70 (len 1): booked at slots 70-70
+  72. p71 (len 1): booked at slots 71-71
+  73. p72 (len 1): booked at slots 72-72
+  74. p73 (len 1): booked at slots 73-73
+  75. p74 (len 1): booked at slots 74-74
+  76. p75 (len 1): booked at slots 75-75
+  77. p76 (len 1): booked at slots 76-76
+  78. p77 (len 1): booked at slots 77-77
+  79. p78 (len 1): booked at slots 78-78
+  80. p79 (len 1): booked at slots 79-79
+  81. p80 (len 1): booked at slots 80-80
+  82. p81 (len 1): booked at slots 81-81
+  83. p82 (len 1): booked at slots 82-82
+  84. p83 (len 1): booked at slots 83-83
+  85. p84 (len 1): booked at slots 84-84
+  86. p85 (len 1): booked at slots 85-85
+  87. p86 (len 1): booked at slots 86-86
+  88. p87 (len 1): booked at slots 87-87
+  89. p88 (len 1): booked at slots 88-88
+  90. p89 (len 1): booked at slots 89-89
+  91. p90 (len 1): booked at slots 90-90
+  92. p91 (len 1): booked at slots 91-91
+  93. p92 (len 1): booked at slots 92-92
+  94. p93 (len 1): booked at slots 93-93
+  95. p94 (len 1): booked at slots 94-94
+  96. p95 (len 1): booked at slots 95-95
+  97. p96 (len 1): refused, no free run of that length
+  98. p97 (len 1): refused, no free run of that length
+  99. p98 (len 1): refused, no free run of that length
+  100. p99 (len 1): refused, no free run of that length
+
+Day plan: [################################################################################################]  (# taken, . free)
+
+Summary
+  booked: 96 of 100 requests
+  free slots: 0
+
+Notes
+  * "pinnedSlot" books exactly that slot onward; {"pinnedSlot": 4}
+    means slot 4, counted from 0.
+  * Without it the earliest free run is used.
+  * Paths such as C:\rooms\day.json are never read.
+  * To cancel, mail rooms@example.org with the subject "cancel d".
+  * Format v2: only the <values> change; the rest is fixed text.

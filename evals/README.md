@@ -1,6 +1,6 @@
 # Evals: how well an agent writes Tygin
 
-31 tasks, each given to `claude -p` in an empty directory with the `tygin`
+35 tasks, each given to `claude -p` in an empty directory with the `tygin`
 binary and the skill, and graded by files the agent never sees. Use it to
 decide whether a change to the language, the diagnostics, the library or the
 skill helps.
@@ -9,11 +9,11 @@ The tasks have two tiers:
 
 | Tier | Tasks | What for |
 |---|---|---|
-| `easy` | 22 small programs, repairs and proofs | saturated: strong models pass nearly all of them ([baselines](baselines/README.md)), so the pass rate says nothing, and the other measures only a little. A check that nothing broke, and a measure for small models |
-| `hard` | 9: larger proofs, programs of several files, changes to existing ones | telling whether a change helps: by checks, tokens and cost, as Sonnet passes most of these too |
+| `easy` | 25 small programs, repairs and proofs | saturated: strong models pass nearly all of them ([baselines](baselines/README.md)), so the pass rate says nothing, and the other measures only a little. A check that nothing broke, and a measure for small models |
+| `hard` | 10: larger proofs, programs of several files, changes to existing ones | telling whether a change helps: by checks, tokens and cost, as Sonnet passes most of these too |
 
 **Running it costs money.** Every run is a full agent session. The hard tier
-is 27 sessions for 3 runs. Measure one or two tasks with your model first, and
+is 30 sessions for 3 runs. Measure one or two tasks with your model first, and
 multiply ([baselines](baselines/README.md) has the costs of some models).
 `tests/run.sh` runs only the offline `selftest`.
 
@@ -56,7 +56,9 @@ recorded, not failed. What std relies on is not counted.
 Each run leaves in the results directory:
 
 - `TASK.LANG.RUN.json`: model, tygin commit, the failed parts with their first
-  message, number of `tygin` check/run/build/test commands, the first error of
+  message, the number of `derive Json` items and of triple-quoted strings in the
+  files (`report` counts the runs that use each; only a measure of whether the
+  agent finds them, never a failure), number of `tygin` check/run/build/test commands, the first error of
   each tool call in which they failed, whether the first such command passed,
   denied tool calls, tokens, cost, time,
   runtime checks, escape hatches;

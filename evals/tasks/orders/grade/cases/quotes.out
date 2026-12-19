@@ -1,0 +1,1 @@
+{"orders":[{"orderId":1,"customer":{"name":"Ann \"the Great\" Smith","tier":"vip"},"lines":[{"sku":"Q\"1","quantity":3,"unitCents":7,"note":"say \"hi\" to O'Neil"},{"sku":"x\\y","quantity":1,"unitCents":1,"note":"back\\slash and \\n literal"}],"totalCents":22}],"orderCount":1,"lineCount":2}
