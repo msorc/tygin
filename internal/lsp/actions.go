@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/msorc/tygin/internal/check"
+	"github.com/msorc/tygin/internal/names"
 	"github.com/msorc/tygin/internal/syntax"
 )
 
@@ -285,7 +286,7 @@ func invariantSkeleton(text string, toks []syntax.Token, at int) (textEdit, bool
 // suggestions are the names near 'name' that are visible at token 'at'.
 func suggestions(ws *workspace, d *document, toks []syntax.Token, at int, name string, fnOnly bool) []string {
 	cands := map[string]bool{}
-	for n := range completionBuiltins {
+	for n := range names.Builtins {
 		cands[n] = true
 	}
 	if ws != nil {

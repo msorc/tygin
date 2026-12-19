@@ -25,7 +25,10 @@ fn main() {
       0
     }
     Wrong(why) => {
-      log_new(LogError).log_error("bad configuration").log_text("error", why).log_end();
+      log_new(LogError)
+        .log_error("bad configuration")
+        .log_text("error", why)
+        .log_end();
       free(why);
       2
     }
@@ -48,7 +51,7 @@ fn main() {
   }
 }
 
-fn run(c: &config, out: log_handle) -> result[bool, text] {
+fn run(c: &config, out: log_handle) -> result[unit, text] {
   let db = store_open(c.db).sql_err_text("opening the database")?;
   match listen_tcp(c.host, c.port) {
     ListenFailed(code) => {
@@ -56,10 +59,14 @@ fn run(c: &config, out: log_handle) -> result[bool, text] {
       Err(f"cannot listen on {c.host}:{c.port} (errno {code})")
     }
     Listening(l) => {
-      out.log_info("listening").log_text("host", c.host).log_int("port", local_port(l)).log_text("db", c.db).log_end();
+      out.log_info("listening")
+        .log_text("host", c.host)
+        .log_int("port", local_port(l))
+        .log_text("db", c.db)
+        .log_end();
       app_run(app_new(db, out), l);
       out.log_info("stopped").log_end();
-      Ok(true)
+      Ok(())
     }
   }
 }

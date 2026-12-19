@@ -1,0 +1,7 @@
+// expect: signature: fn clamp(x: int, lo: int, hi: int) -> (r: int)
+fn clamp(x: int, lo: int, hi: int) -> (r: int) requires lo <= hi =
+  if x < lo { lo } else if x > hi { hi } else { x }
+
+fn main() {
+  println(clamp(5, 10));
+}

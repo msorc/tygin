@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/msorc/tygin/internal/diag"
 	"github.com/msorc/tygin/internal/syntax"
@@ -42,7 +43,50 @@ func desugarDefers(d *syntax.FnDecl) {
 	if d.Kind != syntax.KFn {
 		df.erased = fmt.Sprintf("a %s", d.Kind)
 	}
+	walkExpr(d.Body, func(x syntax.Expr) {
+		if b, ok := x.(*syntax.BlockE); ok {
+			for _, s := range b.Stmts {
+				if s, ok := s.(*syntax.DeferS); ok && s.Err {
+					d.ErrDefers = append(d.ErrDefers, s)
+				}
+			}
+		}
+	})
 	df.tail(d.Body, enumRet(d.Ret))
+}
+
+// errdeferNote is for an error about the linear value b that some path
+// does not use up: where an 'errdefer' uses it, the writer took a branch
+// that gives an Err for one of the exits that runs it.
+func (fs *fstate) errdeferNote(err *diag.Error, b *binding) *diag.Error {
+	if fs.sig == nil || fs.sig.Decl == nil {
+		return err
+	}
+	d := fs.sig.Decl
+	for _, s := range d.ErrDefers {
+		if s.Pos.Line < b.pos.Line {
+			continue
+		}
+		used := false
+		walkExpr(s.X, func(x syntax.Expr) {
+			if v, ok := x.(*syntax.VarE); ok && v.Name == b.name {
+				used = true
+			}
+		})
+		if !used {
+			continue
+		}
+		fail := "Err(..)"
+		if enum, ok := enumRet(d.Ret).(*syntax.TNamed); ok && strings.HasPrefix(enum.Name, "option") {
+			fail = "None"
+		}
+		do := "free it"
+		if c, ok := s.X.(*syntax.CallE); ok && c.Name == "free" {
+			do = "free(" + b.name + ")"
+		}
+		return err.Note("the 'errdefer' on line %d runs only where a '?' returns early, not where a branch gives %s as its value: write '%s?' there, or %s", s.Pos.Line, fail, fail, do)
+	}
+	return err
 }
 
 // enumRet is the result type r declares when it is a generic enum

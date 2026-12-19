@@ -85,8 +85,11 @@ func desugarTry(prog *syntax.Program) {
 				}
 			}
 			ds.why = func(t *syntax.TryE) *diag.Error {
-				return diag.Errorf(t.Pos, "'?' can only be used in a function that returns result[T, E] or option[T], but '%s' returns %s", d.Name, ret).
-					Note("'?' returns the Err (or None) from the whole function; here, take the value apart with 'match' instead")
+				err := diag.Errorf(t.Pos, "'?' can only be used in a function that returns result[T, E] or option[T], but '%s' returns %s", d.Name, ret)
+				if d.Test {
+					return err.Note("write '%s fn %s() -> result[unit, E]' with the type E of the error, and Ok(()) as the last expression: an Err fails the test and is printed", testWord(d), d.Name)
+				}
+				return err.Note("'?' returns the Err (or None) from the whole function; here, take the value apart with 'match' instead")
 			}
 		default:
 			if d.Body != nil {

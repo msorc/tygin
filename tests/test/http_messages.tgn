@@ -23,7 +23,10 @@ fn is(t: text, s: str) {
 fn get(target: str) -> http_request = http_request_new("GET", text_of(target))
 
 test fn headers_ignore_case_and_keep_their_order() {
-  let a = http_text(200, f"x").http_with_header("X-B", f"1").http_add_header("x-b", f"2").http_with_header("X-A", f"3");
+  let a = http_text(200, f"x")
+    .http_with_header("X-B", f"1")
+    .http_add_header("x-b", f"2")
+    .http_with_header("X-A", f"3");
   is(match http_get_header(a, "X-b") { Some(t) => t, None => f"none" }, "1");
   let a = http_with_header(a, "CONTENT-TYPE", f"text/csv");
   is(http_response_text(a, false, false, 784111777), "HTTP/1.1 200 OK\r\nDate: Sun, 06 Nov 1994 08:49:37 GMT\r\nCONTENT-TYPE: text/csv\r\nX-B: 1\r\nx-b: 2\r\nX-A: 3\r\nContent-Length: 1\r\n\r\nx");
@@ -64,7 +67,8 @@ test fn responses_without_a_body() {
 }
 
 test fn requests_are_written() {
-  let r = http_request_new("POST", f"http://example.org:81/a?b=c#d").http_with_json(json_object().json_with("id", JInt(7)).json_with("ok", JBool(true)));
+  let r = http_request_new("POST", f"http://example.org:81/a?b=c#d")
+    .http_with_json(json_object().json_with("id", JInt(7)).json_with("ok", JBool(true)));
   is(http_request_text(r, false), "POST /a?b=c HTTP/1.1\r\nHost: example.org:81\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"id\":7,\"ok\":true}");
   free(r);
 }

@@ -30,7 +30,10 @@ impl order {
 }
 
 fn order_json(o: &order) -> json =
-  json_object().json_with("id", JInt(o.id)).json_with("item", JStr(text_copy(o.item))).json_with("count", JInt(o.count))
+  json_object()
+    .json_with("id", JInt(o.id))
+    .json_with("item", JStr(text_copy(o.item)))
+    .json_with("count", JInt(o.count))
 
 type shop {
   orders: map[int, order],
@@ -68,7 +71,8 @@ impl shop {
     match read_order(r, id) {
       Err(e) => (shop { orders: orders, last: last }, Err(e)),
       Ok(o) => {
-        let a = http_json(201, order_json(o)).http_with_header("Location", f"/orders/{id}");
+        let a = http_json(201, order_json(o))
+          .http_with_header("Location", f"/orders/{id}");
         let (old, m) = map_put(orders, id, o);
         free(old);
         (shop { orders: m, last: id }, Ok(a))
@@ -180,7 +184,8 @@ fn demo(port: int) {
 }
 
 fn ask(method: str, url: text, body: str) {
-  let r = http_request_new(method, url).http_with_body("application/json", text_of(body));
+  let r = http_request_new(method, url)
+    .http_with_body("application/json", text_of(body));
   match http_send(r, http_client_new()) {
     Ok(a) => {
       println(f"{method} {a.status} {a.body}");
@@ -197,7 +202,8 @@ fn ask(method: str, url: text, body: str) {
 // ---- Tests: the service without a network ----
 
 fn call(s: shop, method: str, target: str, body: str) -> (shop, int, text) {
-  let r = http_request_new(method, text_of(target)).http_with_body("application/json", text_of(body));
+  let r = http_request_new(method, text_of(target))
+    .http_with_body("application/json", text_of(body));
   defer free(r);
   let (s, a) = answer(s, r);
   let a = match a {

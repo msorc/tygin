@@ -46,7 +46,9 @@ fn both(a: &arr(int, n), i: int, j: int) -> result[bool, bad]
 // The error as a text that says what was being done.
 fn report(a: &arr(int, n), name: str) -> result[int, text] {
   let k = leading_small(a).err_text("counting")?;
-  let v = at_or(a, k, 0).err_text("reading the rest").err_context_text(f"in {name}")?;
+  let v = at_or(a, k, 0)
+    .err_text("reading the rest")
+    .err_context_text(f"in {name}")?;
   Ok(v)
 }
 

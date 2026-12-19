@@ -124,7 +124,8 @@ fn apart(db: sql_db(d)) -> result[int, sql_error] {
 fn run(path: &text(n)) -> result[bool, text] {
   let db = sql_open(path, options()).sql_err_text("opening")?;
   defer free(db);
-  db.sql_exec("CREATE TABLE counter (n INT); INSERT INTO counter VALUES (0)").sql_err_text("making the table")?;
+  db.sql_exec("CREATE TABLE counter (n INT); INSERT INTO counter VALUES (0)")
+    .sql_err_text("making the table")?;
   let a = spawn add_up(copy(path), 25);
   let b = spawn add_up(copy(path), 25);
   let c = spawn add_up(copy(path), 25);

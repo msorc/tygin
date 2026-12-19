@@ -1977,8 +1977,24 @@ func (p *parser) primary() Expr {
 		q.Body = p.expr()
 		return q
 	}
+	if conv := conversions[t.Text]; conv != "" && t.Kind == Keyword && p.peekN(1).Kind == Punct && (p.peekN(1).Text == "(" || p.peekN(1).Text == ".") {
+		panic(bail{diag.Errorf(t.Pos, "expected an expression, found %s", t).
+			Note("'%s' is a type, not a function: %s", t.Text, conv)})
+	}
 	p.fail(t, "expected an expression, found %s", t)
 	return nil
+}
+
+// conversions says how to make a value of the type that other languages
+// call like a function: int(x).
+var conversions = map[string]string{
+	"int":   "parse_int(t) reads an int from a text, to_int(x) converts a float",
+	"float": "parse_float(t) reads a float from a text, to_float(x) converts an int",
+	"str":   "a str is a literal only; int_to_text(x) makes a text from an int, text_of(s) from a str, f\"{x}\" from anything that print shows",
+	"f32":   "to_f32(x) converts a float or an int",
+	"u64":   "to_u64(x) converts an int",
+	"i128":  "to_i128(x) converts an int",
+	"bool":  "compare instead: x != 0",
 }
 
 // isTypeStart reports whether the next token can only begin a type.

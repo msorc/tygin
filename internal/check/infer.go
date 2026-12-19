@@ -244,7 +244,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 					throw(diag.Errorf(e.Pos, "'%s' is generic: name the instance to use it as a value", e.Name).
 						Note("give its type arguments, like %s[T = int]", e.Name))
 				}
-				return fs.unknownName(e.Pos, "variable", e.Name)
+				return fs.unknownName(e.Pos, "variable", e.Name, &diag.Ask{Name: e.Name, Kind: "variable", Args: -1, Locals: fs.localNames()})
 			}
 		}
 		b := fs.use(e)
@@ -745,7 +745,7 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 	for _, fi := range e.Fields {
 		fd, ok := def.field(fi.Name)
 		if !ok {
-			errf(fi.Pos, "%s has no field '%s'", e.Type, fi.Name)
+			throw(fs.c.noField(fi.Pos, e.Type, fi.Name, def, false))
 		}
 		if given[fi.Name] {
 			errf(fi.Pos, "field '%s' is given twice", fi.Name)
@@ -874,7 +874,9 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 		if et, isEnum := t.(TyEnum); isEnum {
 			fs.payloadRead(e, et)
 		}
-		errf(e.Pos, "%s has no fields", shape(t))
+		err := diag.Errorf(e.Pos, "%s has no fields", shape(t))
+		err.Ask = askField(e.Field, shape(t))
+		throw(err)
 	}
 	def := fs.c.recs.at(r.Name)
 	fd, ok := def.field(e.Field)
@@ -887,7 +889,7 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 			throw(err.Note("use it in an invariant, 'decreases', 'assert' or lemma argument; at runtime, read a field or call a function that gives it").
 				Note("to read it at run time, store it: give '%s' a field '%s: int(%s)'", r.Name, e.Field, e.Field))
 		}
-		errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
+		throw(fs.c.noField(e.Pos, r.Name, e.Field, def, true))
 	}
 	fs.fieldVisible(r.Name, e.Field, e.Pos) // fieldvis.go
 	if ie, ok := e.X.(*syntax.IndexE); ok {
@@ -1021,7 +1023,7 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 				Note("take the function value without '&' (an 'own fn' or 'fn' parameter), or bind it first: let f: <type> = %s;", v.Name))
 		}
 		if _, isStatic := fs.sig.Names[v.Name]; !isStatic {
-			return fs.unknownName(v.Pos, "variable", v.Name)
+			return fs.unknownName(v.Pos, "variable", v.Name, &diag.Ask{Name: v.Name, Kind: "variable", Args: -1, Locals: fs.localNames()})
 		}
 	}
 	if !ok {
@@ -1199,7 +1201,7 @@ func (fs *fstate) tagTestOf(e *syntax.BinE, name string, et TyEnum, look func())
 		if fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil {
 			return nil
 		}
-		errf(c.Pos, "'%s' is not a variant of %s", c.Name, def.Name)
+		throw(noVariant(c.Pos, c.Name, def))
 	}
 	if len(v.Fields) > 0 {
 		throw(diag.Errorf(c.Pos, "'%s %s %s' needs a variant without fields, but '%s' has fields", name, e.Op, c.Name, c.Name).
@@ -1636,7 +1638,7 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 	}
 	for s := fs.scope; s != saved && fs.dead == alive; s = s.up {
 		if fs.mustUse(s.b) {
-			fs.report(fs.c.archLinear(leakErr(s.b), s.b.ty))
+			fs.report(fs.errdeferNote(fs.c.archLinear(leakErr(s.b), s.b.ty), s.b))
 			fs.setLenient(s.b)
 		}
 	}
@@ -1691,7 +1693,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		for _, fp := range s.Fields {
 			fd, ok := def.field(fp.Field)
 			if !ok {
-				errf(fp.Pos, "%s has no field '%s'", r.Name, fp.Field)
+				throw(fs.c.noField(fp.Pos, r.Name, fp.Field, def, false))
 			}
 			named[fp.Field] = true
 			fs.letBind(fp.Name, fs.fieldTy(def.Params, r.Idx, fd, fp.Name), fp.Pos, mark)
@@ -2068,6 +2070,9 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 			return v
 		})
 		if shape(want) != shape(t) {
+			if strings.HasPrefix(s.Name, "result?") { // moved here by a 'defer' (defer.go)
+				errf(s.Pos, "the result is declared as %s but this value is %s", shape(want), shape(t))
+			}
 			errf(s.Pos, "'%s' is annotated as %s but the value is %s", s.Name, shape(want), shape(t))
 		}
 		matchTy(want, t, s.Pos, func(w, h static.Term) {

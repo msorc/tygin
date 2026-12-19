@@ -139,6 +139,8 @@ error: array index may be out of bounds
 | `a '_' arm would drop this list without freeing it` / `'_' would drop the field 'tail'` | `_` on an owned linear enum | Name every variant and field; `free` the parts |
 | `'x' was already used up ..., before the 'defer' on line N runs` | A deferred value must stay owned until its block ends | Borrow it (`&`), don't pass it by value or return it |
 | `'x' is used up by this 'errdefer' when a '?' returns early, but it is still owned when no '?' does` | On success the value must still be used up | Return it, hand it on, or use `defer` instead |
+| `the 'errdefer' on line n runs only where a '?' returns early` (a note) | A branch has `Err(x)` as its value | `Err(x)?` there, or free the value in that branch |
+| `the bytes of the text 't' cannot be named here` | An invariant or contract about `r.t[i]`: proofs know only `len(r.t)` | Hold the bytes as `arr(int, n)`, or check them in the function that makes the record |
 | `a counted endpoint cannot be borrowed` | Every `send` or `recv` changes its count | Take it by value and return it: `-> sender[int](k - 1)` |
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
@@ -294,7 +296,9 @@ error: array index may be out of bounds
 | `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | `?` returns early from the function, so the function must return the same kind | Change the result type to `result[..]`/`option[..]`, or `match` the value |
 | `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Declare `convert fn low_to_high(e: low) -> high = Wrap(e)`, which `?` applies; or convert first with a `match` |
 | `'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button' that holds a function value` | `x.f(..)` is a field call when a record has a function-typed field `f`, else `f(x, ..)`; both exist | Call `on(b, ..)`, or `let g = b.on; g(..)`, or rename one |
-| `unknown function 'f'` + note `'f' is in std/vec: add import "std/vec"` | `f` is a pub std name | add that import; `tygin doc -search WORDS` finds names; a `did you mean` note is a typo |
+| `unknown function 'f'` + note `'f' is in std/vec: add import "std/vec"` | `f` is a pub std name | add that import; `tygin doc -search WORDS` finds names |
+| `unknown function 'f'` + note `did you mean 'g'?` and a signature | A typo, or another language's name (`vec_append`) | Use `g`, as its signature says |
+| `'f' takes 3 argument(s), got 2` / a wrong argument type + note `signature: ..` | | Pass what the signature asks for |
 | `unknown function 'f' in the method call '.f(...)'` | `x.f(a)` means `f(x, a)` and no `f` exists | Fix the name; a plain field is read without `(...)`; a qualified import's function is called `m.f(x)` |
 | `no 'get' for type 'int'` | `get` is shared by several types or traits, none of them this argument's | Pass a value of one of them |
 | `'size' is a method of both 'A' and 'B' for type 'int'` | The type implements both traits | Name one: `A.size(x)` |
@@ -305,7 +309,7 @@ error: array index may be out of bounds
 | `'f' is declared in X, which this file does not import` | Imports are not transitive | Add the `import` the note names |
 | `'f' is declared in both A and B` | Two imports export `f` | Import one with `as`, write `m.f` |
 | `'f' is also declared in X, which this file imports` | A local declaration shadows an imported one | Rename it, or import X with `as` |
-| `the pub fn 'f' names the private type 't'` | A pub signature needs pub types | Mark `t` `pub`, or make `f` private |
+| `the pub fn 'f' names the private type 't'`, `the pub field 'f' of 'u' has the private type 't'` | Pub signatures, fields and payloads need pub types | Mark `t` `pub`, or make `f` private |
 | `'?' cannot be used in a loop's invariant or measure` / `'?' cannot be used here: ...` / `... in an 'assert'` / `... in a lemma` | `?` works in code that runs (also branches, `&&`/`\|\|`, loop conditions), not in erased code | `let v = e?;` before the loop or expression, and state the fact about `v` |
 | `the step of a 'for' loop must be positive, and this one may not be` | `step k` needs `k > 0` proved | `requires k > 0`, or `rev` to count down |
 | `'for x in ...' walks a list, but T is not shaped like one` | `for x in l` needs one variant without fields and one with exactly two (element, rest of type `T`) | walk other enums (trees) with a `var` and `match` |

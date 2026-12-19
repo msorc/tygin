@@ -3077,7 +3077,9 @@ function (so a test cannot pass by reading out of bounds), and
 `expect`/`expect_eq` are runtime checks for what proofs do not cover
 (floats, strings, input, C results). `tygin test` builds one binary
 and starts it once per test, so a crash, deadlock or timeout fails only
-that test. Benchmarks reuse the same machinery: a `bench fn` is a test
+that test. A test that returns a `result` or an `option` is called through
+a C wrapper that fails on `Err` and `None`: the checker needs no rule for
+it, since `?` works in any function with such a result. Benchmarks reuse the same machinery: a `bench fn` is a test
 fn (`Test` and `Bench` both set) that `tygin test` skips, compiled by
 `GenerateBench` with a C harness that calibrates the iteration count
 inside the process (the way Go's testing does), so timing includes no
@@ -3090,9 +3092,16 @@ Tygin-specific debugger.
 Finding the library is part of the tooling, because the likeliest
 mistake in new code is a name that exists but is not imported. The
 loader adds the note to an "unknown ..." error when it renders it (the
-checker stays unaware of std), from an index of the pub names of std that
-is built on the first unknown name, so a program that checks pays
-nothing. `tygin doc` prints the same pub declarations from the parsed
+checker stays unaware of std: it says what was asked for, `diag.Ask`, with
+the receiver's type and the number of arguments), from an index of the pub
+names of std that is built on the first unknown name, so a program that
+checks pays nothing. A guess is seldom a typo: agents and newcomers write
+the word of another language (`vec_append`, `m.contains_key`), which edit
+distance maps to something unrelated. `internal/names` therefore scores
+words: the noun (`vec`, or the receiver's type) must fit, the verb counts
+through a table of synonyms, and letters decide only between words that are
+in no table. Below a cutoff nothing is suggested: a wrong name costs more
+than none. `tygin doc` prints the same pub declarations from the parsed
 std source with the formatter's signature printer, in source order, so
 saved output diffs as a change of contract.
 
@@ -3136,8 +3145,11 @@ because of imports it did not name.
 - **A method call `x.f(..)` resolves `f` like a call** among the names
   the file sees; when none is visible and some record has a field `f`
   of function type, the call becomes one through the field.
-- **A pub fn's signature names only pub types** (a caller could not name
-  them), but its contract may name private spec fns: callers carry them
+- **A pub declaration names only pub types** (a caller could not name
+  them): a function's signature, a `pub` field, an enum's payload, a
+  trait's method. The loader tells each importer, and a library that is
+  checked itself (`Result.Interface`, reported next to the checker's
+  errors). But a contract may name private spec fns: callers carry them
   along without stating them, which is how `std/hashmap` keeps its
   invariant's guards private.
 - **A declaration named like one the file imports is an error**, not a

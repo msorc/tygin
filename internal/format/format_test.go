@@ -468,3 +468,106 @@ impl[A: Iter, B: Iter[Item = A.Item]] Iter for chained[A, B] {
 		}
 	}
 }
+
+// Chains of method calls that do not fit are broken before every call;
+// the result is stable, also when the source was already broken.
+func TestFormatChain(t *testing.T) {
+	for _, c := range []struct{ name, src, want string }{
+		{"short chains go on one line", `fn f(v: &vec[int]) {
+  v
+    .one(1)
+    .two(2);
+}
+`, `fn f(v: &vec[int]) {
+  v.one(1).two(2);
+}
+`},
+		{"a plain receiver keeps the first call", `fn f(a: &app) {
+  a.log.info("something quite long").number("number", 12345).text("text", a.text)?.done();
+
+  a.more();
+}
+`, `fn f(a: &app) {
+  a.log.info("something quite long")
+    .number("number", 12345)
+    .text("text", a.text)?
+    .done();
+
+  a.more();
+}
+`},
+		{"a call as the receiver stands alone", `fn f() -> json =
+  json_object().with("id", JInt(o.id)).with("item", JStr(copy(o.item))).with("n", JInt(1)).data[0]
+`, `fn f() -> json =
+  json_object()
+    .with("id", JInt(o.id))
+    .with("item", JStr(copy(o.item)))
+    .with("n", JInt(1)).data[0]
+`},
+		{"fields before a call go with it; a result that ends in '?'", `fn f() -> result[int, text] {
+  let x = 1;
+  first_function_of_the_chain(x, "with text").inner.value.second_function(x, "more text")?
+}
+`, `fn f() -> result[int, text] {
+  let x = 1;
+  first_function_of_the_chain(x, "with text")
+    .inner.value.second_function(x, "more text")?
+}
+`},
+		{"one call is not a chain", `fn f() {
+  let t = receiver.only_one_call("a text that is far too long to fit on a line of eighty columns");
+}
+`, `fn f() {
+  let t = receiver.only_one_call("a text that is far too long to fit on a line of eighty columns");
+}
+`},
+		{"a match arm", `fn f(x: option[int]) {
+  match x {
+    Some(v) => out.log_info("the value that was found").log_int("value", v).log_end(),
+    None => {}
+  }
+}
+`, `fn f(x: option[int]) {
+  match x {
+    Some(v) => out.log_info("the value that was found")
+      .log_int("value", v)
+      .log_end(),
+    None => {}
+  }
+}
+`},
+		{"a closure with a block does not break a chain that fits", `fn f() {
+  list.each(|x: int| {
+    println(x);
+    println(x + 1);
+  }).done();
+}
+`, `fn f() {
+  list.each(|x: int| {
+    println(x);
+    println(x + 1);
+  }).done();
+}
+`},
+		{"a group in parentheses is a receiver", `fn f() {
+  (first_function_of_the_chain(x, "with a text").second_function(x, "more text")).third(x);
+}
+`, `fn f() {
+  (first_function_of_the_chain(x, "with a text").second_function(x, "more text"))
+    .third(x);
+}
+`},
+	} {
+		got, err := format.Source("t.tgn", c.src)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("%s:\n%s\nwant:\n%s", c.name, got, c.want)
+		}
+		if again, err := format.Source("t.tgn", got); err != nil || again != got {
+			t.Errorf("%s: not stable: %v\n%s", c.name, err, again)
+		}
+	}
+}

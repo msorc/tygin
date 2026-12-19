@@ -38,6 +38,13 @@ type Error struct {
 	// warn' (or --warn-overflow): by default it is an error.
 	Overflow bool
 
+	// Ask, for an error about a name that does not exist (or does not fit
+	// its argument), is what its use tells about the meant one;
+	// internal/load answers with a note.
+	Ask *Ask
+	// Sig marks an error whose notes show the signature of the call it is about.
+	Sig bool
+
 	// What the solver said about a failed proof (empty for other errors).
 	// The text shows the goal and the counterexample among the notes
 	// (AllNotes); set them with SetGoal and SetCounterexample.
@@ -49,6 +56,17 @@ type Error struct {
 	Partial bool
 
 	goalAt, cexAt int // how many notes come before each
+}
+
+// Ask describes the use of a wrong name.
+type Ask struct {
+	Name   string   // as the source writes it
+	Kind   string   // "function", "type", "variable", "trait" or "bound"
+	Recv   string   // the type of the first argument, "" if not known
+	Method bool     // written x.Name(..)
+	Args   int      // the number of arguments, x included
+	Wrong  bool     // the name exists, but does not take its first argument
+	Locals []string // the local variables in scope
 }
 
 // Verdict is the solver's answer about a failed proof.

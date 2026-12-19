@@ -172,7 +172,12 @@ fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error],
     Ok(a) => a,
     Err(e) => {
       if e.status >= 500 && e.status != 501 {
-        o.log.log_error("request failed").log_text("method", r.method).log_text("path", r.path).log_int("status", e.status).log_text("error", e.message).log_end();
+        o.log.log_error("request failed")
+          .log_text("method", r.method)
+          .log_text("path", r.path)
+          .log_int("status", e.status)
+          .log_text("error", e.message)
+          .log_end();
       }
       http_error_response(e)
     }
@@ -182,7 +187,13 @@ fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error],
   let head = text_is_head(r.method);
   let sent = http_write_response(w, a, head, r.old, wall_time_s(), at_least_0(o.write_ms));
   if log_enabled(o.log, LogInfo) {
-    o.log.log_info("request").log_text("method", r.method).log_text("path", r.path).log_int("status", a.status).log_int("ms", since(start)).log_bool("sent", sent).log_end();
+    o.log.log_info("request")
+      .log_text("method", r.method)
+      .log_text("path", r.path)
+      .log_int("status", a.status)
+      .log_int("ms", since(start))
+      .log_bool("sent", sent)
+      .log_end();
   }
   let more = sent && !a.close;
   free(a);
@@ -336,7 +347,9 @@ fn serve_until(l: listener, mode: http_mode, o: http_options, stop: receiver[boo
         }
         AcceptFailed(code) => {
           // Out of descriptors, mostly: it passes when a connection ends.
-          o.log.log_error("cannot accept a connection").log_int("errno", code).log_end();
+          o.log.log_error("cannot accept a connection")
+            .log_int("errno", code)
+            .log_end();
           sleep_ms(50);
         }
       }

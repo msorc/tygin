@@ -16,7 +16,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `operator + = f` | `a + b` on extern structs is `f(a, b)` (see [c.md](c.md)) |
 | `const MAX = 64`, `const SEED: u64 = 7`, `const G = -9.81f32` | constant: int, fixed width, `u64`, `i128`, bool, float, f32 or str, from literals, operators and other constants; usable in types (`arr(int, MAX)`) |
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
-| `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params or result; not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/enum/record (records and payload enums compare field by field and are borrowed) |
+| `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params; `-> result[unit, E]` lets it use `?` (an `Err` fails it); not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/enum/record (records and payload enums compare field by field and are borrowed) |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
 | `fn max[T: Ord + Copy](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop; the only bound that allows it); `T: Ord + Show`; a trait: `T: Hash + Eq` |
 | `fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool)` | function type; pass a top-level function by name: `sort_by(xs, less)`; a generic one as `max[T = int]` |

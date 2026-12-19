@@ -22,14 +22,57 @@ var testBuiltins = map[string]bool{"expect": true, "expect_eq": true, "black_box
 func (g *gen) testMain(prog *syntax.Program) string {
 	g.expects = true // tl_test_name
 	var b strings.Builder
+	runs := g.testRuns(prog, &b)
 	b.WriteString("\nstatic tl_unit tl_testmain(void) {\n\tconst char *want = tl_argc > 1 ? tl_argv[1] : \"\";\n")
 	for _, d := range prog.Decls {
 		if d.Test && !d.Bench && d.Pos.File == "" && d.Kind == syntax.KFn {
-			fmt.Fprintf(&b, "\tif (!strcmp(want, %s)) { tl_test_name = %s; %s(); return 0; }\n", cstring(d.Name), cstring(d.Name), cname(d))
+			fmt.Fprintf(&b, "\tif (!strcmp(want, %s)) { tl_test_name = %s; %s(); return 0; }\n", cstring(d.Name), cstring(d.Name), runs[d])
 		}
 	}
 	b.WriteString("\tfprintf(stderr, \"tygin: no test named '%s'\\n\", want);\n\texit(2);\n}\n")
 	return b.String()
+}
+
+// testRuns gives the C function that runs each test (or, in bench mode,
+// benchmark) of the root file. For one that returns a result or an option
+// it is a wrapper, written to b: Err or None fails the test with the
+// error, and whatever was returned is freed.
+func (g *gen) testRuns(prog *syntax.Program, b *strings.Builder) map[*syntax.FnDecl]string {
+	runs := map[*syntax.FnDecl]string{}
+	for _, d := range prog.Decls {
+		if !d.Test || d.Bench != g.bench || d.Pos.File != "" || d.Kind != syntax.KFn {
+			continue
+		}
+		runs[d] = cname(d)
+		if d.Ret == nil {
+			continue
+		}
+		g.expects = true // tl_expect_stop
+		runs[d] = "tl_run_" + cname(d)
+		t := d.Ret.Tys[0].(*syntax.TNamed)
+		acc := "."
+		if g.boxed[t.Name] {
+			acc = "->"
+		}
+		fmt.Fprintf(b, "\nstatic tl_unit %s(void) {\n\t%s r = %s();\n", runs[d], g.retType(d), cname(d))
+		for i, v := range g.edecls[t.Name].Variants {
+			name := v.Name[strings.LastIndex(v.Name, ".")+1:]
+			if name != "Err" && name != "None" {
+				continue
+			}
+			fmt.Fprintf(b, "\tif (r%stag == %d) {\n", acc, i)
+			shown := cstring("the test returned " + name)
+			if d.ShowErr {
+				g.showTup = true // tl_sb
+				fmt.Fprintf(b, "\t\ttl_sb buf = {0, 0, 0}, *sb = &buf;\n\t\ttl_sb_str(sb, \"the test returned Err(\"); %s tl_sb_str(sb, \")\");\n",
+					g.showStmt(v.Fields[0].Ty, fmt.Sprintf("r%su.v_%s.f_%s", acc, cid(v.Name), v.Fields[0].Name)))
+				shown = "buf.p"
+			}
+			fmt.Fprintf(b, "\t\t%s\n\t\ttl_expect_stop(%s, %s);\n\t}\n", g.dropOf(t, "r"), g.at(d.Pos), shown)
+		}
+		fmt.Fprintf(b, "\t%s\n\treturn 0;\n}\n", g.dropOf(t, "r"))
+	}
+	return runs
 }
 
 // testCall emits expect(cond) and expect_eq(got, want).

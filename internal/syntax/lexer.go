@@ -251,7 +251,7 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 				if src[j] == '\\' && j+1 < len(src) {
 					c, ok := unescape(src[j+1])
 					if !ok {
-						return nil, nil, badEscape(pos, src[j+1])
+						return nil, nil, badEscape(pos, src[j+1], false)
 					}
 					s = append(s, c)
 					j += 2
@@ -310,10 +310,19 @@ func zeroByte(pos diag.Pos) *diag.Error {
 	return diag.Errorf(pos, "a zero byte in a string literal").Note("%s", noZero)
 }
 
-func badEscape(pos diag.Pos, c byte) *diag.Error {
+// badEscape is the error for '\c' in a str literal, or in an f-text.
+func badEscape(pos diag.Pos, c byte, ftext bool) *diag.Error {
 	e := diag.Errorf(pos, "unknown escape \\%c", c)
-	if c == '0' {
+	switch c {
+	case '0':
 		return e.Note("%s", noZero)
+	case '{', '}':
+		if ftext {
+			return e.Note("in an f-text, '%c%c' is one literal '%c': f\"{{x: {1}}}\" is {x: 1}", c, c, c)
+		}
+		return e.Note("a str has no holes: write '%c' alone (only an f-text doubles it: '%c%c')", c, c, c)
+	case 'x', 'u', 'U':
+		return e.Note("write the character itself: a literal holds any UTF-8 text; for a byte by its number, append_byte(t, 27)")
 	}
 	return e.Note(`the escapes are \n \t \r \" \\`)
 }

@@ -943,7 +943,7 @@ func (c *checker) opaqueFields(def *RecDef, out map[string]sym, length func(path
 		switch t := f.Ty.(type) {
 		case TyArr:
 			if t.Data == nil || isText(t) { // a text field's length is a slot, its bytes are not
-				out[f.Name] = sym{opaque: true, arrLen: length(append(under[:len(under):len(under)], f.Name))}
+				out[f.Name] = sym{opaque: true, isText: isText(t), arrLen: length(append(under[:len(under):len(under)], f.Name))}
 			}
 		case TyRec:
 			inner := map[string]sym{}

@@ -89,8 +89,9 @@ Bold is beyond the noise (see `report`). In all: $1.93 -> $1.23.
 
 - The gain is in cost, tokens and time, much of it from the smaller skill. A first
   attempt is not right more often, and the number of checks did not fall.
-- Programs use the library now, and guess names in it: "unknown API" is the one cause
-  that grew.
+- Programs use the library now: "unknown API" is the one cause that grew. Nearly all
+  of these errors are a right name whose import is missing, which the note names; a
+  wrong name is rare.
 - Four prompts changed between the two sides (see the end), and the CLI by one patch
   version. `wrap` is one of them; the totals do not hang on it.
 - Not measured: Sonnet on the new tree beyond the 17 runs made for the skill.

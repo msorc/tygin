@@ -92,8 +92,9 @@ ok mean_of_sample
 
 The rules:
 
-- A test takes no parameters, returns nothing, and cannot be called. It
-  is **verified like any function**: indices, linearity (free what you
+- A test takes no parameters and cannot be called. It returns nothing, or
+  a `result` or `option`: `test fn t() -> result[unit, E] { .. Ok(()) }` can
+  use `?`, and an `Err` fails it and is printed. It is **verified like any function**: indices, linearity (free what you
   allocate), termination. `tygin check` and `run` verify tests too, but
   `run` and `build` leave them out of the binary.
 - `expect(cond)` and `expect_eq(got, want)` check at run time.
@@ -131,12 +132,11 @@ import "std/order" as order // qualified: order.min, order.max
 ```
 
 - A plain import brings every top-level declaration of the file into
-  one shared namespace. Imports are transitive, each file is loaded
-  once, cycles and duplicate names are errors.
+  one shared namespace. Imports are not transitive: a file imports
+  every module whose names it writes. Each file is loaded once, cycles and duplicate names are errors.
 - `as name` keeps the file behind a prefix: `order.min(...)`, `geo.point`,
   `geo.Circle` in a `match`. Your own names never clash with the file's,
   which is why `stats.tgn` above could define its own `range` or `max`.
-  Qualified imports are not transitive.
 - `std/...` names the standard library embedded in the `tygin` binary:
   `vec`, `map`, `set`, `deque`, `hashmap`, `hash`, `order`, `mset`,
   `json`.

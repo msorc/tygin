@@ -8,6 +8,7 @@ import (
 	"github.com/msorc/tygin/internal/check"
 	"github.com/msorc/tygin/internal/diag"
 	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/names"
 	"github.com/msorc/tygin/internal/syntax"
 )
 
@@ -87,7 +88,7 @@ var preludeFields = check.PreludeFields()
 
 var builtinNames = func() map[string]bool {
 	m := map[string]bool{}
-	for n := range completionBuiltins {
+	for n := range names.Builtins {
 		m[n] = true
 	}
 	for _, n := range check.BuiltinNames() {

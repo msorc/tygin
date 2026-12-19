@@ -1,0 +1,4 @@
+// expect: for a payload of type unit write Ok(())
+fn f() -> result[unit, int] = Ok()
+
+fn main() {}

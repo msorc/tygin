@@ -20,11 +20,12 @@ import (
 // benchMain is the dispatcher: one 'if' per benchmark of the root file.
 func (g *gen) benchMain(prog *syntax.Program) string {
 	var b strings.Builder
+	runs := g.testRuns(prog, &b)
 	b.WriteString("\nstatic tl_unit tl_testmain(void) {\n\tconst char *want = tl_argc > 1 ? tl_argv[1] : \"\";\n")
 	b.WriteString("\tint64_t budget_ms = tl_argc > 2 ? atoll(tl_argv[2]) : 1000;\n")
 	for _, d := range prog.Decls {
 		if d.Bench && d.Pos.File == "" && d.Kind == syntax.KFn {
-			fmt.Fprintf(&b, "\tif (!strcmp(want, %s)) { tl_bench_run(%s, %s, budget_ms); return 0; }\n", cstring(d.Name), cstring(d.Name), cname(d))
+			fmt.Fprintf(&b, "\tif (!strcmp(want, %s)) { tl_bench_run(%s, %s, budget_ms); return 0; }\n", cstring(d.Name), cstring(d.Name), runs[d])
 		}
 	}
 	b.WriteString("\tfprintf(stderr, \"tygin: no benchmark named '%s'\\n\", want);\n\texit(2);\n}\n")

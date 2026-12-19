@@ -177,8 +177,12 @@ func (l *loader) resolve() *diag.Error {
 				case g.Declares(rest):
 					fail(l.private(g, rest, pos))
 				default:
-					fail(diag.Errorf(pos, "'%s' is not declared in %s", rest, g.Path).
-						Note("'%s.' refers to the file imported as '%s'%s", alias, alias, suggest(g.pubNames(), rest)))
+					e := diag.Errorf(pos, "'%s' is not declared in %s", rest, g.Path).
+						Note("'%s.' refers to the file imported as '%s'", alias, alias)
+					if h := g.memberHint(alias, rest); h != "" {
+						e.Note("%s", h)
+					}
+					fail(e)
 				}
 				return g.Name(rest)
 			}
@@ -273,10 +277,13 @@ func (l *loader) resolve() *diag.Error {
 			}
 			return m.spell, true
 		}
-		for _, d := range f.Prog.Decls {
-			if d.Pub && f != l.res.Root {
-				fail(l.publicSignature(f, d))
+		switch errs := l.privateTypes(f); {
+		case f != l.res.Root:
+			if len(errs) > 0 {
+				fail(errs[0])
 			}
+		case f.decls["main"].pos == diag.Pos{}: // a library, to be imported
+			l.res.Interface = errs
 		}
 		for _, n := range sortedNames(f.decls) {
 			d := f.decls[n]
@@ -529,14 +536,6 @@ func (l *loader) hiddenPrefix(f *File) string {
 	return p
 }
 
-func (f *File) pubNames() map[string]bool {
-	m := map[string]bool{}
-	for n := range f.exports {
-		m[n] = true
-	}
-	return m
-}
-
 // ambiguous reports a name that two imported files make visible.
 func ambiguous(n string, hs []*File, pos diag.Pos) *diag.Error {
 	return diag.Errorf(pos, "'%s' is declared in both %s and %s", n, hs[0].Path, hs[1].Path).
@@ -740,18 +739,30 @@ func sortedNames(m map[string]declInfo) []string {
 	return out
 }
 
-// publicSignature reports a private type of f named in the signature of
-// its pub function d: a caller could not name the type of what it
-// passes or gets back.
-func (l *loader) publicSignature(f *File, d *syntax.FnDecl) *diag.Error {
-	var err *diag.Error
+// privateTypes reports the private types of f that its pub declarations
+// name: in the signature of a function, a pub field of a record, a
+// payload of an enum, a method of a trait. A file that imports f could
+// not name the type of what it passes or gets. At most one error each.
+func (l *loader) privateTypes(f *File) []*diag.Error {
+	var errs []*diag.Error
+	var what, note string // of the declaration being looked at
+	done := false
 	check := func(n string, pos diag.Pos) {
-		if di, ok := f.decls[n]; ok && di.typ && !di.pub && err == nil {
-			err = diag.Errorf(pos, "the pub fn '%s' names the private type '%s' in its signature", d.Name, n).
-				Note("a file that calls '%s' could not name the type; mark '%s' 'pub' at %s, or keep '%s' private", d.Name, n, l.where(di.pos), d.Name)
+		if di, ok := f.decls[n]; ok && di.typ && !di.pub && !done {
+			done = true
+			errs = append(errs, diag.Errorf(pos, what, n).
+				Note(note, n, l.where(di.pos)))
 		}
 	}
+	about := func(w, n string) { what, note, done = w, n, false }
 	var ty func(t syntax.TypeExpr)
+	ret := func(r *syntax.Ret) {
+		if r != nil {
+			for _, t := range r.Tys {
+				ty(t)
+			}
+		}
+	}
 	ty = func(t syntax.TypeExpr) {
 		switch t := t.(type) {
 		case *syntax.TNamed:
@@ -775,29 +786,74 @@ func (l *loader) publicSignature(f *File, d *syntax.FnDecl) *diag.Error {
 			for _, p := range t.Params {
 				ty(p.Ty)
 			}
-			if t.Ret != nil {
-				for _, r := range t.Ret.Tys {
-					ty(r)
+			ret(t.Ret)
+		}
+	}
+	static := func(spss ...[]syntax.StaticParam) {
+		for _, sps := range spss {
+			for _, sp := range sps {
+				check(sp.Sort, sp.Pos) // an enum, or a lone trait bound
+				for _, b := range sp.Bounds {
+					check(b, sp.Pos)
 				}
 			}
 		}
 	}
-	for _, sps := range [][]syntax.StaticParam{d.TypeParams, d.StaticParams} {
-		for _, sp := range sps {
-			for _, b := range sp.Bounds {
-				check(b, sp.Pos)
+	signature := func(d *syntax.FnDecl) {
+		static(d.TypeParams, d.StaticParams)
+		for _, p := range d.Params {
+			ty(p.Ty)
+		}
+		ret(d.Ret)
+	}
+	for _, d := range f.Prog.Decls {
+		if d.Pub {
+			name := d.Name
+			about("the pub fn '"+name+"' names the private type '%s' in its signature",
+				"a file that calls '"+name+"' could not name the type; mark '%s' 'pub' at %s, or keep '"+name+"' private")
+			signature(d)
+		}
+	}
+	for _, td := range f.Prog.Types {
+		if !td.Pub {
+			continue
+		}
+		about("the pub type '"+td.Name+"' names the private type '%s' in its parameters", "a file that names '"+td.Name+"' could not name that type; mark '%s' 'pub' at %s")
+		static(td.TypeParams, td.Params)
+		for _, fd := range td.Fields {
+			if fd.Pub {
+				about("the pub field '"+fd.Name+"' of '"+td.Name+"' has the private type '%s'",
+					"a file that reads the field could not name its type; mark '%s' 'pub' at %s, or keep the field private")
+				ty(fd.Ty)
 			}
 		}
 	}
-	for _, p := range d.Params {
-		ty(p.Ty)
-	}
-	if d.Ret != nil {
-		for _, r := range d.Ret.Tys {
-			ty(r)
+	for _, ed := range f.Prog.Enums {
+		if !ed.Pub {
+			continue
+		}
+		about("the pub enum '"+ed.Name+"' names the private type '%s' in its parameters", "a file that names '"+ed.Name+"' could not name that type; mark '%s' 'pub' at %s")
+		static(ed.TypeParams, ed.Params)
+		for _, v := range ed.Variants {
+			for _, fd := range v.Fields {
+				about("the payload '"+fd.Name+"' of '"+v.Name+"' in the pub enum '"+ed.Name+"' has the private type '%s'",
+					"a file that matches '"+v.Name+"' could not name the type; mark '%s' 'pub' at %s, or keep the enum private")
+				ty(fd.Ty)
+			}
 		}
 	}
-	return err
+	for _, td := range f.Prog.Traits {
+		if !td.Pub {
+			continue
+		}
+		for _, m := range td.Methods {
+			about("the method '"+m.Name+"' of the pub trait '"+td.Name+"' names the private type '%s'",
+				"a file that calls the method could not name the type; mark '%s' 'pub' at %s, or keep the trait private")
+			signature(m)
+		}
+	}
+	sort.SliceStable(errs, func(i, j int) bool { return errs[i].Pos.Before(errs[j].Pos) })
+	return errs
 }
 
 // SharedMethod tells whether n, in f, is a method name that several

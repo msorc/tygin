@@ -256,7 +256,10 @@ A record owns its arrays and nothing else can reach them, so the
 contents of an `int` or `bool` array inside a record are part of the
 record's type, like its indices. They can be changed in place, outside
 the impl block too, and the record's invariant may talk about them: a
-field name in `requires` means the array's contents.
+field name in `requires` means the array's contents. Of a `text` field
+only the length is known, not the bytes: hold bytes that an invariant is
+about as an `arr(int, n)`, or check them in the function of the `impl`
+that makes the record.
 
 ```tygin
 spec fn sorted(a: arr(int), n: int) -> bool =

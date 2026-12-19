@@ -20,7 +20,11 @@
 //     otherwise it goes on the next line, indented one level.
 //   - A statement-level chain of one operator (a + b + c) that does not
 //     fit is filled onto continuation lines starting with the operator.
-//     Other expressions are never wrapped.
+//   - A chain of method calls (a.f(x).g(y)?.h()) that is a statement's
+//     value, a result or the body of an arm, and does not fit, is broken
+//     before every call: one call per line, indented one level. The first
+//     call stays on the line of a plain receiver. A chain that fits goes
+//     on one line. Other expressions are never wrapped.
 //   - Record fields always go one per line, with a trailing comma.
 //   - Comments are kept. A comment on its own line stays before the
 //     declaration, statement, field or arm that follows it; a comment
@@ -32,6 +36,7 @@
 package format
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -139,6 +144,29 @@ func SignatureLines(d *syntax.FnDecl) []string {
 	head, clauses := p.fnHead(d)
 	return append([]string{head}, clauses...)
 }
+
+// Usage is what a caller needs to write a call of d: its name,
+// parameters, result and 'requires', on one line.
+func Usage(d *syntax.FnDecl) string {
+	bare := *d
+	bare.Pub, bare.Checked, bare.Trusted = false, false, false
+	bare.Writes, bare.Ensures, bare.Decreases, bare.Parallel = nil, nil, nil, false
+	return Signature(&bare)
+}
+
+// TypeHead prints the name of a type with its parameters.
+func TypeHead(name string, typeParams, params []syntax.StaticParam) string {
+	if len(typeParams) > 0 {
+		name += "[" + staticParams(typeParams) + "]"
+	}
+	if len(params) > 0 {
+		name += "(" + staticParams(params) + ")"
+	}
+	return name
+}
+
+// Variant prints a variant of an enum with its fields.
+func Variant(v syntax.VariantDecl) string { return newPrinter(nil, nil).variant(v) }
 
 // Decl prints a type or enum declaration without comments.
 func Decl(td *syntax.TypeDecl, ed *syntax.EnumDecl) string {
@@ -796,7 +824,7 @@ func (p *printer) fnDecl(d *syntax.FnDecl) {
 		p.nl()
 		if eq {
 			p.write("= ")
-			p.expr(d.Body)
+			p.chain(d.Body)
 		} else {
 			p.block(d.Body.(*syntax.BlockE), true)
 		}
@@ -991,7 +1019,7 @@ func (p *printer) block(b *syntax.BlockE, forceBreak bool) {
 		}
 	}
 	if b.Result != nil {
-		p.item(b.Result.Info().Pos)
+		p.item(startPos(b.Result))
 		p.exprWrap(b.Result)
 	}
 	p.flush(end)
@@ -1269,7 +1297,7 @@ func (p *printer) expr(e syntax.Expr) {
 func (p *printer) exprWrap(e syntax.Expr) {
 	be, ok := e.(*syntax.BinE)
 	if !ok || p.lay.Parens[e] || p.flat {
-		p.expr(e)
+		p.chain(e)
 		return
 	}
 	if s, ok := p.sub(func(q *printer) { q.expr(e) }); ok && p.fits(s) {
@@ -1325,6 +1353,142 @@ func (p *printer) exprWrap(e syntax.Expr) {
 		p.nl()
 		p.write(ops[i] + " ")
 		p.paren(x, needs(x, false))
+	}
+	p.indent--
+}
+
+// link prints what the postfix expression e adds to its operand: '.f(x)',
+// '.name', '[i]' or '?' (of a plain call: its arguments).
+func (p *printer) link(e syntax.Expr) {
+	switch e := e.(type) {
+	case *syntax.CallE:
+		if e.Field != nil {
+			p.write("." + e.Field.Field)
+		}
+		p.staticArgs(e.StaticArgs)
+		if e.Bare {
+			return
+		}
+		p.write("(")
+		for i, a := range e.Args {
+			if i > 0 {
+				p.write(", ")
+			}
+			p.expr(a)
+		}
+		p.write(")")
+	case *syntax.IndexE:
+		p.write("[")
+		p.expr(e.Idx)
+		p.write("]")
+	case *syntax.UpdE:
+		p.write("[")
+		p.expr(e.Idx)
+		p.write(" := ")
+		p.expr(e.Val)
+		p.write("]")
+	case *syntax.SliceE:
+		p.write("[")
+		p.expr(e.Lo)
+		p.write("..")
+		p.expr(e.Hi)
+		p.write("]")
+	case *syntax.FieldE:
+		p.write("." + e.Field)
+	case *syntax.TryE:
+		p.write("?")
+	}
+}
+
+// operand is what the postfix expression e is applied to, nil for other
+// expressions (a method call is one, a plain call is not).
+func operand(e syntax.Expr) syntax.Expr {
+	switch e := e.(type) {
+	case *syntax.CallE:
+		if e.Field != nil && !e.Spawn {
+			return e.Field.X
+		}
+	case *syntax.IndexE:
+		return e.Arr
+	case *syntax.SliceE:
+		return e.Arr
+	case *syntax.FieldE:
+		return e.X
+	case *syntax.TryE:
+		if !isBlockLike(e.X) {
+			return e.X
+		}
+	}
+	return nil
+}
+
+// startPos is where the text of e begins: a '?' or an index has the
+// position of its own sign, which a broken chain puts on a later line.
+func startPos(e syntax.Expr) diag.Pos {
+	pos := e.Info().Pos
+	for x := operand(e); x != nil; x = operand(x) {
+		if q := x.Info().Pos; q.Before(pos) {
+			pos = q
+		}
+	}
+	return pos
+}
+
+// chain prints e; a chain of method calls that does not fit on the line
+// is broken before every call but, on a plain receiver, the first.
+func (p *printer) chain(e syntax.Expr) {
+	var links []syntax.Expr // from the receiver on
+	base := e
+	for !p.lay.Parens[base] {
+		x := operand(base)
+		if x == nil {
+			break
+		}
+		links = append(links, base)
+		base = x
+	}
+	slices.Reverse(links)
+	_, called := base.(*syntax.CallE)
+	breaks := map[int]bool{} // before these links
+	from := -1               // the fields read before the next call
+	for i, l := range links {
+		call, isCall := l.(*syntax.CallE)
+		if _, isField := l.(*syntax.FieldE); (isCall || isField) && from < 0 {
+			from = i
+		}
+		if isCall && call.Field != nil {
+			if called {
+				breaks[from] = true
+			}
+			called, from = true, -1
+		}
+	}
+	if len(breaks) == 0 || p.flat {
+		p.expr(e)
+		return
+	}
+	// On one line, unless a line gets too long (a closure in it may hold
+	// lines of its own).
+	saved, last := *p, *p.cur()
+	saved.lines = slices.Clone(p.lines)
+	n := len(p.lines)
+	p.expr(e)
+	long := false
+	for _, l := range p.lines[n-1:] {
+		long = long || !l.blank && !l.raw && 2*l.indent+len(l.text) > Width
+	}
+	if !long {
+		return
+	}
+	*p = saved
+	*p.cur() = last
+	p.postfixOperand(base)
+	p.indent++
+	for i, l := range links {
+		if breaks[i] {
+			p.nl()
+		}
+		p.link(l)
 	}
 	p.indent--
 }
@@ -1433,50 +1597,30 @@ func (p *printer) bare(e syntax.Expr) {
 			break
 		}
 		if e.Field != nil {
-			p.expr(e.Field)
+			p.expr(e.Field.X)
 		} else {
 			p.write(e.Name)
 		}
-		p.staticArgs(e.StaticArgs)
-		if !e.Bare {
-			p.write("(")
-			for i, a := range e.Args {
-				if i > 0 {
-					p.write(", ")
-				}
-				p.expr(a)
-			}
-			p.write(")")
-		}
+		p.link(e)
 	case *syntax.IndexE:
 		p.postfixOperand(e.Arr)
-		p.write("[")
-		p.expr(e.Idx)
-		p.write("]")
+		p.link(e)
 	case *syntax.UpdE:
 		p.postfixOperand(e.Arr)
-		p.write("[")
-		p.expr(e.Idx)
-		p.write(" := ")
-		p.expr(e.Val)
-		p.write("]")
+		p.link(e)
 	case *syntax.SliceE:
 		p.postfixOperand(e.Arr)
-		p.write("[")
-		p.expr(e.Lo)
-		p.write("..")
-		p.expr(e.Hi)
-		p.write("]")
+		p.link(e)
 	case *syntax.FieldE:
 		p.postfixOperand(e.X)
-		p.write("." + e.Field)
+		p.link(e)
 	case *syntax.TryE:
 		if isBlockLike(e.X) {
 			p.paren(e.X, true)
 		} else {
 			p.postfixOperand(e.X)
 		}
-		p.write("?")
+		p.link(e)
 	case *syntax.RecE:
 		p.write(e.Type)
 		p.staticArgs(e.StaticArgs)
@@ -1712,7 +1856,7 @@ func (p *printer) match(m *syntax.MatchE) {
 	for _, a := range m.Arms {
 		p.item(a.Pos)
 		p.write(p.arm(a))
-		p.expr(a.Body)
+		p.chain(a.Body)
 		_, isIf := a.Body.(*syntax.IfE)
 		if !isBlockLike(a.Body) || isIf || p.lay.Parens[a.Body] {
 			p.write(",") // an 'if' is an expression: it keeps its comma, unlike a block or a nested match

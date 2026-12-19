@@ -291,7 +291,12 @@ func (fs *fstate) unknownMethodCall(e *syntax.CallE) Ty {
 	}
 	if key := "function " + e.Name; !fs.unknown[key] {
 		fs.unknown[key] = true
-		fs.report(fs.c.unknownMethod(e))
+		err := fs.c.unknownMethod(e)
+		err.Ask = fs.askCall(e, false)
+		if m := fs.foreignModule(e); m != "" {
+			moduleNote(err, m, "f")
+		}
+		fs.report(err)
 	}
 	return TyErr{}
 }

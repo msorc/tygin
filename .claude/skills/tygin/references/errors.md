@@ -16,6 +16,10 @@ fn number(t: &text(n)) -> result[int, bad] {
   }
 }
 
+// Nothing to give on success: result[unit, E] and Ok(()).
+fn check_sign(v: int) -> result[unit, bad] =
+  if v >= 0 { Ok(()) } else { Err(Negative(v)) }
+
 // Same error type E as the operands; Ok's type may differ. 'checked' (here
 // and below): the arithmetic on parsed numbers is tested at run time.
 checked fn sum(a: &text(i), b: &text(j)) -> result[int, bad] {
@@ -50,7 +54,8 @@ checked fn scaled(t: &text(n), k: int) -> result[int, bad] {
 // Or 'defer free(buf);' right after it: the checker puts the free at
 // every exit of the block (its end, break/continue, each '?'). It must
 // stay owned until then (borrow it, don't use it up). 'errdefer free(v);'
-// frees only when a '?' returns early: for a value returned on success.
+// frees only when a '?' returns early: for a value returned on success. A
+// branch whose value is 'Err(x)' is no early return: write 'Err(x)?' there.
 // The deferred expression must be unit: write 'defer if !close_file(f)
 // { .. }', not 'defer close_file(f);' (a failed close would be lost).
 checked fn scaled_defer(t: &text(n), k: int) -> result[int, bad] {

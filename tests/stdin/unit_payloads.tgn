@@ -1,0 +1,99 @@
+// unit as a payload: result[unit, E] and option[unit] through '?', match, ==,
+// printing, generics, closures, records, tuples, tasks and channels.
+type holder {
+  pub x: int,
+  pub u: unit,
+}
+
+enum e { A(unit), B }
+
+impl holder {
+  fn mk() -> holder = holder { x: 1, u: () }
+}
+
+type oops {
+  why: text,
+}
+
+convert fn oops_of(e: text) -> oops = oops.make(e)
+
+impl oops {
+  fn make(e: text) -> oops = oops { why: e }
+}
+
+fn one(x: int) -> result[unit, text] =
+  if x > 0 { Ok(()) } else { Err(f"no {x}") }
+
+fn two(x: int) -> result[unit, oops] {
+  for i in 0..3 {
+    one(x)?;
+  }
+  let r = if x > 1 { one(x)? } else { () };
+  r;
+  Ok(one(x)?)
+}
+
+fn gen[T: type, E: type](r: result[T, E], d: T) -> T {
+  match r {
+    Ok(v) => {
+      free(d);
+      v
+    }
+    Err(e) => {
+      free(e);
+      d
+    }
+  }
+}
+
+fn opt(b: bool) -> option[unit] {
+  let f = |x: int| -> result[unit, int] { if x > 1 { Err(x) } else { Ok(()) } };
+  match f(3) { Ok(_) => println("o"), Err(e) => println(e) }
+  if b { Some(()) } else { None }
+}
+
+fn pair(b: bool) -> (r: result[unit, int]) ensures (r == Ok) == b =
+  if b { Ok(()) } else { Err(1) }
+
+fn main() {
+  let h = holder.mk();
+  println(h);
+  println(h == h);
+  free(h);
+  println(A(()));
+  println(A(()) == A(()));
+  let t = ((), 3);
+  println(t);
+  match two(1) {
+    Ok(_) => println("two"),
+    Err(e) => {
+      println(e);
+      free(e);
+    }
+  }
+  match two(0) {
+    Ok(_) => println("two"),
+    Err(e) => {
+      println(e);
+      free(e);
+    }
+  }
+  let o: option[result[unit, int]] = Some(Ok(()));
+  println(o);
+  gen(one(0), ());
+  println(opt(true));
+  println(pair(true));
+  let j = spawn one(3);
+  println(match join(j) {
+    Ok(_) => 1,
+    Err(e) => {
+      free(e);
+      2
+    }
+  });
+  let (tx, rx) = channel[T = result[unit, int]](1);
+  send(tx, Ok(()));
+  println(recv(rx));
+  close(tx);
+  close(rx);
+}

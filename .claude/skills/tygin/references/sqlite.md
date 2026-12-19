@@ -36,7 +36,7 @@ fn users(db: &sql_db(d), min_id: int) -> result[vec[user], sql_error] {
 }
 
 // All of the names, or none if one is there already.
-fn add_users(db: &sql_db(d), names: &vec[text](n, c)) -> result[bool, sql_error] {
+fn add_users(db: &sql_db(d), names: &vec[text](n, c)) -> result[unit, sql_error] {
   let tx = db.sql_begin()?;
   defer free(tx);  // a rollback, unless committed
   let add = db.sql_prepare("INSERT INTO users (name) VALUES (:name)")?;
@@ -51,7 +51,8 @@ fn add_users(db: &sql_db(d), names: &vec[text](n, c)) -> result[bool, sql_error]
 fn run() -> result[int, text] {
   let db = sql_memory().sql_err_text("opening")?;
   defer free(db);
-  db.sql_exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, age INT)").sql_err_text("making the table")?;
+  db.sql_exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, age INT)")
+    .sql_err_text("making the table")?;
   let names = vec_push(vec_push(vec_empty[T = text](), text_of("ann")), text_of("ann"));
   defer free(names);
   match add_users(db, names) {

@@ -1,0 +1,55 @@
+// Tests that return a result or an option: Ok and Some pass, Err and None fail,
+// the error is shown if it can be, and what was returned is freed.
+enum shop_error { NoPen(id: int), Closed, Db(code: int, why: text) }
+fn positive(x: int) -> result[unit, text] =
+  if x > 0 { Ok(()) } else { Err(f"bad {x}") }
+fn half(x: int) -> option[int] = if x % 2 == 0 { Some(x / 2) } else { None }
+fn buy(x: int) -> result[int, shop_error] = if x > 3 {
+  Err(Db(x, text_of("dead")))
+} else if x > 2 {
+  Err(Closed)
+} else {
+  Ok(x)
+}
+
+test fn all_fine() -> result[unit, text] {
+  positive(1)?;
+  for i in 1..4 {
+    positive(i)?;
+  }
+  Ok(())
+}
+
+test fn fails() -> result[unit, text] {
+  positive(1)?;
+  positive(0)?;
+  Ok(())
+}
+
+test fn no_half() -> option[int] {
+  let x = half(4)?;
+  expect_eq(x, 2);
+  half(5)
+}
+
+test fn plain_enum() -> result[int, shop_error] {
+  buy(1)?;
+  buy(3)
+}
+
+test fn owned_enum() -> result[int, shop_error] {
+  buy(4)
+}
+
+test fn function_error() -> result[unit, fn(int) -> int] {
+  Err(|x: int| x)
+}
+
+test fn owned_value() -> result[text, int] {
+  Ok(text_of("freed"))
+}
+
+test fn with_task() -> result[unit, text] {
+  let t = spawn positive(0);
+  join(t)
+}

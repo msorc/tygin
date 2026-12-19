@@ -1,0 +1,6 @@
+// expect: the method 'next' of the pub trait 'walk' names the private type 'step'
+enum step { Left, Right }
+
+pub trait walk {
+  fn next(x: &Self) -> step
+}

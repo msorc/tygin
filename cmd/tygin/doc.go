@@ -10,6 +10,7 @@ import (
 
 	"github.com/msorc/tygin/internal/format"
 	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/names"
 	"github.com/msorc/tygin/internal/syntax"
 )
 
@@ -150,11 +151,7 @@ func docModuleCmd(mod, name string, out, errw io.Writer) int {
 		}
 	}
 	if len(hit) == 0 {
-		var names []string
-		for _, e := range m.entries {
-			names = append(names, e.names...)
-		}
-		fmt.Fprintf(errw, "tygin doc: %s has no pub declaration '%s'%s\n", m.label, name, didYouMean(names, name))
+		fmt.Fprintf(errw, "tygin doc: %s has no pub declaration '%s'%s\n", m.label, name, didYouMean([]*docModule{m}, name))
 		return 1
 	}
 	fmt.Fprintf(out, "-- %s\n", m.label)
@@ -171,10 +168,9 @@ func docByName(name string, out, errw io.Writer) int {
 		e     docEntry
 	}
 	var hits []hit
-	var all []string
-	for _, m := range stdDocs() {
+	all := stdDocs()
+	for _, m := range all {
 		for _, e := range m.entries {
-			all = append(all, e.names...)
 			if e.matches(name) {
 				hits = append(hits, hit{m.label, e})
 			}
@@ -192,11 +188,40 @@ func docByName(name string, out, errw io.Writer) int {
 	return 0
 }
 
-func didYouMean(names []string, want string) string {
-	if c := load.Closest(names, want); c != "" {
-		return fmt.Sprintf("; did you mean '%s'?", c)
+// didYouMean suggests what a name that the modules label (all of std, if
+// "") do not declare was meant to be: one of theirs, or a built-in.
+func didYouMean(ms []*docModule, want string) string {
+	if sig := names.Builtins[want]; sig != "" {
+		return fmt.Sprintf("; '%s' is a built-in function, which needs no import:\n  %s", want, sig)
 	}
-	return ""
+	cands := names.BuiltinCands()
+	for _, m := range ms {
+		for _, e := range m.entries {
+			for i, n := range e.names {
+				c := names.Cand{Name: n, Kind: names.Proof, Module: strings.TrimPrefix(m.label, "std/"), Params: -1}
+				if e.kind == "fn" && i == 0 {
+					c.Kind = names.Func
+				}
+				cands = append(cands, c)
+			}
+		}
+	}
+	hits := names.Rank(names.Want{Name: want, Args: -1, Kinds: []names.Kind{names.Func, names.Proof}}, cands)
+	if len(hits) == 0 {
+		return ""
+	}
+	var out []string
+	for _, h := range hits {
+		switch {
+		case h.Module == "":
+			out = append(out, "'"+h.Name+"' (built in)")
+		case len(ms) > 1:
+			out = append(out, "'"+h.Name+"' of std/"+h.Module)
+		default:
+			out = append(out, "'"+h.Name+"'")
+		}
+	}
+	return "; did you mean " + strings.Join(out, " or ") + "?"
 }
 
 func (e docEntry) matches(n string) bool {
@@ -242,11 +267,11 @@ func openDocModule(arg string) (*docModule, error) {
 				return m, err
 			}
 		}
-		var names []string
-		for _, m := range load.StdModules() {
-			names = append(names, "std/"+m)
+		hint := ""
+		if ms := names.RankModule(mod, load.StdModules()); len(ms) > 0 {
+			hint = "; did you mean 'std/" + strings.Join(ms, "' or 'std/") + "'?"
 		}
-		return nil, fmt.Errorf("unknown std module '%s'%s (tygin doc lists them)", arg, didYouMean(names, "std/"+mod))
+		return nil, fmt.Errorf("unknown std module '%s'%s (tygin doc lists them)", arg, hint)
 	}
 	if fileExists(arg) {
 		return parseDocModule(arg, func() (string, error) {

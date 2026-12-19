@@ -54,7 +54,9 @@ func diags(t *testing.T, path string) []*diag.Error {
 	return diagsWith(t, path, nil)
 }
 
-// diagsWith checks path with solver s (nil: the shared one).
+// diagsWith checks path with solver s (nil: the shared one). It gives the
+// errors as 'tygin check' shows them: with the loader's notes about names,
+// and what it found in a library's pub declarations.
 func diagsWith(t *testing.T, path string, s *static.Solver) []*diag.Error {
 	src, err := os.ReadFile(path)
 	if err != nil {
@@ -62,7 +64,7 @@ func diagsWith(t *testing.T, path string, s *static.Solver) []*diag.Error {
 	}
 	res, perr := load.Load(path, load.Options{})
 	if perr != nil {
-		return []*diag.Error{perr}
+		return []*diag.Error{res.Hinted(perr)}
 	}
 	if s == nil {
 		s = sharedSolver(t)
@@ -71,7 +73,11 @@ func diagsWith(t *testing.T, path string, s *static.Solver) []*diag.Error {
 		check.CheckOverflow = true
 		defer func() { check.CheckOverflow = false }()
 	}
-	return check.Check(res.Prog, s)
+	errs := append(check.Check(res.Prog, s), res.Interface...)
+	for i, e := range errs {
+		errs[i] = res.Hinted(e)
+	}
+	return errs
 }
 
 // forFiles runs f on every file matching pattern, each as a subtest.

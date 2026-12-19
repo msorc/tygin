@@ -31,7 +31,8 @@ with the checker: its notes usually name the fix.
    and the fix. Independent errors are reported together; fix them in order.
 4. Write a `test fn` for each thing the code must do and run `tygin test
    prog.tgn` (`-run RE`). `expect_eq(got, want)` and `expect(cond)` test at
-   run time; `assert P` is proved and erased.
+   run time; `assert P` is proved and erased. To use `?` in it, write `test fn t()
+   -> result[unit, E] { .. Ok(()) }`: an `Err` fails it and is printed.
 5. `tygin run prog.tgn < input.txt`; `tygin run prog.tgn -- a b` passes
    arguments. `tygin fmt prog.tgn` formats in place.
 6. `tygin audit prog.tgn` lists what the program relies on beyond proofs.
@@ -349,7 +350,7 @@ In invariants and contracts `v.n` is the size, `v.data[k]` an element.
   64`, capital first letter) or method-name lookup by type: `v.vec_push(x)` is
   just `vec_push(v, x)`.
 - Failure is a `result[T, E]` (`Ok`, `Err`) or `option[T]` (`Some`, `None`),
-  passed on with `?`.
+  passed on with `?`. Without a value to give: `result[unit, E]`, `Ok(())`.
 - The last expression without `;` is the value of a block; `x += 1` is a
   statement; `if` and `match` are expressions.
 - A loop body cannot use up a linear value from outside, except a `var` that it
@@ -360,8 +361,7 @@ In invariants and contracts `v.n` is the size, `v.data[k]` an element.
   `print`, ...) cannot be redefined: `close_account`, not `close`.
 - Everything is private to its file unless written `pub`: `pub fn`, `pub type`,
   a record field `pub id: int`, `impl T { pub fn f(..) }`. **The types in a
-  `pub fn`'s signature must be `pub` too**; `tygin check` of a library alone
-  does not say so, only a file that imports it does.
+  `pub fn`'s signature must be `pub` too**.
 
 ## References
 

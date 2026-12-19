@@ -1,0 +1,6 @@
+// expect: did you mean 'vec'?
+import "std/vec"
+
+fn f(v: &Vec[int]) -> int = vec_len(v)
+
+fn main() {}

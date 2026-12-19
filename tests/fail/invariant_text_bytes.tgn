@@ -1,0 +1,6 @@
+// expect: the bytes of the text 't' cannot be named here
+type code(n) requires n > 0 && t[0] == 65 {
+  t: text(n),
+}
+
+fn main() {}

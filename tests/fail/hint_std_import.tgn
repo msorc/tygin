@@ -1,0 +1,5 @@
+// expect: add import "std/vec"
+fn main() {
+  let v = vec_append(vec_empty[T = int](), 1);
+  free(v);
+}

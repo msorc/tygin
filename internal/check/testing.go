@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"github.com/msorc/tygin/internal/diag"
 	"github.com/msorc/tygin/internal/static"
 	"github.com/msorc/tygin/internal/syntax"
@@ -9,8 +11,10 @@ import (
 // Tests (docs/tooling.md, "Testing"). 'test fn name() { ... }' is
 // checked like any fn (proofs, linearity), but it is not part of the
 // program: 'tygin run' and 'tygin build' do not emit it, and 'tygin
-// test' runs each test in its own process. A test takes nothing,
-// returns unit and cannot be called.
+// test' runs each test in its own process. A test takes nothing and
+// cannot be called. It returns unit, or a result or an option (so that
+// its body can use '?'): then Err and None fail it, and the runner
+// shows the error, if it can be shown, and frees it (cgen/testing.go).
 //
 // expect(cond) and expect_eq(a, b) test at run time what the solver
 // cannot know (results of extern fns, floats, input). A failed one
@@ -28,12 +32,18 @@ func init() {
 	}
 }
 
+// testWord is the keyword that makes d a test.
+func testWord(d *syntax.FnDecl) string {
+	if d.Bench {
+		return "bench"
+	}
+	return "test"
+}
+
 // checkTestDecl checks the shape of a 'test fn'.
 func (c *checker) checkTestDecl(d *syntax.FnDecl) {
-	word, runner := "test", "tygin test"
-	if d.Bench {
-		word, runner = "bench", "tygin bench"
-	}
+	word := testWord(d)
+	runner := "tygin " + word
 	if d.Kind != syntax.KFn || d.Extern {
 		errf(d.Pos, "only a plain 'fn' can be a %s", word)
 	}
@@ -44,13 +54,33 @@ func (c *checker) checkTestDecl(d *syntax.FnDecl) {
 		throw(diag.Errorf(d.Pos, "%s '%s' cannot take parameters", word, d.Name).
 			Note("a %s is run by '%s' with no arguments; build its inputs in the body", word, runner))
 	}
-	if d.Ret != nil {
-		throw(diag.Errorf(d.Pos, "%s '%s' cannot return a value", word, d.Name).
-			Note("a %s returns unit; pass a result to black_box(x) to keep the work it did", word))
+	if d.Ret != nil && tryKind(d) == "" {
+		err := diag.Errorf(d.Pos, "%s '%s' cannot return a value", word, d.Name).
+			Note("a %s returns unit, or a result[T, E] or option[T], so that it can use '?': an Err (or None) fails it", word)
+		if d.Bench {
+			err = err.Note("pass a result to black_box(x) to keep the work it did")
+		}
+		throw(err)
 	}
 	if len(d.Requires) > 0 || len(d.Ensures) > 0 || len(d.Decreases) > 0 {
 		throw(diag.Errorf(d.Pos, "%s '%s' has no contract", word, d.Name).
 			Note("a %s is not called, so 'requires', 'ensures' and 'decreases' have no use; use 'assert' in the body", word))
+	}
+}
+
+// testShows tells the C generator whether the error a test returns can
+// be printed (FnDecl.ShowErr).
+func (c *checker) testShows(sig *Sig) {
+	te, ok := sig.Decl.Ret.Tys[0].(*syntax.TNamed)
+	if !ok || !strings.HasPrefix(te.Name, "result[") {
+		return
+	}
+	if def, ok := c.enums.get(te.Name); ok {
+		for _, v := range def.Decl.Variants {
+			if len(v.Fields) == 1 && baseName(v.Name) == "Err" {
+				sig.Decl.ShowErr, _ = c.satisfies(v.Fields[0].Ty, "Show")
+			}
+		}
 	}
 }
 

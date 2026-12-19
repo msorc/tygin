@@ -21,7 +21,8 @@ const PENS = 50  // fewer than the 80 that are asked for
 
 // The status of the answer, or 0 if there is none.
 fn post(port: int, path: text, body: text) -> int {
-  let r = http_request_new("POST", f"http://127.0.0.1:{port}{path}").http_with_body("application/json", body);
+  let r = http_request_new("POST", f"http://127.0.0.1:{port}{path}")
+    .http_with_body("application/json", body);
   free(path);
   var o = http_client_new();
   o.total_ms = 10000;
@@ -69,8 +70,10 @@ fn count(answers: receiver[int], n: int, status: int) -> int {
   good
 }
 
-fn open_shop(path: &text(n)) -> result[sql_db, text] =
-  store_open(path).sql_err_text("opening")
+// The test gives its errors as text, which is what '?' makes of these.
+convert fn from_store(e: store_error) -> text = store_error_text(e)
+
+convert fn from_sql_error(e: sql_error) -> text = sql_error_text(e)
 
 // SIGTERM for this process, as an operator sends it.
 fn terminate() {
@@ -89,8 +92,14 @@ fn terminate() {
   free(argv);
 }
 
-fn sell_out(path: &text(n)) -> result[bool, text] {
-  let db = open_shop(path)?;
+test fn no_pen_is_sold_twice() -> result[unit, text] {
+  let path = f"/tmp/tygin_stockroom_{process_id()}.db";
+  remove_file(path);
+  defer {
+    remove_file(path);
+    free(path);
+  }
+  let db = store_open(path)?;
   match listen_tcp("127.0.0.1", 0) {
     ListenFailed(code) => {
       free(db);
@@ -118,40 +127,19 @@ fn sell_out(path: &text(n)) -> result[bool, text] {
       join(server);
 
       // The server has closed the file; what it wrote is there.
-      let db = open_shop(path)?;
+      let db = store_open(path)?;
       defer free(db);
       let start = text_of("");
       defer free(start);
-      match store_items(db, start, 10) {
-        Ok(all) => {
-          expect_eq(vec_len(all), 1);
-          for i in 0..vec_len(all) {
-            expect_eq(all.data[i].stock.on_hand, 0);
-            expect_eq(all.data[i].stock.reserved, 0);
-          }
-          free(all);
-        }
-        Err(e) => {
-          free(e);
-          expect(false);
-        }
+      let all = store_items(db, start, 10)?;
+      defer free(all);
+      expect_eq(vec_len(all), 1);
+      for i in 0..vec_len(all) {
+        expect_eq(all.data[i].stock.on_hand, 0);
+        expect_eq(all.data[i].stock.reserved, 0);
       }
-      store_balanced(db).sql_err_text("adding up")
+      expect(store_balanced(db)?);
+      Ok(())
     }
   }
-}
-
-test fn no_pen_is_sold_twice() {
-  let path = f"/tmp/tygin_stockroom_{process_id()}.db";
-  remove_file(path);
-  match sell_out(path) {
-    Ok(balanced) => expect(balanced),
-    Err(why) => {
-      println(why);
-      free(why);
-      expect(false);
-    }
-  }
-  remove_file(path);
-  free(path);
 }

@@ -1,0 +1,9 @@
+// expect: did you mean 'name'?
+type user {
+  id: int,
+  name: text,
+}
+
+fn size(u: &user) -> int = len(u.nme)
+
+fn main() {}

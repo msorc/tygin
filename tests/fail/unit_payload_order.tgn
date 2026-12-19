@@ -1,0 +1,9 @@
+// expect: unit has no '<'
+type holder {
+  id: int,
+  u: unit,
+}
+
+fn f(a: &holder, b: &holder) -> bool = a < b
+
+fn main() {}

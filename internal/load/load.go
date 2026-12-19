@@ -50,6 +50,7 @@ import (
 	"strings"
 
 	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/names"
 	"github.com/msorc/tygin/internal/pkg"
 	"github.com/msorc/tygin/internal/syntax"
 	"github.com/msorc/tygin/std"
@@ -82,10 +83,25 @@ func readStd(name string, im syntax.Import) (src []byte, disk string, err *diag.
 	}
 	b, rerr := std.FS.ReadFile(name)
 	if rerr != nil {
-		return nil, "", diag.Errorf(im.Pos, "unknown standard library module %q", mod).
-			Note("available: %s", strings.Join(StdModules(), ", "))
+		e := diag.Errorf(im.Pos, "unknown standard library module %q", mod)
+		return nil, "", moduleNote(e, mod).Note("available: %s", strings.Join(StdModules(), ", "))
 	}
 	return b, "", nil
+}
+
+// moduleNote says which std module the unknown one was meant to be, or
+// that what it would hold is built in.
+func moduleNote(e *diag.Error, mod string) *diag.Error {
+	if ms := names.RankModule(mod, StdModules()); len(ms) > 0 {
+		for i, m := range ms {
+			ms[i] = fmt.Sprintf("import %q", StdPath+"/"+m)
+		}
+		e.Note("did you mean %s?", strings.Join(ms, " or "))
+	}
+	if b := names.BuiltinModule(mod); b != "" {
+		e.Note("%s are built in: they need no import", b)
+	}
+	return e
 }
 
 // StdModules lists the module names of the standard library
@@ -224,6 +240,12 @@ type Result struct {
 	Prog  *syntax.Program // all files merged; nil if loading failed
 	Root  *File
 	Files []*File // dependency order: every file after the files it imports; root last
+
+	// Interface holds the errors that a file which imports the root, a
+	// library without 'fn main', would get about its pub declarations
+	// (resolve.go: privateTypes). They do not stop the root itself from
+	// being checked.
+	Interface []*diag.Error
 
 	all []*File // every file read, also when loading failed
 }
@@ -468,8 +490,11 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 					return diag.Errorf(im.Pos, "cannot find imported file %q", im.Path).
 						Note("the package %s has no file %s (looked for %s: %v)", mod.Path, mod.Sub, at, unwrap(rerr))
 				}
-				return diag.Errorf(im.Pos, "cannot find imported file %q", im.Path).
-					Note("looked for %s (%v); import paths are relative to the importing file's directory", p, unwrap(rerr))
+				e := diag.Errorf(im.Pos, "cannot find imported file %q", im.Path)
+				if !strings.Contains(im.Path, "/") { // import "vec"
+					moduleNote(e, im.Path)
+				}
+				return e.Note("looked for %s (%v); import paths are relative to the importing file's directory", p, unwrap(rerr))
 			}
 			nf = &File{Path: p, Abs: abs, Src: string(src), Via: v, Std: sname != "", Disk: disk, Package: pkgName, mod: mod}
 		}
@@ -654,40 +679,6 @@ func sortedKeys(m map[string]*File) []string {
 	}
 	sort.Strings(keys)
 	return keys
-}
-
-// suggest names a declaration close to want, if there is one.
-func suggest(names map[string]bool, want string) string {
-	best, bestD := "", 3
-	for n := range names {
-		if d := distance(n, want); d < bestD || (d == bestD && best != "" && n < best) {
-			best, bestD = n, d
-		}
-	}
-	if best == "" {
-		return ""
-	}
-	return fmt.Sprintf("; did you mean '%s'?", best)
-}
-
-func distance(a, b string) int {
-	prev := make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		cur := make([]int, len(b)+1)
-		cur[0] = i
-		for j := 1; j <= len(b); j++ {
-			c := 1
-			if a[i-1] == b[j-1] {
-				c = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+c)
-		}
-		prev = cur
-	}
-	return prev[len(b)]
 }
 
 // File returns the file that positions with the given File field

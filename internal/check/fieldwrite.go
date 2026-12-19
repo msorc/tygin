@@ -68,7 +68,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		if v, isVar := fe.X.(*syntax.VarE); isVar && fs.c.recSym(r).idx[fe.Field] != nil {
 			throw(diag.Errorf(fe.Pos, "'%s.%s' is an index of '%s': it exists only in proofs and cannot be assigned", v.Name, fe.Field, v.Name))
 		}
-		errf(fe.Pos, "%s has no field '%s'", r.Name, fe.Field)
+		throw(fs.c.noField(fe.Pos, r.Name, fe.Field, def, false))
 	}
 	fs.fieldVisible(r.Name, fe.Field, fe.Pos) // fieldvis.go
 	if isLinear(fd.Ty) {
@@ -339,7 +339,7 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 		def := fs.c.recs.at(r.Name)
 		fd, ok := def.field(f.Field)
 		if !ok {
-			errf(f.Pos, "%s has no field '%s'", r.Name, f.Field)
+			throw(fs.c.noField(f.Pos, r.Name, f.Field, def, false))
 		}
 		fs.fieldVisible(r.Name, f.Field, f.Pos)
 		t = fs.fieldTy(def.Params, r.Idx, fd, describe(f))

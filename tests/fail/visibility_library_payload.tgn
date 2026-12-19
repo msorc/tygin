@@ -1,0 +1,4 @@
+// expect: the payload 'why' of 'Failed' in the pub enum 'answer' has the private type 'reason'
+enum reason { Late, Lost }
+
+pub enum answer { Fine, Failed(why: reason) }

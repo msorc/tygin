@@ -263,7 +263,8 @@ func singleNamedResult(d *syntax.FnDecl, name string) bool {
 	return d != nil && d.Ret != nil && len(d.Ret.Tys) == 1 && d.Ret.Names[0] != "" && d.Ret.Names[0] == name
 }
 
-func (fs *fstate) call(e *syntax.CallE) Ty {
+// callOf checks the call e (see call, names.go).
+func (fs *fstate) callOf(e *syntax.CallE) Ty {
 	if len(e.Overloads) > 0 && e.Field == nil {
 		fs.pickOverload(e) // overload.go: a method several owners share
 	}
@@ -349,7 +350,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			if e.Method != "" {
 				return fs.unknownMethodCall(e)
 			}
-			return fs.unknownName(e.Pos, "function", e.Name)
+			return fs.unknownName(e.Pos, "function", e.Name, fs.askCall(e, false))
 		}
 		if g.decl.Kind != syntax.KFn {
 			callee = fs.lemmaInstance(e, g) // genspec.go

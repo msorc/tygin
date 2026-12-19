@@ -347,8 +347,8 @@ fn step_over(w: http_wire(n), k: int) -> http_wire(n)
 // ---- Header lines ----
 
 // An error unless ok, for a '?'.
-fn must(ok: bool, f: http_fault) -> result[bool, http_fault] =
-  if ok { Ok(true) } else { Err(f) }
+fn must(ok: bool, f: http_fault) -> result[unit, http_fault] =
+  if ok { Ok(()) } else { Err(f) }
 
 // The header lines t[from..], each with its line end.
 fn parse_headers(t: &text(n), from: int, most: int) -> result[vec[http_header], http_fault]

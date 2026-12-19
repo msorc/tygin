@@ -254,7 +254,14 @@ func (c *checkCmd) file(file string, solver *static.Solver) (r jsonFile) {
 	errs, warns := check.CheckWarn(res.Prog, solver)
 	lib := !hasMain(res.Root)
 	if lib { // check its declarations, there is nothing to run
-		errs = withoutMainError(errs) // audit.go
+		errs = withoutMainError(errs)     // audit.go
+		for _, e := range res.Interface { // in their places
+			i := slices.IndexFunc(errs, func(x *diag.Error) bool { return x.Pos.File == e.Pos.File && e.Pos.Before(x.Pos) })
+			if i < 0 {
+				i = len(errs)
+			}
+			errs = slices.Insert(errs, i, e)
+		}
 	}
 	r.OK, r.Errors, r.Warnings = len(errs) == 0, len(errs), len(warns)
 	r.Obligations, r.Todos = solver.Queries()-before, len(check.Todos(res.Prog))

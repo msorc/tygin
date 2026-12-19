@@ -1,0 +1,9 @@
+// expect: fn vec_push[T: type](v: vec[T](n, c), x: T)
+// The note shows how the function is called.
+import "std/vec"
+
+fn main() {
+  var v = vec_empty[T = int]();
+  v = v.push(1);
+  free(v);
+}

@@ -1,0 +1,6 @@
+// expect: did you mean 'Green'?
+enum color { Red, Green }
+
+fn f(c: color) -> int = match c { Red => 1, Gren => 2 }
+
+fn main() {}

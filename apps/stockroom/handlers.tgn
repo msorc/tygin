@@ -168,7 +168,10 @@ fn receive(a: &app, r: &http_request) -> result[http_response, http_error] {
   let units = read_units(r)?;
   let i = store_receive(a.db, order_new(path_sku(r)?, units)?)?;
   defer free(i);
-  a.log.log_info("received").log_text("sku", i.code.code).log_int("units", units).log_end();
+  a.log.log_info("received")
+    .log_text("sku", i.code.code)
+    .log_int("units", units)
+    .log_end();
   Ok(http_json(200, item_json(i)))
 }
 
@@ -183,7 +186,11 @@ fn reservation_json(v: &reservation) -> json {
 }
 
 fn log_reservation(a: &app, what: str, v: &reservation) {
-  a.log.log_info(what).log_int("reservation", v.id).log_text("sku", v.item.code).log_int("units", v.units).log_end();
+  a.log.log_info(what)
+    .log_int("reservation", v.id)
+    .log_text("sku", v.item.code)
+    .log_int("units", v.units)
+    .log_end();
 }
 
 // The body {"sku": "PEN", "units": 3}.
@@ -221,7 +228,8 @@ fn settle(a: &app, r: &http_request, to: phase) -> result[http_response, http_er
 
 // What the service answers to one request, as "201 {..}".
 fn ask(a: &app, method: str, target: str, body: str) -> text {
-  let r = http_request_new(method, text_of(target)).http_with_body("application/json", text_of(body));
+  let r = http_request_new(method, text_of(target))
+    .http_with_body("application/json", text_of(body));
   defer free(r);
   let got = match answer(a, r) {
     Ok(got) => got,

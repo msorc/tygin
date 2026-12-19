@@ -79,7 +79,7 @@ func TestDocErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"vec_psh"}, "did you mean 'vec_push'?"},
+		{[]string{"vec_psh"}, "did you mean 'vec_push' of std/vec?"},
 		{[]string{"std/vc"}, "did you mean 'std/vec'?"},
 		{[]string{"vec", "vec_psh"}, "did you mean 'vec_push'?"},
 		{[]string{"nofile.tgn"}, "no such file"},

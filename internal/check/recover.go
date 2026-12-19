@@ -358,14 +358,16 @@ func (fs *fstate) dependsOnPoison(goal static.Term) bool {
 
 // unknownName reports an unknown variable or function once per name and
 // stands for it with an erroneous value.
-func (fs *fstate) unknownName(pos diag.Pos, kind, name string) Ty {
+func (fs *fstate) unknownName(pos diag.Pos, kind, name string, ask *diag.Ask) Ty {
 	fs.taint++
 	if fs.unknown == nil {
 		fs.unknown = map[string]bool{}
 	}
 	if key := kind + " " + name; !fs.unknown[key] {
 		fs.unknown[key] = true
-		fs.report(diag.Errorf(pos, "unknown %s '%s'", kind, name))
+		err := diag.Errorf(pos, "unknown %s '%s'", kind, name)
+		err.Ask = ask
+		fs.report(err)
 	}
 	return TyErr{}
 }

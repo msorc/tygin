@@ -51,6 +51,18 @@ bench fn float_math() {
   }
 }
 
+fn number(t: &text(n)) -> option[int] =
+  match parse_int(t) { IsInt(v) => Some(v), NotInt => None }
+
+// A benchmark that returns an option or a result can use '?': a None or an
+// Err fails it.
+bench fn parse_number() -> option[int] {
+  let t = text_of("123456");
+  defer free(t);
+  let v = number(t)?;
+  Some(black_box(v))
+}
+
 fn main() {
   println(sum_to(10));
   println(fill_and_sum(10));

@@ -42,7 +42,18 @@ func (c *checker) untracked(e syntax.Expr, t Ty, parts []string) *diag.Error {
 					return c.freshPart(pos, whole, at, inField, inRec,
 						fmt.Sprintf("its type there is written without indices ('%s'): name the index where the value is held, as in '%s(%s)' with '%s' an index of the holder", tt.Name, tt.Name, p, p))
 				}
-				return diag.Errorf(pos, "'%s' (%s) has no field or index '%s'", at, tt.Name, p)
+				err := diag.Errorf(pos, "'%s' (%s) has no field or index '%s'", at, tt.Name, p)
+				var all []string
+				for _, v := range def.Params[:len(def.Params)-def.Extra] {
+					all = append(all, v.Display)
+				}
+				if len(all) > 0 {
+					err.Note("its indices: %s", strings.Join(all, ", "))
+				}
+				for _, f := range def.Fields {
+					all = append(all, f.Name)
+				}
+				return didYouMean(err, all, p)
 			}
 			if v := scalarOf(f.Ty); ix != nil && i == len(parts)-1 && v != nil && v != static.Term(ix) {
 				return diag.Errorf(pos, "'%s' is unclear: '%s' has an index '%s' and a field '%s' that does not carry it", whole, tt.Name, p, p).

@@ -768,7 +768,7 @@ func (fs *fstate) assignFieldPart(s *syntax.AssignFieldS) bool {
 	def := fs.c.recs.at(r.Name)
 	fd, ok := def.field(base.Field)
 	if !ok {
-		errf(base.Pos, "%s has no field '%s'", r.Name, base.Field)
+		throw(fs.c.noField(base.Pos, r.Name, base.Field, def, false))
 	}
 	fs.fieldVisible(r.Name, base.Field, base.Pos)
 	pt := fs.fieldPlace(fe)

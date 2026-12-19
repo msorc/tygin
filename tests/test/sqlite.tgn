@@ -4,10 +4,10 @@
 import "std/sqlite"
 import "std/text"
 
-// A test body gives a text when something failed that should not have.
-fn done(r: result[bool, text]) {
+// For a test that has files to remove, whether it fails or not.
+fn done(r: result[unit, text]) {
   match r {
-    Ok(v) => expect(v),
+    Ok(_) => {}
     Err(e) => {
       println(e);
       free(e);
@@ -58,7 +58,7 @@ fn remove_files(p: &text(n)) {
   free(shm);
 }
 
-fn values() -> result[bool, sql_error] {
+test fn every_type_of_value() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   db.sql_exec("CREATE TABLE v (i, f, t, b, n, o)")?;
@@ -142,14 +142,10 @@ fn values() -> result[bool, sql_error] {
   expect_eq(q.sql_int(0)?, 0x7fff_ffff_ffff_ffff);
   q.sql_reset();
   expect(fails(q.sql_int(0), SQL_NO_ROW, "no row"));
-  Ok(true)
+  Ok(())
 }
 
-test fn every_type_of_value() {
-  done(values().sql_err_text("values"));
-}
-
-fn big_values() -> result[bool, sql_error] {
+test fn large_blobs() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   db.sql_exec("CREATE TABLE b (x)")?;
@@ -168,14 +164,10 @@ fn big_values() -> result[bool, sql_error] {
   let back = q.sql_blob(0)?;
   expect(back == big);
   free(back);
-  Ok(true)
+  Ok(())
 }
 
-test fn large_blobs() {
-  done(big_values().sql_err_text("big_values"));
-}
-
-fn parameters() -> result[bool, sql_error] {
+test fn parameters_by_position_and_name() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   let q = db.sql_query("SELECT :a, @b, $c, :a", 4)?;
@@ -205,14 +197,10 @@ fn parameters() -> result[bool, sql_error] {
   q.sql_bind_float(2, nan());
   expect(fails(q.sql_step(db), 20, "parameter 2 is NaN"));
   expect(fails(q.sql_step(db), SQL_UNBOUND, "parameter 2 @b"));
-  Ok(true)
+  Ok(())
 }
 
-test fn parameters_by_position_and_name() {
-  done(parameters().sql_err_text("parameters"));
-}
-
-fn constraints() -> result[bool, sql_error] {
+test fn constraint_errors() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   db.sql_exec("CREATE TABLE p (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, n INT CHECK (n > 0)); -- two\nCREATE TABLE c (p INT REFERENCES p (id) ON DELETE CASCADE, k TEXT PRIMARY KEY);")?;
@@ -236,15 +224,11 @@ fn constraints() -> result[bool, sql_error] {
   expect_eq(del.sql_run(db)?, 1);
   expect_eq(del.sql_run(db)?, 0);
   expect_eq(count(db, "SELECT count(*) FROM c")?, 0);
-  Ok(true)
-}
-
-test fn constraint_errors() {
-  done(constraints().sql_err_text("constraints"));
+  Ok(())
 }
 
 // A database that keeps UTF-16 gives UTF-8 all the same.
-fn utf16() -> result[bool, sql_error] {
+test fn utf16_and_returning() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   db.sql_exec("PRAGMA encoding = 'UTF-16'; CREATE TABLE t (x TEXT)")?;
@@ -259,14 +243,10 @@ fn utf16() -> result[bool, sql_error] {
   expect(back == t);
   free(back);
   expect(!add.sql_step(db)?);
-  Ok(true)
+  Ok(())
 }
 
-test fn utf16_and_returning() {
-  done(utf16().sql_err_text("utf16"));
-}
-
-fn bad_sql() -> result[bool, sql_error] {
+test fn wrong_sql() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   expect(fails(db.sql_prepare("SELEC 1"), 1, "near \"SELEC\": syntax error"));
@@ -293,15 +273,11 @@ fn bad_sql() -> result[bool, sql_error] {
   q.sql_bind_text(1, evil);
   q.sql_run(db)?;
   expect_eq(count(db, "SELECT count(*) FROM t")?, 2);
-  Ok(true)
-}
-
-test fn wrong_sql() {
-  done(bad_sql().sql_err_text("bad_sql"));
+  Ok(())
 }
 
 // Adds two rows or none.
-fn add_two(db: &sql_db(d), bad: bool) -> result[bool, sql_error] {
+fn add_two(db: &sql_db(d), bad: bool) -> result[unit, sql_error] {
   let tx = db.sql_begin()?;
   defer free(tx);
   db.sql_exec("INSERT INTO t VALUES (1)")?;
@@ -312,7 +288,7 @@ fn add_two(db: &sql_db(d), bad: bool) -> result[bool, sql_error] {
   tx.sql_commit(db)
 }
 
-fn transactions() -> result[bool, sql_error] {
+test fn transactions_roll_back() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   db.sql_exec("CREATE TABLE t (x INT UNIQUE)")?;
@@ -336,14 +312,10 @@ fn transactions() -> result[bool, sql_error] {
     expect(fails(tx.sql_commit(db), SQL_FOREIGN_KEY, "FOREIGN KEY"));
   }
   expect_eq(count(db, "SELECT count(*) FROM r")?, 0);
-  Ok(true)
+  Ok(())
 }
 
-test fn transactions_roll_back() {
-  done(transactions().sql_err_text("transactions"));
-}
-
-fn files(p: &text(n)) -> result[bool, sql_error] {
+fn files(p: &text(n)) -> result[unit, sql_error] {
   var o = sql_defaults();
   o.create = false;
   expect(fails(sql_open(p, o), SQL_CANTOPEN, "unable to open"));
@@ -385,7 +357,7 @@ test fn file_databases() {
 }
 
 // Two connections to one file: the second writer waits and gives up.
-fn locked(p: &text(n)) -> result[bool, sql_error] {
+fn locked(p: &text(n)) -> result[unit, sql_error] {
   var o = sql_defaults();
   o.busy_ms = 60;
   let a = sql_open(p, o)?;
@@ -419,7 +391,7 @@ fn locked(p: &text(n)) -> result[bool, sql_error] {
   expect_eq(count(a, "SELECT count(*) FROM t")?, 1);
   b.sql_exec("INSERT INTO t VALUES (2)")?;
   expect(fails(a.sql_exec("INSERT INTO t VALUES (3)"), 517, "locked"));
-  Ok(true)
+  Ok(())
 }
 
 test fn a_busy_database() {

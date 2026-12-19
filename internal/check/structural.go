@@ -73,8 +73,11 @@ func (c *checker) fieldSat(t syntax.TypeExpr, b string, seen map[string]bool) (b
 			return false, "str values cannot be compared; use a text and text_eq"
 		}
 		return true, ""
-	case *syntax.TUnit:
-		return false, what("unit")
+	case *syntax.TUnit: // all units are equal, and shown as ()
+		if b == "Ord" {
+			return false, what("unit")
+		}
+		return true, ""
 	case *syntax.TArr:
 		if b == "Ord" {
 			return false, what("an array")

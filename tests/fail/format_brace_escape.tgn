@@ -1,0 +1,5 @@
+// expect: in an f-text, '{{' is one literal '{'
+fn main() {
+  let t = f"\{x";
+  free(t);
+}

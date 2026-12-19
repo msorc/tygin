@@ -638,7 +638,7 @@ fn begin(db: &sql_db(d), sql: str) -> (o: result[sql_tx, sql_error])
 
 // sql_commit makes what the transaction did last. After an error it is still
 // open: free rolls it back.
-pub fn sql_commit(tx: &sql_tx(d), db: &sql_db(d)) -> (o: result[bool, sql_error])
+pub fn sql_commit(tx: &sql_tx(d), db: &sql_db(d)) -> (o: result[unit, sql_error])
   requires tx.open
   ensures o == Ok ==> !tx.open
   ensures o == Err ==> tx.open
@@ -646,5 +646,5 @@ pub fn sql_commit(tx: &sql_tx(d), db: &sql_db(d)) -> (o: result[bool, sql_error]
   sql_exec(db, "COMMIT")?;
   c_tx_done(tx.h);
   tx.open = false;
-  Ok(true)
+  Ok(())
 }

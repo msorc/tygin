@@ -16,9 +16,24 @@ for `read_line` and `parse_int` ([Texts and files](text-and-files.md)).
 A program that declares its own `option` (or `result`, or a variant
 named `Ok`, `Err`, `Some` or `None`) keeps its own, and the built-in one
 is not added. They are ordinary generic enums
-([Generics](generics.md)): `T` and `E` are int, nat, bool, str, float or
-an enum, `None` gets its type from the context, and `option[list]` is
-linear when `list` is.
+([Generics](generics.md)): `T` and `E` are any plain types (numbers, bool,
+str, texts, arrays, enums, records, `unit`), `None` gets its type from the
+context, and `option[list]` is linear when `list` is.
+
+A function that only succeeds or fails has no value to give. Its type is
+`result[unit, E]`, and `()` is the value of `unit`:
+
+```tygin
+enum bad_port { Reserved(port: int) }
+
+fn check_port(p: int) -> result[unit, bad_port] =
+  if p >= 1024 { Ok(()) } else { Err(Reserved(p)) }
+
+fn serve(p: int) -> result[int, bad_port] {
+  check_port(p)?;  // nothing to bind
+  Ok(p)
+}
+```
 
 ## The `?` operator
 
@@ -423,6 +438,10 @@ So:
   (returned, as above), and must be: an `errdefer` alone leaves it
   owned when no `?` returns ("'buf' is used up by this 'errdefer' when
   a '?' returns early, but it is still owned when no '?' does").
+- An `Err` that is the *value* of a branch is a result like any other: no
+  `errdefer` runs there. In `if bad { Err(Late) } else { Ok(t) }` with an
+  `errdefer free(t)` above it, `t` is used up in one branch only; write
+  `Err(Late)?`, which returns early, or free `t` in that branch.
 - `abort`, `todo` and `exit` end the process, so neither `defer` nor
   `errdefer` runs there ([Basics](basics.md#ending-the-program-abort-todo-exit)).
 - The deferred expression must have type `unit`: a value it gives would

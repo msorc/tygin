@@ -1,0 +1,6 @@
+// expect: the pub field 'h' of 'box' has the private type 'hidden'
+enum hidden { A, B }
+
+pub type box {
+  pub h: hidden,
+}

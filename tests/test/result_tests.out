@@ -1,0 +1,15 @@
+ok all_fine
+FAIL fails
+    test 'fails' failed at tests/test/result_tests.tgn:23:1: the test returned Err("bad 0")
+FAIL no_half
+    test 'no_half' failed at tests/test/result_tests.tgn:29:1: the test returned None
+FAIL plain_enum
+    test 'plain_enum' failed at tests/test/result_tests.tgn:35:1: the test returned Err(Closed)
+FAIL owned_enum
+    test 'owned_enum' failed at tests/test/result_tests.tgn:40:1: the test returned Err(Db(4, "dead"))
+FAIL function_error
+    test 'function_error' failed at tests/test/result_tests.tgn:44:1: the test returned Err
+ok owned_value
+FAIL with_task
+    test 'with_task' failed at tests/test/result_tests.tgn:52:1: the test returned Err("bad 0")
+2 passed, 6 failed

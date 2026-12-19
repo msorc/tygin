@@ -307,8 +307,8 @@ tags are compared first, then the payload fields of that variant, deep
 into nested enums, records and arrays (same length, same elements). Ints,
 bools, floats (IEEE, so a NaN is never equal to anything), texts (same
 bytes), arrays of these, and enums and records built from them can be
-compared; `str` (use a text), `unit`, files, connections and function
-values cannot. A [recursive](recursive-types.md) enum is compared in a
+compared, and payloads of type `unit` (all equal); `str` (use a text),
+files, connections and function values cannot. A [recursive](recursive-types.md) enum is compared in a
 loop along its last field of the same type, so a long list takes no stack.
 
 Both sides are only *looked at*: a list, record or other linear value

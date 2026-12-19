@@ -566,13 +566,14 @@ See [Parallel loops](language/parallel.md).
 | `'f' is declared in lib/y.tgn, which this file does not import` | Imports are not transitive: add the import the note names (`visibility_transitive.tgn`) |
 | `'f' is declared in both lib/a.tgn and lib/b.tgn` | Two imported files make `f` visible: import one with `as` and write `m.f` (`visibility_ambiguous.tgn`) |
 | `'f' is also declared in lib/x.tgn, which this file imports` | Rename one, or import `lib/x` with `as` (`import_duplicate.tgn`) |
-| `the pub fn 'f' names the private type 't' in its signature` | Mark the type `pub`, or keep the function private (`visibility_private_type.tgn`) |
+| `the pub fn 'f' names the private type 't' in its signature`, `the pub field 'f' of 't' has the private type 'u'`, the same for a payload of a `pub enum` and a method of a `pub trait` | Mark the type `pub`, or keep the declaration private. A library (no `fn main`) reports them when it is checked itself (`visibility_private_type.tgn`, `visibility_library.tgn`) |
 | `an impl takes no 'pub'` / `a trait's methods take no 'pub'` | Impls and trait methods are visible with their trait and type; write `pub` before each fn of `impl T { .. }` (`pub_impl.tgn`) |
 | `'balance' is a private field of 'account'` | Fields without `pub` are used only in their record's file and `impl` blocks: call the type's functions, or mark the field `pub` (`field_private_read.tgn`) |
 | `unknown function 'f'` with `'f' is in std/vec: add import "std/vec"` | The name is a pub declaration of a std module: add the import the note gives (`unknown_std_import.tgn`). `tygin doc -search WORDS` finds names |
 | `the type of 'x' is not known: 'todo' never gives a value` | `todo`, `abort` and `exit` take their type from the context: write `let x: int = todo(..);` (`todo_type_unknown.tgn`) |
 | `exit needs a status in 0..255` | Test or bound the code first (`exit_range.tgn`) |
-| `unknown function 'f'` with `did you mean 'g'?` | A typo of a visible or std name; the note says which module to import when `g` is in std (`unknown_name_typo.tgn`, `unknown_std_typo.tgn`) |
+| `unknown function 'f'` with `did you mean 'g'?` | A typo, or the name another language has for it (`vec_append` for `vec_push`); the note gives the signature, and the import when `g` is in std (`unknown_name_typo.tgn`, `unknown_std_typo.tgn`, `hint_synonym.tgn`). Fields, variants, types, bounds and modules get it too |
+| `'f' takes 3 argument(s), got 2`, `'f' expects ..., found ...` with `signature: fn f(..)` | Pass what the signature asks for (`arity_signature.tgn`, `argument_signature.tgn`) |
 | `'pub import' takes no 'as'` | A re-export is unqualified; import with `as` without `pub` (`pub_import_as.tgn`) |
 
 ## Runtime messages

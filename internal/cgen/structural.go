@@ -230,6 +230,8 @@ func (g *gen) showStmt(t syntax.TypeExpr, x string) string {
 			return fmt.Sprintf("{ char b_%d[40]; tl_f32_fmt(b_%d, sizeof b_%d, %s); tl_sb_str(sb, b_%d); }", n, n, n, x, n)
 		}
 		return fmt.Sprintf("{ char b_%d[40]; tl_float_fmt(b_%d, sizeof b_%d, %s); tl_sb_str(sb, b_%d); }", n, n, n, x, n)
+	case *syntax.TUnit:
+		return "tl_sb_str(sb, \"()\");"
 	case *syntax.TStr:
 		return fmt.Sprintf("{ const char *s_%d = %s; tl_sb_quoted(sb, s_%d, strlen(s_%d)); }", n, x, n, n)
 	case *syntax.TArr:
@@ -265,6 +267,8 @@ func (g *gen) eqExpr(t syntax.TypeExpr, a, b string) string {
 	switch t := t.(type) {
 	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat, *syntax.TU64, *syntax.TI128:
 		return fmt.Sprintf("((%s) == (%s))", a, b)
+	case *syntax.TUnit:
+		return "1"
 	case *syntax.TArr:
 		return fmt.Sprintf("({ __typeof__(%s) x_%d = %s; __typeof__(%s) y_%d = %s; bool r_%d = x_%d.len == y_%d.len; for (int64_t i_%d = 0; r_%d && i_%d < x_%d.len; i_%d++) r_%d = %s; r_%d; })",
 			a, n, a, b, n, b, n, n, n, n, n, n, n, n, n, g.eqExpr(t.Elem, fmt.Sprintf("x_%d.data[i_%d]", n, n), fmt.Sprintf("y_%d.data[i_%d]", n, n)), n)

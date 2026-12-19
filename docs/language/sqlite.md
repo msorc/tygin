@@ -31,7 +31,8 @@ fn names(db: &sql_db(d), longer: int) -> result[int, sql_error] {
 fn run() -> result[int, text] {
   let db = sql_memory().sql_err_text("opening")?;
   defer free(db);  // closes it, on every path
-  db.sql_exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT UNIQUE)").sql_err_text("making the table")?;
+  db.sql_exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT UNIQUE)")
+    .sql_err_text("making the table")?;
   names(db, 1).sql_err_text("listing the names")
 }
 
@@ -202,7 +203,7 @@ zero bytes included, that stay when the statement goes on.
 import "std/sqlite"
 
 // Both rows or none.
-fn add_pair(db: &sql_db(d), a: int, b: int) -> result[bool, sql_error] {
+fn add_pair(db: &sql_db(d), a: int, b: int) -> result[unit, sql_error] {
   let tx = db.sql_begin()?;
   defer free(tx);  // rolls back, unless it was committed
   let add = db.sql_prepare("INSERT INTO t (x) VALUES (?)")?;

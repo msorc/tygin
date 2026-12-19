@@ -1,0 +1,10 @@
+// expect: did you mean 'vec_push'?
+// Another language's word: names are looked up by what they mean, not only by
+// their letters.
+import "std/vec"
+
+fn main() {
+  var v = vec_empty[T = int]();
+  v = vec_append(v, 1);
+  free(v);
+}

@@ -1,0 +1,9 @@
+// expect: the pub fn 'make' names the private type 'secret' in its signature
+// A library is checked as the files that import it will see it.
+type secret {
+  x: int,
+}
+
+impl secret {
+  pub fn make() -> secret = secret { x: 1 }
+}

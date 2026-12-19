@@ -1,5 +1,5 @@
 # Random programs against the checker (tests/fuzz), with new seeds every
-# night. A failing program is kept as an artifact of the run.
+# night. The log names the seed of a failing program, which makes it again.
 name: fuzz
 
 on:

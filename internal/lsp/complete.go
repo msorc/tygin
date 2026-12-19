@@ -2,12 +2,14 @@ package lsp
 
 import (
 	"encoding/json"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/msorc/tygin/internal/diag"
 	"github.com/msorc/tygin/internal/format"
 	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/names"
 	"github.com/msorc/tygin/internal/syntax"
 )
 
@@ -86,53 +88,6 @@ var completionKeywords = []string{
 	"invariant", "decreases", "requires", "ensures", "writes", "assert", "assume", "ghost", "checked", "trusted", "test", "bench", "convert", "forall", "exists", "opaque", "reveal", "by", "defer", "errdefer",
 	"type", "enum", "impl", "trait", "const", "operator", "Self", "where", "import", "pub", "spawn", "true", "false", "extern", "link", "drop",
 	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "u64", "i128", "str", "float", "f32", "real", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp", "process",
-}
-
-var completionBuiltins = map[string]string{
-	"arr_new": "arr_new(n, v)", "arr_empty": "arr_empty[T = int](cap)", "arr_push": "arr_push(a, x)", "arr_pop": "arr_pop(a)", "try_get": "try_get(a, i)", "try_set": "try_set(a, i, v)", "try_div": "try_div(a, b)", "replace": "replace(a, i, v)", "free": "free(a)", "len": "len(a)", "print": "print(x)", "expect": "expect(cond)", "expect_eq": "expect_eq(a, b)",
-	"println": "println(x)", "read_int": "read_int()", "read_byte": "read_byte()", "channel": "channel[T, n?](capacity)",
-	"send": "send(ch, v)", "recv": "recv(ch)", "clone": "clone[n?](ch)", "close": "close(ch)",
-	"text_of": "text_of(s)", "concat": "concat(a, b)", "append_text": "append_text(t, u)",
-	"append_byte": "append_byte(t, b)", "slice": "slice(a, i, j)", "byte_at": "byte_at(t, i)",
-	"text_to_bytes": "text_to_bytes(t)", "bytes_to_text": "bytes_to_text(a)", "bytes_to_ints": "bytes_to_ints(a)", "ints_to_bytes": "ints_to_bytes(a)",
-	"text_eq": "text_eq(a, b)", "text_cmp": "text_cmp(a, b)", "int_to_text": "int_to_text(x)", "u64_to_text": "u64_to_text(x)", "parse_u64": "parse_u64(t)",
-	"parse_int": "parse_int(t)", "read_line": "read_line()", "read_line_from": "read_line_from(f)",
-	"open_read": "open_read(path)", "open_write": "open_write(path)", "open_append": "open_append(path)",
-	"open_update": "open_update(path)", "open_new": "open_new(path)", "file_perms": "file_perms(path)", "chmod": "chmod(path, mode)",
-	"lock_file": "lock_file(f, exclusive)", "try_lock_file": "try_lock_file(f, exclusive)", "unlock_file": "unlock_file(f)", "write_text": "write_text(f, t)",
-	"close_file": "close_file(f)", "remove_file": "remove_file(path)", "process_id": "process_id()",
-	"arg_count": "arg_count()", "arg": "arg(i)", "get_env": "get_env(name)",
-	"flush": "flush(f)", "listen_tcp": "listen_tcp(host, port)", "accept": "accept(l)",
-	"connect_tcp": "connect_tcp(host, port)", "local_port": "local_port(l)", "read_text": "read_text(c, max)",
-	"close_conn": "close_conn(c)", "close_listener": "close_listener(l)", "close_udp": "close_udp(u)",
-	"spawn_process": "spawn_process(argv, stdin, stdout, stderr)", "spawn_process_with": "spawn_process_with(argv, env, dir, stdin, stdout, stderr)",
-	"wait_process": "wait_process(p)", "kill_process": "kill_process(p, sig)", "watch_signals": "watch_signals(SigInt, SigTerm)",
-	"read_text_within": "read_text_within(c, max, ms)", "write_text_within": "write_text_within(c, x, ms)", "connect_tcp_within": "connect_tcp_within(host, port, ms)", "wait_readable": "wait_readable(h, ms)", "bind_udp": "bind_udp(host, port)",
-	"send_to": "send_to(u, host, port, x)", "recv_from": "recv_from(u, max)", "list_dir": "list_dir(path)", "file_info": "file_info(path)", "file_exists": "file_exists(path)",
-	"write_bytes": "write_bytes(f, a, i, j)", "read_bytes": "read_bytes(f, a, i, j)",
-	"seek_file": "seek_file(f, pos)", "file_pos": "file_pos(f)", "file_size": "file_size(f)",
-	"make_dir": "make_dir(path)", "remove_dir": "remove_dir(path)",
-	"connect_tls": "connect_tls(host, port)", "connect_tls_ca": "connect_tls_ca(host, port, ca)",
-	"listen_tls":       "listen_tls(host, port, cert, key)",
-	"connect_tls_with": "connect_tls_with(host, port, ca, cert, key, alpn, ms)",
-	"listen_tls_with":  "listen_tls_with(host, port, cert, key, client_ca, require, alpn)",
-	"tls_alpn":         "tls_alpn(c)", "tls_peer_verified": "tls_peer_verified(c)",
-	"connect_unix": "connect_unix(path)", "listen_unix": "listen_unix(path)",
-	"set_nodelay": "set_nodelay(c, on)", "set_keepalive": "set_keepalive(c, on)",
-	"sleep_ms": "sleep_ms(ms)", "join": "join(t)", "yield_now": "yield_now()", "to_float": "to_float(i)", "to_int": "to_int(x)", "to_u64": "to_u64(x)", "wrap_u64": "wrap_u64(x)", "to_i128": "to_i128(x)", "real": "real(x)", "same_value": "same_value(a, b)", "sqrt": "sqrt(x)",
-	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
-	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",
-	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "inf": "inf()", "nan": "nan()", "inf_f32": "inf_f32()", "nan_f32": "nan_f32()", "is_nan": "is_nan(x)", "is_finite": "is_finite(x)", "parse_float": "parse_float(t)",
-	"float_to_text": "float_to_text(x)", "to_f32": "to_f32(x)", "parse_f32": "parse_f32(t)", "f32_to_text": "f32_to_text(x)", "now_ms": "now_ms()", "now_ns": "now_ns()",
-	"float_bits": "float_bits(x)", "float_from_bits": "float_from_bits(b)", "f32_bits": "f32_bits(x)", "f32_from_bits": "f32_from_bits(b)", "wall_time_s": "wall_time_s()",
-	"random_int": "random_int(lo, hi)", "random_float": "random_float()", "seed_random": "seed_random(s)", "abort": "abort(msg)", "todo": "todo(why)", "exit": "exit(code)",
-}
-
-func init() {
-	for _, w := range syntax.FixedTypes { // to_u8(x), wrap_u8(x), ...
-		completionBuiltins["to_"+w] = "to_" + w + "(x)"
-		completionBuiltins["wrap_"+w] = "wrap_" + w + "(x)"
-	}
 }
 
 type completionItem struct {
@@ -222,13 +177,8 @@ func complete(res *load.Result, d *document, pos lspPos) []completionItem {
 			}
 		}
 	}
-	names := make([]string, 0, len(completionBuiltins))
-	for n := range completionBuiltins {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	for _, n := range names {
-		add(n, kindFunction, completionBuiltins[n])
+	for _, n := range slices.Sorted(maps.Keys(names.Builtins)) {
+		add(n, kindFunction, names.Builtins[n])
 	}
 	for _, k := range completionKeywords {
 		add(k, kindKeyword, "")

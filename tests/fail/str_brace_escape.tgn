@@ -1,0 +1,4 @@
+// expect: a str has no holes: write '{' alone
+fn main() {
+  println("\{x}");
+}

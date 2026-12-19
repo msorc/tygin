@@ -1,0 +1,8 @@
+// expect: write 'test fn t() -> result[unit, E]'
+fn f(x: int) -> result[int, str] = if x > 0 { Ok(x) } else { Err("low") }
+
+test fn t() {
+  expect_eq(f(1)?, 1);
+}
+
+fn main() {}

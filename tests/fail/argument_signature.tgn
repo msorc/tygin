@@ -1,0 +1,6 @@
+// expect: signature: fn area(w: float, h: float) -> float
+fn area(w: float, h: float) -> float = w * h
+
+fn main() {
+  println(area(2.0, "3"));
+}

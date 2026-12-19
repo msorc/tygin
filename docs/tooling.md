@@ -160,21 +160,32 @@ error: unknown standard library module "vecs"
   = available: bvh, bvhf, bytes, default, deque, files, geom, ... vec3, vec3f
 ```
 
-A name used without its import is repaired where it is made: the error
-names the module that declares it, or the closest name when it is a typo.
+A name used without its import, or a guessed one, is repaired where it is
+made: the error names the module that declares it, or what was probably
+meant, with its signature.
 
 ```
 error: unknown function 'vec_new'
   = 'vec_new' is in std/vec: add import "std/vec"
-error: unknown function 'vc_push'
+    fn vec_new[T: Copy](init: T) -> vec[T](0, 16)
+error: unknown function 'vec_append'
   = did you mean 'vec_push'? it is in std/vec: add import "std/vec"
+    fn vec_push[T: type](v: vec[T](n, c), x: T) -> (r: vec[T](n + 1, _))
 ```
 
 The note covers functions, types, constants, enum variants, traits, spec
-fns and lemmas that a std module declares `pub`; a name that several
-modules declare lists each. A name close to one the file sees, or one
-std declares, gets a `did you mean` (names of up to three letters get
-none). A module imported `as m` already gets `write 'm.name'`.
+fns and lemmas: the file's own, the `pub` ones of its imports, the
+built-ins and what std declares `pub` (a name that several modules
+declare lists each). A typo is found by its letters; another language's
+word by its meaning: `append`, `length`, `contains`, `remove`,
+`toString`, `strings.Split` and the like, with the module's prefix and the
+type of the first argument, so `v.push(x)`, `len(m)` of a map and
+`t.split(..)` find `vec_push`, `map_size` and `text_split`. There are at
+most three suggestions, the best first, and none when nothing is close.
+Unknown fields, variants, types, bounds and modules get the same note. A
+call with the wrong number of arguments, or one of the wrong type, shows
+the function's `signature:`. A module imported `as m` already gets `write
+'m.name'`.
 
 #### Looking up the library: `tygin doc`
 
@@ -284,7 +295,9 @@ requires n <= q`, `in 'first[int]', needed at line 8:11 of the main
 file`).
 
 A file without `fn main` is a library. `tygin check lib.tgn` checks it
-on its own (and says so); `build` and `run` need a `main`. Library
+on its own (and says so), also as the files that import it will see it: a
+`pub` declaration that names a private type is an error there, too
+([visibility](#visibility-pub)). `build` and `run` need a `main`. Library
 files are checked again, as part of the whole program, by everything that
 imports them. [apps/scores.tgn](../apps/scores.tgn) imports
 [apps/lib/ints.tgn](../apps/lib/ints.tgn) and
@@ -395,7 +408,22 @@ fn clamp(x: int, lo: int, hi: int) -> (r: int)
   `if` body may instead break after its first line).
 - A long chain of one operator (`a + b + c`, `p && q && r`) in a
   statement or result is filled onto continuation lines that start with
-  the operator. Other long expressions are not wrapped.
+  the operator.
+- A chain of method calls that is the value of a statement, a result or
+  the body of an arm goes on one line if it fits. Otherwise it is broken
+  before every call; the first call stays with a plain receiver. A
+  trailing `?`, field or index stays with its call. Other long
+  expressions are not wrapped.
+
+```tygin
+fn log_order(out: log_handle, id: int, item: &text) {
+  out.log_info("order received")
+    .log_int("id", id)
+    .log_text("item", item)
+    .log_end();
+}
+```
+
 - Record fields go one per line, with a trailing comma.
 - Comments are kept. A comment on a line of its own stays before the
   declaration, statement, field or arm that follows it. A comment after
@@ -634,8 +662,9 @@ FAIL clamp_outside
 
 What a test is:
 
-- It takes no parameters and returns unit, and has no `requires`,
-  `ensures` or `decreases`. It cannot be called (not from other tests, not
+- It takes no parameters and has no `requires`, `ensures` or `decreases`.
+  It returns unit, or a `result` or an `option`
+  ([below](#tests-that-can-fail-with-)). It cannot be called (not from other tests, not
   as a function value, not with `spawn`); put shared setup in an ordinary
   `fn`.
 - It is verified like any `fn`: indices, bounds, linearity (free what you
@@ -668,6 +697,31 @@ hidden unless `-v`. The other flags (`-j`, `--check-overflow`, `--warn-overflow`
 In this repository, `tests/run.sh` runs `tygin test` on every file of
 `examples/` and `apps/` that has a `test fn`, and on each `tests/test/X.tgn`,
 whose standard output must be `X.out` and exit status `X.code` (default 0).
+
+### Tests that can fail with `?`
+
+A test may return `result[T, E]` or `option[T]`, so that its body can use
+[`?`](language/errors.md#the--operator) and `defer`. `Ok` and `Some` pass,
+whatever they hold; an `Err` or a `None` fails the test, and the error is
+shown, if its type can be printed, and freed. A test has no value to give,
+so its result is mostly `result[unit, E]` and its last expression `Ok(())`:
+
+```tygin
+fn half(x: int) -> result[int, text] =
+  if x % 2 == 0 { Ok(x / 2) } else { Err(f"{x} is odd") }
+
+test fn halves() -> result[unit, text] {
+  expect_eq(half(8)?, 4);
+  let r = half(half(6)?)?;  // Err("3 is odd"): the test ends here
+  expect_eq(r, 1);
+  Ok(())
+}
+```
+
+```text
+FAIL halves
+    test 'halves' failed at file.tgn:4:1: the test returned Err("3 is odd")
+```
 
 ## Benchmarks
 
@@ -714,7 +768,8 @@ cannot disturb another. Inside the process the harness calls the body
 once to warm up, then in batches of `n` calls: `n` starts at 1 and grows
 (by the predicted ratio, at most 100 times per step) until a batch takes
 at least `-time`; that batch is reported. A benchmark is shaped like a
-test: no parameters, no result, no contract, never called, verified like
+test: no parameters, no contract, no result but a `result` or `option` (an
+`Err` or `None` fails it), never called, verified like
 any `fn` (so free what it allocates), not emitted by `run` and `build`,
 and only the root file's benchmarks run. Setup that should not be timed
 has no place yet: everything in the body is timed, so keep it small.

@@ -330,7 +330,7 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 		if t.Idx == nil {
 			return
 		}
-	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TU64, *syntax.TI128:
+	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TU64, *syntax.TI128, *syntax.TUnit:
 		return
 	case *syntax.TFn:
 		// A function type of any kind, with its contract if it has one

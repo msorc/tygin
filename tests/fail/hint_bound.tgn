@@ -1,0 +1,8 @@
+// expect: did you mean 'Shape'?
+trait Shape {
+  fn area(s: &Self) -> int
+}
+
+fn f[T: Shap](s: &T) -> int = 1
+
+fn main() {}

@@ -1,0 +1,4 @@
+// expect: did you mean import "std/vec"?
+import "std/vector"
+
+fn main() {}

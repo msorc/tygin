@@ -30,6 +30,22 @@ fn mean(a: &arr(int, n)) -> float
   to_float(s) / to_float(n)
 }
 
+enum bad_port { NotANumber, Reserved(port: int) }
+
+// What only succeeds or fails has no value to give: result[unit, E], Ok(()).
+fn check_port(p: int) -> result[unit, bad_port] =
+  if p >= 1024 { Ok(()) } else { Err(Reserved(p)) }
+
+fn port_of(t: &text(n)) -> result[int, bad_port] {
+  match parse_int(t) {
+    IsInt(p) => {
+      check_port(p)?;
+      Ok(p)
+    }
+    NotInt => Err(NotANumber),
+  }
+}
+
 fn worker(out: sender[int], k: int) requires -1000 <= k && k <= 1000 {
   send(out, k * k);
   close(out);
@@ -79,4 +95,14 @@ test fn tasks_report() {
   spawn worker(tx, 7);
   expect_eq(recv(rx), 49);
   close(rx);
+}
+
+// A test that returns a result can use '?': an Err fails it and is printed.
+test fn ports_are_read() -> result[unit, bad_port] {
+  let t = text_of("8080");
+  defer free(t);
+  expect_eq(port_of(t)?, 8080);
+  check_port(1024)?;
+  expect_eq(check_port(80), Err[T = unit](Reserved(80)));
+  Ok(())
 }

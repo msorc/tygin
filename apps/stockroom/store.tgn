@@ -289,7 +289,7 @@ fn pens() -> result[sql_db, store_error] {
   Ok(db)
 }
 
-fn expect_pens(db: &sql_db(d), on_hand: int, reserved: int) -> result[bool, store_error] {
+fn expect_pens(db: &sql_db(d), on_hand: int, reserved: int) -> result[unit, store_error] {
   let pen = code(f"PEN")?;
   defer free(pen);
   let i = store_item(db, pen)?;
@@ -297,7 +297,7 @@ fn expect_pens(db: &sql_db(d), on_hand: int, reserved: int) -> result[bool, stor
   expect_eq(i.stock.on_hand, on_hand);
   expect_eq(i.stock.reserved, reserved);
   expect(store_balanced(db)?);
-  Ok(true)
+  Ok(())
 }
 
 // The id of a reservation that was made.
@@ -322,18 +322,7 @@ fn expect_error[T: type](r: result[T, store_error], want: str) {
   }
 }
 
-fn passes(r: result[bool, store_error]) {
-  match r {
-    Ok(v) => expect(v),
-    Err(e) => {
-      println(e);
-      free(e);
-      expect(false);
-    }
-  }
-}
-
-fn reserve_and_settle() -> result[bool, store_error] {
+test fn a_reservation_is_settled_once() -> result[unit, store_error] {
   let db = pens()?;
   defer free(db);
   let a = made(store_reserve(db, some(f"PEN", 6)?))?;
@@ -349,12 +338,8 @@ fn reserve_and_settle() -> result[bool, store_error] {
   expect_pens(db, 4, 0)
 }
 
-test fn a_reservation_is_settled_once() {
-  passes(reserve_and_settle());
-}
-
 // The second write of a reservation fails: the first one goes back.
-fn half_a_reservation() -> result[bool, store_error] {
+test fn a_reservation_is_made_whole_or_not_at_all() -> result[unit, store_error] {
   let db = pens()?;
   defer free(db);
   db.sql_exec("CREATE TRIGGER t BEFORE INSERT ON reservations BEGIN SELECT RAISE(ABORT, 'full'); END")?;
@@ -362,23 +347,15 @@ fn half_a_reservation() -> result[bool, store_error] {
   expect_pens(db, 10, 0)
 }
 
-test fn a_reservation_is_made_whole_or_not_at_all() {
-  passes(half_a_reservation());
-}
-
-fn damaged() -> result[bool, store_error] {
+test fn a_row_that_breaks_the_rule_is_found() -> result[unit, store_error] {
   let db = pens()?;
   defer free(db);
   db.sql_exec("PRAGMA ignore_check_constraints = 1; UPDATE items SET reserved = 11")?;
   expect_error(store_reserve(db, some(f"PEN", 1)?), "the database is damaged: the stock of an item");
-  Ok(true)
+  Ok(())
 }
 
-test fn a_row_that_breaks_the_rule_is_found() {
-  passes(damaged());
-}
-
-fn listed() -> result[bool, store_error] {
+test fn items_are_listed_by_code_in_pages() -> result[unit, store_error] {
   let db = pens()?;
   defer free(db);
   free(store_add_item(db, code(f"INK")?, f"Ink; DROP TABLE items; --")?);
@@ -387,26 +364,18 @@ fn listed() -> result[bool, store_error] {
   defer free(start);
   let all = store_items(db, start, 2)?;
   defer free(all);
-  if vec_len(all) != 2 {
-    Ok(false)
-  } else {
+  expect_eq(vec_len(all), 2);
+  if vec_len(all) == 2 {
     let rest = store_items(db, all.data[1].code.code, 10)?;
     defer free(rest);
-    Ok(vec_len(rest) == 1 && text_is(rest.data[0].code.code, "PEN"))
+    expect(vec_len(rest) == 1 && text_is(rest.data[0].code.code, "PEN"));
   }
+  Ok(())
 }
 
-test fn items_are_listed_by_code_in_pages() {
-  passes(listed());
-}
-
-fn added_twice() -> result[bool, store_error] {
+test fn a_code_is_taken_once() -> result[unit, store_error] {
   let db = pens()?;
   defer free(db);
   expect_error(store_add_item(db, code(f"PEN")?, f"Another pen"), "there is an item with this code already");
   expect_pens(db, 10, 0)
-}
-
-test fn a_code_is_taken_once() {
-  passes(added_twice());
 }

@@ -921,6 +921,12 @@ type FnDecl struct {
 	// Bench marks 'bench fn' (which is also a Test: verified, uncallable,
 	// not part of the program): run by 'tygin bench' (docs/tooling.md).
 	Bench bool
+	// ShowErr is set (by the checker) on a Test that returns a result
+	// whose error can be printed.
+	ShowErr bool
+	// ErrDefers are the body's 'errdefer's, which desugaring removes from
+	// it (set by the checker, for its messages; check/defer.go).
+	ErrDefers []*DeferS
 	// Set on an instance of a generic function, made by the checker.
 	CName   string   // C name, unique per instance
 	InstPos diag.Pos // the call that first needed it

@@ -1,4 +1,4 @@
-// expect: the contents of 'u.host' are not tracked
+// expect: the bytes of the text 'u.host' cannot be named here
 type url { host: text }
 
 fn f(u: &url) requires len(u.host) > 0 && u.host[0] == 47 {}

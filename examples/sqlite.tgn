@@ -129,7 +129,7 @@ fn sample(db: &sql_db(d)) -> result[int, sql_error] {
   add_account(db, bob, 50)
 }
 
-fn run() -> result[bool, text] {
+fn run() -> result[unit, text] {
   let db = sql_memory().sql_err_text("opening the database")?;
   defer free(db);
   sample(db).sql_err_text("making the accounts")?;
@@ -154,7 +154,7 @@ fn run() -> result[bool, text] {
   for i in 0..vec_len(all) {
     println(f"{all.data[i].id}: {all.data[i].owner} has {all.data[i].cents}");
   }
-  Ok(true)
+  Ok(())
 }
 
 fn main() {
@@ -169,20 +169,10 @@ fn main() {
 
 // ---- Tests ----
 
-fn ok(r: result[bool, sql_error]) {
-  match r {
-    Ok(v) => expect(v),
-    Err(e) => {
-      println(sql_error_text(e));
-      expect(false);
-    }
-  }
-}
-
 fn has(db: &sql_db(d), id: int, cents: int) -> result[bool, sql_error] =
   Ok(balance(db, id)? == Some(cents))
 
-fn transfer_whole_or_not() -> result[bool, sql_error] {
+test fn a_transfer_happens_whole_or_not_at_all() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   sample(db)?;
@@ -208,20 +198,18 @@ fn transfer_whole_or_not() -> result[bool, sql_error] {
       TooLittle(_) => expect(false),
     }
   }
-  Ok(has(db, 1, 700)? && has(db, 2, 350)?)
+  expect(has(db, 1, 700)? && has(db, 2, 350)?);
+  Ok(())
 }
 
-test fn a_transfer_happens_whole_or_not_at_all() {
-  ok(transfer_whole_or_not());
-}
-
-fn note_round_trip() -> result[bool, sql_error] {
+test fn an_empty_note_is_not_a_missing_one() -> result[unit, sql_error] {
   let db = sql_memory()?;
   defer free(db);
   sample(db)?;
   db.sql_exec("UPDATE accounts SET note = '' WHERE id = 2")?;
   let all = accounts_from(db, 0)?;
   defer free(all);
+  expect_eq(vec_len(all), 2);
   if vec_len(all) == 2 {
     match all.data[0].note { Some(_) => expect(false), None => {} }
     match all.data[1].note {
@@ -229,9 +217,5 @@ fn note_round_trip() -> result[bool, sql_error] {
       None => expect(false),
     }
   }
-  Ok(vec_len(all) == 2)
-}
-
-test fn an_empty_note_is_not_a_missing_one() {
-  ok(note_round_trip());
+  Ok(())
 }

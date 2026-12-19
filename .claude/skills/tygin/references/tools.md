@@ -55,9 +55,11 @@ bench fn halves() {
 ```
 
 - A test prints `ok name` or `FAIL name`; `tygin test` exits 1 on a failure. It
-  takes no parameters, returns unit, cannot be called, and is verified like any
+  takes no parameters, cannot be called, and is verified like any
   fn: free what it allocates. `run` and `build` ignore tests; `main` is
-  optional for `tygin test`.
+  optional for `tygin test`. It returns unit, or a `result`/`option` so that it
+  can use `?`: `test fn t() -> result[unit, E] { .. Ok(()) }`; an `Err` or
+  `None` fails it, and the error is printed.
 - `expect_eq(got, want)` compares ints, bools, floats, strs, enums and records;
   two texts: `expect(text_eq(a, b))`, with a literal `expect(text_is(a, "x"))`.
 - Test what the solver cannot know: floats, `extern fn` results, input, and

@@ -763,5 +763,5 @@ See [Tooling](tooling.md) and [Packages](packages.md).
   `x.f` is a field by name only. The embedded standard library has no
   definition link (set `TYGIN_STD` to get one).
 - The formatter does not wrap long expressions other than chains of one
-  binary operator, and moves comments inside an expression to the end of
+  binary operator and chains of method calls, and moves comments inside an expression to the end of
   its line.

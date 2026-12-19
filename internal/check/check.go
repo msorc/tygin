@@ -1087,6 +1087,9 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 			return a.Line < b.Line || (a.Line == b.Line && a.Col < b.Col)
 		})
 	}()
+	if d.Test && d.Ret != nil {
+		c.testShows(sig) // testing.go
+	}
 	fs.implFits(sig) // an impl's method refines its trait's (traits.go)
 	fs.vars = append(fs.vars, sig.Statics...)
 	for _, h := range sig.Hyps {

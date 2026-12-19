@@ -139,7 +139,7 @@ func (p *parser) fmtLit(t Token) Expr {
 		case c == '\\':
 			b, ok := unescape(raw[i+1])
 			if !ok {
-				panic(bail{badEscape(at(i), raw[i+1])})
+				panic(bail{badEscape(at(i), raw[i+1], true)})
 			}
 			lit.WriteByte(b)
 			i += 2

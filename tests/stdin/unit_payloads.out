@@ -1,0 +1,13 @@
+holder { x: 1, u: () }
+true
+A(())
+true
+((), 3)
+two
+oops { why: "no 0" }
+Some(Ok(()))
+3
+Some(())
+Ok(())
+1
+Ok(())

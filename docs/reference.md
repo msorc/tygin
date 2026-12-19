@@ -31,7 +31,7 @@ ordinary names):
 | `trait` | `trait Name: Super { fn m(x: &Self) -> int }` | a user-defined bound, with optional supertraits ([Traits](language/traits.md)) |
 | `for` (in `impl`) | `impl Hash for point { ... }`, `impl[T: Hash] Hash for option[T]` | an impl of a trait for a type, or a generic impl ([Traits](language/traits.md#generic-impls)) |
 | `dyn` | `dyn Shape` (a type), `dyn Shape(x)` (packs `x`) | a trait object: some type with an impl, methods dispatched at run time ([Traits](language/traits.md#trait-objects)) |
-| `test` | `test fn name() { ... }` | a test run by `tygin test` ([Testing](tooling.md#testing)) |
+| `test` | `test fn name() { ... }`, `test fn name() -> result[unit, E] { ... }` | a test (that can use `?`) run by `tygin test` ([Testing](tooling.md#testing)) |
 | `bench` | `bench fn name() { ... }` | a benchmark run by `tygin bench` ([Benchmarks](tooling.md#benchmarks)) |
 | `checked` | `checked fn f(...)`; `checked` alone at the top of a file | unproved indices, divisors, `match` coverage, overflow, shift amounts, built-in bounds, plain callee `requires`, `to_` conversions and fixed-width stores become runtime checks; the file line makes every `fn` of the file checked ([Gradual](language/gradual.md)) |
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
@@ -84,7 +84,7 @@ Comments are `// ...` and `/* ... */`.
 | `f32` | IEEE single (C `float`), its own type (never mixed with `float`); the same model with binary32 rounding | [f32](language/floats.md#f32-32-bit-floats) |
 | `real` | an exact real number, in proofs only (parameters and results of spec fns, lemmas, axioms) | [Floats](language/floats.md#exact-values-real) |
 | `str` | string literal, copyable | [Basics](language/basics.md) |
-| `unit` | no value (`()`) | [Basics](language/basics.md) |
+| `unit` | no value (`()`); as a payload, `result[unit, E]` with `Ok(())` | [Basics](language/basics.md) |
 | `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, f32, str, a fixed-width int, an enum, also a linear one, a record or `text`); without a length: any length | [Arrays](language/arrays.md) |
 | `&T` | a borrow (parameters, function types) | [Arrays](language/arrays.md#borrowing) |
 | `text(n)`, `text` | linear owned byte string of length `n` | [Texts](language/text-and-files.md) |
@@ -190,7 +190,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `decreases a, b` | lexicographic measure | [Proofs](language/proofs.md#lexicographic-measures) |
 | `checked fn`, `trusted fn` | runtime checks where proofs fail (indices, divisors, `match`, overflow, built-in bounds, plain callee `requires`, conversions, fixed-width stores); unproved own contract | [Gradual](language/gradual.md) |
 | `convert fn f(e: E1) -> E2 = ..` | how `?` turns an `Err(e)` of type `E1` into one of type `E2`; one per pair, no `requires` | [Errors](language/errors.md#converting-errors) |
-| `test fn t() { .. }` | a test | [Testing](tooling.md#testing) |
+| `test fn t() { .. }`, `test fn t() -> result[unit, E] { .. }` | a test; one that returns a `result` or an `option` can use `?` and fails on `Err` and `None` | [Testing](tooling.md#testing) |
 | `bench fn b() { .. }` | a benchmark (same shape as a test) | [Benchmarks](tooling.md#benchmarks) |
 | `lemma l(..) requires P ensures Q { .. }` | a proved, erased fact; called like a function | [Proofs](language/proofs.md#lemmas) |
 | `axiom a(..) requires P ensures Q` | a trusted fact | [Proofs](language/proofs.md#axioms) |

@@ -100,10 +100,11 @@ fn one_int(db: &sql_db(d), sql: str) -> result[int, sql_error] {
   if q.sql_step(db)? { q.sql_int(0) } else { Ok(0) }
 }
 
-fn run(path: &text(n)) -> result[bool, text] {
+fn run(path: &text(n)) -> result[unit, text] {
   let db = sql_open(path, options()).sql_err_text("opening")?;
   defer free(db);
-  db.sql_exec("CREATE TABLE events (source INT, what TEXT); CREATE TABLE counter (n INT); INSERT INTO counter VALUES (0)").sql_err_text("making the tables")?;
+  db.sql_exec("CREATE TABLE events (source INT, what TEXT); CREATE TABLE counter (n INT); INSERT INTO counter VALUES (0)")
+    .sql_err_text("making the tables")?;
 
   let (tx, rx) = channel[T = event](16);
   let own = sql_open(path, options());
@@ -129,10 +130,11 @@ fn run(path: &text(n)) -> result[bool, text] {
   finish("added by a", join(a));
   finish("added by b", join(b));
   finish("added by c", join(c));
-  let events = one_int(db, "SELECT count(*) FROM events WHERE source < 4").sql_err_text("counting")?;
+  let events = one_int(db, "SELECT count(*) FROM events WHERE source < 4")
+    .sql_err_text("counting")?;
   let n = one_int(db, "SELECT n FROM counter").sql_err_text("counting")?;
   println(f"{events} events, counter {n}");
-  Ok(true)
+  Ok(())
 }
 
 fn finish(what: str, r: result[int, text]) {

@@ -444,6 +444,9 @@ func (s *Server) diagnose(ctx context.Context, d *document) (out []diagnostic, r
 	}
 	library := !hasMain(res.Root.Prog)
 	errs, info := check.CheckWithInfo(res.Prog, s.solver)
+	if library {
+		errs = append(errs, res.Interface...)
+	}
 	for _, e := range errs {
 		if library && strings.Contains(e.Msg, "program has no 'fn main()'") {
 			continue // a library file: checked through its importers

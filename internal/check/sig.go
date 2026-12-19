@@ -16,6 +16,7 @@ import (
 // meaning at this instance of a generic (opaque.go).
 type fail struct {
 	err    *diag.Error
+	isText bool // set with opaque: a text, whose bytes have no static value here
 	opaque bool
 }
 
@@ -53,6 +54,8 @@ type sym struct {
 	// In an instance of a generic, a clause that needs either is
 	// dropped (opaque.go).
 	opaque, opaqueVal bool
+	// isText is set with opaque on a text held by a record.
+	isText bool
 	// call converts a call of a runtime function that has a static
 	// meaning: the standard hash (hashspec.go).
 	call func(e *syntax.CallE, look lookupFn, implicit implicitFn) static.Term
@@ -170,6 +173,8 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				throwIf(true, rowsStatic(e.Pos, e.Name)) // opaque: dropped in an instance
 			case s.arrData != nil:
 				return s.arrData // the contents, e.g. for sorted(a) or a == old(a)
+			case s.isText:
+				throwIf(true, fieldBytes(e.Pos, e.Name, "len("+e.Name+")"))
 			case s.arrLen != nil || s.opaque:
 				throwIf(s.opaque, diag.Errorf(e.Pos, "'%s' is an array; in a static expression write len(%s) for its length", e.Name, e.Name))
 			case s.chanLeft != nil:
@@ -458,9 +463,21 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	return nil
 }
 
+// fieldBytes is the error for the bytes of a text held by a record: only
+// its length is known to proofs.
+func fieldBytes(pos diag.Pos, name, length string) *diag.Error {
+	return diag.Errorf(pos, "the bytes of the text '%s' cannot be named here: proofs know only the length of a text that a record holds", name).
+		Note("its length is known: %s", length).
+		Note("to state a fact about every byte, hold them as 'arr(int, n)': an invariant can speak about its elements").
+		Note("or check it where the value is made, in a function of its 'impl' (only they can build one): 'fn make(t: text(n)) -> T requires t[0] == 65', or a test that gives an Err")
+}
+
 // contentsOf is the contents of the array f, the field place e shown as
 // name; an array known by its length only is an error.
 func contentsOf(f sym, e syntax.Expr, name string) static.Term {
+	if f.arrData == nil && f.isText {
+		throwIf(true, fieldBytes(e.Info().Pos, name, "len("+describe(e)+")"))
+	}
 	if f.arrData == nil {
 		throwIf(true, diag.Errorf(e.Info().Pos, "the contents of '%s' are not tracked (only int, bool, float and simple-enum arrays have contents)", name).
 			Note("its length is known: len(%s)", describe(e)))

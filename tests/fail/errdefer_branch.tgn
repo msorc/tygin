@@ -1,0 +1,9 @@
+// expect: the 'errdefer' on line 5 runs only where a '?' returns early
+// An Err that is the value of a branch is no early return.
+fn f(bad: bool) -> result[text, int] {
+  let t = text_of("x");
+  errdefer free(t);
+  if bad { Err(1) } else { Ok(t) }
+}
+
+fn main() {}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/format"
 	"github.com/msorc/tygin/internal/static"
 	"github.com/msorc/tygin/internal/syntax"
 )
@@ -41,8 +42,10 @@ func (c *checker) staticSort(sp syntax.StaticParam) (static.Sort, *EnumDef) {
 	}
 	ed, ok := c.enums.get(sp.Sort)
 	if !ok {
-		throw(diag.Errorf(sp.Pos, "unknown sort '%s' for index '%s'; use int, bool or an enum declared earlier", sp.Sort, sp.Name).
-			Note("for a type parameter write '%s: type', or give it bounds: Eq, Ord, Copy, Show", sp.Name))
+		err := diag.Errorf(sp.Pos, "unknown sort '%s' for index '%s'; use int, bool or an enum declared earlier", sp.Sort, sp.Name).
+			Note("for a type parameter write '%s: type', or give it bounds: Eq, Ord, Copy, Show", sp.Name)
+		err.Ask = &diag.Ask{Name: sp.Sort, Kind: "bound", Args: -1} // 'T: Ordered'
+		throw(err)
 	}
 	if !ed.Tagged {
 		errf(sp.Pos, "'%s' has its own indices, so it cannot be used as a sort; only enums like 'enum State { A, B }' can", sp.Sort)
@@ -400,6 +403,8 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 		}
 	case *syntax.TStr:
 		fd.Ty = TyStr{}
+	case *syntax.TUnit: // result[unit, E]: Ok(()) carries nothing
+		fd.Ty = TyUnit{}
 	case *syntax.TFloat:
 		fd.Ty = TyFloat{W32: t.W32}
 	case *syntax.TU64:
@@ -884,7 +889,16 @@ func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, 
 		if len(v.Fields) == 0 {
 			errf(pos, "variant '%s' has no fields; write just '%s'", v.Name, v.Name)
 		}
-		errf(pos, "variant '%s' takes %d field(s), got %d", v.Name, len(v.Fields), len(args))
+		err := diag.Errorf(pos, "variant '%s' takes %d field(s), got %d", v.Name, len(v.Fields), len(args))
+		for _, vd := range def.Decl.Variants {
+			if vd.Name == v.Name {
+				err = err.Note("its fields: %s", format.Variant(vd))
+			}
+		}
+		if _, unit := v.Fields[0].Ty.(TyUnit); len(args) == 0 && (unit || len(def.Decl.TypeParams) > 0) && len(v.Fields) == 1 {
+			err = err.Note("for a payload of type unit write %s(())", baseName(v.Name))
+		}
+		throw(err)
 	}
 	m := map[string]static.Term{}
 	if len(sargs) > 0 && def.Tagged {
@@ -1048,8 +1062,8 @@ func (fs *fstate) branches(bs []branch, note string) ([]Ty, []deadKind) {
 						Note("an 'errdefer' runs only at the early return of a '?': on success, use '%s' up too (return it, hand it on or free it), or write 'defer' to free it at every exit", x.name))
 					continue
 				}
-				fs.report(fs.c.archLinear(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
-					Note("%s", note), x.ty))
+				fs.report(fs.errdeferNote(fs.c.archLinear(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
+					Note("%s", note), x.ty), x))
 			}
 		}
 	}
@@ -1269,7 +1283,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 		} else {
 			v = def.variant(arm.Variant)
 			if v == nil {
-				throw(diag.Errorf(arm.Pos, "'%s' is not a variant of %s", arm.Variant, def.Name).
+				throw(noVariant(arm.Pos, arm.Variant, def).
 					Note("%s has: %s (use '_' for a catch-all arm)", def.Name, strings.Join(def.names(), ", ")))
 			}
 			if covered[v.Tag] {
