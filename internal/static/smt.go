@@ -1049,7 +1049,7 @@ func openGoal(vars []*Var, goal Term) ([]*Var, Term) {
 	for _, v := range free {
 		fresh = append(fresh, v)
 	}
-	sort.Slice(fresh, func(i, j int) bool { return fresh[i].ID < fresh[j].ID })
+	sort.Slice(fresh, func(i, j int) bool { return IDLess(fresh[i].ID, fresh[j].ID) })
 	return append(append([]*Var(nil), vars...), fresh...), goal
 }
 

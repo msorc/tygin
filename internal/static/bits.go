@@ -215,10 +215,44 @@ func bandSMT(x, y Term) string {
 		return maskSMT(y.SMT(), c)
 	}
 	a, b := x.SMT(), y.SMT()
-	if b < a {
+	if IDLess(b, a) {
 		a, b = b, a
 	}
 	return fmt.Sprintf("(tg_band %s %s)", a, b)
+}
+
+// IDLess orders SMT texts (and variable IDs) with the numbers in them
+// compared as numbers. Variables are numbered by one counter that checks
+// running in parallel share: which numbers a function gets varies from
+// run to run, but a variable made later always gets a larger one. As
+// plain strings x9 and x10 would swap when they become x10 and x11, and
+// the query would not be a function of the program.
+func IDLess(a, b string) bool {
+	digit := func(c byte) bool { return '0' <= c && c <= '9' }
+	for a != "" && b != "" {
+		if !digit(a[0]) || !digit(b[0]) {
+			if a[0] != b[0] {
+				return a[0] < b[0]
+			}
+			a, b = a[1:], b[1:]
+			continue
+		}
+		i, j := 0, 0
+		for i < len(a) && digit(a[i]) {
+			i++
+		}
+		for j < len(b) && digit(b[j]) {
+			j++
+		}
+		if i != j { // no leading zeros: the longer number is larger
+			return i < j
+		}
+		if a[:i] != b[:j] {
+			return a[:i] < b[:j]
+		}
+		a, b = a[i:], b[j:]
+	}
+	return len(a) < len(b)
 }
 
 // maskSMT is x & m for a literal m.
@@ -322,7 +356,7 @@ func bitSupport(ts []Term) (decls, facts []string) {
 					band = true
 					if !mentions(t, bound) {
 						a, b := t.Args[0].SMT(), t.Args[1].SMT()
-						if b < a {
+						if IDLess(b, a) {
 							a, b = b, a
 						}
 						pairs[a+"\x00"+b] = [2]string{a, b}
@@ -364,7 +398,7 @@ func bitSupport(ts []Term) (decls, facts []string) {
 	for k := range pairs {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	sort.Slice(keys, func(i, j int) bool { return IDLess(keys[i], keys[j]) })
 	for _, k := range keys {
 		p := pairs[k]
 		facts = append(facts, bandFacts(p[0], p[1])...)

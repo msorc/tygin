@@ -397,7 +397,7 @@ func (s *Solver) bitRetry(vars []*Var, hyps []Term, goal Term, r Result, m map[s
 	case Valid:
 		// Valid if the facts imply the conditions.
 		conds := append([]Term(nil), e.conds...)
-		sort.Slice(conds, func(i, j int) bool { return conds[i].SMT() < conds[j].SMT() })
+		sort.Slice(conds, func(i, j int) bool { return IDLess(conds[i].SMT(), conds[j].SMT()) })
 		c := And(conds...)
 		r3, _, err := s.check(vars, hyps, c, 0)
 		if err == nil && r3 != Valid {

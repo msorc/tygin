@@ -707,7 +707,7 @@ func (s *Sig) poisonClause(e syntax.Expr) {
 	for _, v := range vars {
 		s.Partial.req = append(s.Partial.req, v)
 	}
-	sort.Slice(s.Partial.req, func(i, j int) bool { return s.Partial.req[i].ID < s.Partial.req[j].ID })
+	sort.Slice(s.Partial.req, func(i, j int) bool { return static.IDLess(s.Partial.req[i].ID, s.Partial.req[j].ID) })
 }
 
 // resultNamedNote explains an unknown 'result' in the 'ensures' of a

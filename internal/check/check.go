@@ -986,7 +986,7 @@ func formatModel(goal static.Term, model map[string]string) []diag.Value {
 	for id := range vs {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
+	sort.Slice(ids, func(i, j int) bool { return static.IDLess(ids[i], ids[j]) })
 	for _, id := range ids {
 		v := vs[id]
 		val, ok := model[id]
