@@ -1,0 +1,45 @@
+{
+  "task": "rle",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:12:21Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 11,
+  "tool_calls": {
+    "Bash": 8,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "this temporary text would be leaked; bind it with 'let' first",
+    "text 'd' is never freed",
+    "'text_eq' expects a text, found a str literal",
+    "'text_eq' expects a text, found a str literal",
+    "'text_eq' expects a text, found a str literal"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 22,
+    "cache_read": 402801,
+    "cache_write": 43500,
+    "output": 3877
+  },
+  "cost_usd": 0.2530941,
+  "wall_seconds": 39.223802771
+}

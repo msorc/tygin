@@ -1,0 +1,42 @@
+// A small bank: each line of the input is a request in JSON, and each line of
+// the output the answer to it.
+import "book"
+import "request"
+import "std/json"
+import "std/vec"
+
+// The answer to a request that says nothing that can be done.
+fn refusal(errs: vec[text]) -> json {
+  var l = JNil;
+  for i in 0..vec_len(errs) rev {
+    l = JCons(JStr(slice(errs.data[i], 0, len(errs.data[i]))), l);
+  }
+  free(errs);
+  JObj(JFCons(text_of("ok"), JBool(false), JFCons(text_of("errors"), JArr(l), JFNil)))
+}
+
+fn main() {
+  var b = book_new();
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        let answer = match parse_request(t) {
+          Err(errs) => refusal(errs),
+          Ok(r) => {
+            let (a, b2) = book_run(b, r);
+            b = b2;
+            a
+          }
+        };
+        free(t);
+        println(json_to_text(answer));
+        json_free(answer);
+      }
+    }
+  }
+  free(b);
+}

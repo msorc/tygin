@@ -1,0 +1,46 @@
+{
+  "task": "config",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:32:24Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 12,
+    "Edit": 2,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": [
+    "expected an expression, found '\u0026'",
+    "len(...) in a static expression needs an array or a counted channel endpoint"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 36,
+    "cache_read": 934900,
+    "cache_write": 60756,
+    "output": 14470
+  },
+  "cost_usd": 0.028738800000000005,
+  "wall_seconds": 115.378949711
+}

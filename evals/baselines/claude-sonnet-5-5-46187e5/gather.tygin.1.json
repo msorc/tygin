@@ -1,0 +1,42 @@
+{
+  "task": "gather",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:07:45Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 7,
+  "tool_calls": {
+    "Bash": 4,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 2,
+  "check_errors": [
+    "cannot show this loop terminates"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 14,
+    "cache_read": 194963,
+    "cache_write": 38502,
+    "output": 1651
+  },
+  "cost_usd": 0.1900423,
+  "wall_seconds": 17.672275056
+}

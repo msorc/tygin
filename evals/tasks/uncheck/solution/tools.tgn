@@ -1,0 +1,220 @@
+// Tools for comparing, packing and selecting.
+
+const MAX_LEN = 1_000_000_000
+
+fn min2(a: int, b: int) -> (r: int) ensures r == (if b < a { b } else { a }) =
+  if b < a { b } else { a }
+
+// Whether the first k bytes of the texts are the same.
+pub spec fn same_start(a: arr(int), b: arr(int), k: int) -> bool =
+  forall i :: 0 <= i && i < k ==> a[i] == b[i]
+
+// The least number of bytes to insert, delete or change to make b of a. Row i
+// of the table is for the first i bytes of a; only one row is kept.
+pub fn edit_distance(a: &text(n), b: &text(m)) -> (r: int)
+  requires n <= 1_000_000_000 && m <= 1_000_000_000
+  ensures n - m <= r && m - n <= r && (r <= n || r <= m)
+  ensures (r == 0) == (n == m && same_start(a, b, n))
+{
+  let row = arr_new(m + 1, 0);
+  for j in 0..m + 1 invariant forall x :: 0 <= x && x < j ==> row[x] == x {
+    row[j] = j;
+  }
+  for i in 0..n
+    invariant forall x :: 0 <= x && x <= m ==> i - x <= row[x] && x - i <= row[x] && (row[x] <= i || row[x] <= x)
+    invariant i <= m ==> (row[i] == 0) == same_start(a, b, i)
+  {
+    var diagonal = row[0];
+    row[0] = i + 1;
+    for j in 0..m
+      invariant forall x :: 0 <= x && x <= j ==> i + 1 - x <= row[x] && x - i - 1 <= row[x] && (row[x] <= i + 1 || row[x] <= x)
+      invariant forall x :: j < x && x <= m ==> i - x <= row[x] && x - i <= row[x] && (row[x] <= i || row[x] <= x)
+      invariant i - j <= diagonal && j - i <= diagonal && (diagonal <= i || diagonal <= j)
+      invariant j < i && i <= m ==> (row[i] == 0) == same_start(a, b, i)
+      invariant j == i ==> (diagonal == 0) == same_start(a, b, i)
+      invariant j > i ==> (row[i + 1] == 0) == same_start(a, b, i + 1)
+    {
+      let same = if a[i] == b[j] { 0 } else { 1 };
+      let best = min2(diagonal + same, min2(row[j], row[j + 1]) + 1);
+      diagonal = row[j + 1];
+      row[j + 1] = best;
+    }
+  }
+  let r = row[m];
+  free(row);
+  r
+}
+
+// The packed form is a list of pieces: a byte c < 128 and then c + 1 bytes to
+// copy, or a byte c >= 128 and then a distance d of 2 bytes, low byte first:
+// c - 125 bytes from d bytes back in the output, which may reach into
+// themselves.
+
+fn literals(out: text(k), t: &text(n), from: int, to: int) -> (r: text)
+  requires 0 <= from && from <= to && to <= n
+  ensures len(r) == k + to - from + (to - from + 127) / 128
+{
+  var r = out;
+  for i in from..to invariant len(r) == k + i - from + (i - from + 127) / 128 {
+    if (i - from) % 128 == 0 {
+      r = append_byte(r, min2(to - i, 128) - 1);
+    }
+    r = append_byte(r, t[i]);
+  }
+  r
+}
+
+fn slot(t: &text(n), i: int) -> (r: int)
+  requires 0 <= i && i + 3 <= n
+  ensures 0 <= r && r < 4096
+= (t[i] * 31 + t[i + 1] * 17 + t[i + 2] * 1021) % 4096
+
+pub fn lz_pack(t: &text(n)) -> (r: text)
+  requires n <= 1_000_000_000
+  ensures 4 * len(r) <= 5 * n + 3
+{
+  let last = arr_new(4096, -1);  // the last place with each hash of 3 bytes
+  var out = text_of("");
+  var i = 0;
+  var from = 0;  // what is not written yet starts here
+  while i < n
+    invariant 0 <= from && from <= i && i <= n && 4 * len(out) <= 5 * from
+    invariant forall x :: 0 <= x && x < 4096 ==> -1 <= last[x] && last[x] < i
+    decreases n - i
+  {
+    var length = 0;
+    var back = 0;
+    if i + 3 <= n {
+      let h = slot(t, i);
+      let p = last[h];
+      last[h] = i;
+      if p >= 0 && i - p <= 65535 {
+        back = i - p;
+        while length < 130 && i + length < n && t[p + length] == t[i + length]
+          invariant 0 <= length && length <= 130 && i + length <= n
+          decreases n - length
+        {
+          length += 1;
+        }
+      }
+    }
+    if length >= 3 {
+      out = literals(out, t, from, i);
+      out = append_byte(append_byte(append_byte(out, length + 125), back % 256), back / 256);
+      i += length;
+      from = i;
+    } else {
+      i += 1;
+    }
+  }
+  free(last);
+  literals(out, t, from, n)
+}
+
+// The text that was packed, or None if t is not a packed text or stands for
+// more than max bytes.
+pub fn lz_unpack(t: &text(n), max: int) -> (r: option[text])
+  requires n <= 1_000_000_000 && 0 <= max && max <= 1_000_000_000
+  ensures r == Some ==> len(r.value) <= max
+{
+  var out = text_of("");
+  var i = 0;
+  var ok = true;
+  while ok && i < n
+    invariant 0 <= i && i <= n && len(out) <= max
+    decreases n - i, if ok { 1 } else { 0 }
+  {
+    let c = byte_at(t, i);
+    if c < 128 {
+      let end = i + c + 2;
+      if end > n || len(out) + c + 1 > max {
+        ok = false;
+      } else {
+        let before = len(out);
+        for j in i + 1..end invariant len(out) == before + j - (i + 1) {
+          out = append_byte(out, t[j]);
+        }
+        i = end;
+      }
+    } else if i + 3 > n {
+      ok = false;
+    } else {
+      let d = t[i + 1] + 256 * t[i + 2];
+      let before = len(out);
+      if d == 0 || d > before || before + c - 125 > max {
+        ok = false;
+      } else {
+        for j in 0..c - 125 invariant len(out) == before + j {
+          let b = byte_at(out, before + j - d);
+          out = append_byte(out, b);
+        }
+        i += 3;
+      }
+    }
+  }
+  if ok {
+    Some(out)
+  } else {
+    free(out);
+    None
+  }
+}
+
+// Rearranges a so that a[k] is what it would be if a were sorted, nothing
+// before it is greater and nothing after it is less; gives a[k].
+pub fn select_kth(a: &arr(int, n), k: int) -> (r: int)
+  requires 0 <= k && k < n && n <= 1_000_000_000
+  ensures r == a[k]
+  ensures forall i :: 0 <= i && i < k ==> a[i] <= r
+  ensures forall i :: k < i && i < n ==> r <= a[i]
+{
+  var lo = 0;
+  var hi = n;
+  while hi - lo > 1
+    invariant 0 <= lo && lo <= k && k < hi && hi <= n
+    invariant forall x, y :: 0 <= x && x < lo && lo <= y && y < n ==> a[x] <= a[y]
+    invariant forall x, y :: 0 <= x && x < hi && hi <= y && y < n ==> a[x] <= a[y]
+    decreases hi - lo
+  {
+    let pivot = a[lo + (hi - lo) / 2];
+    // a[lo..i) is less than the pivot, a[i..j) equal, a[g..hi) greater.
+    var i = lo;
+    var j = lo;
+    var g = hi;
+    ghost var at = lo + (hi - lo) / 2;  // where the pivot is, until j meets it
+    while j < g
+      invariant lo <= i && i <= j && j <= g && g <= hi
+      invariant i < j || j <= at && at < g && a[at] == pivot
+      invariant forall x :: lo <= x && x < i ==> a[x] < pivot
+      invariant forall x :: i <= x && x < j ==> a[x] == pivot
+      invariant forall x :: g <= x && x < hi ==> a[x] > pivot
+      invariant forall x, y :: 0 <= x && x < lo && lo <= y && y < n ==> a[x] <= a[y]
+      invariant forall x, y :: 0 <= x && x < hi && hi <= y && y < n ==> a[x] <= a[y]
+      decreases g - j
+    {
+      let x = a[j];
+      if x < pivot {
+        a[j] = a[i];
+        a[i] = x;
+        i += 1;
+        j += 1;
+      } else if x > pivot {
+        g -= 1;
+        a[j] = a[g];
+        a[g] = x;
+        ghost at = if at == g { j } else { at };
+      } else {
+        j += 1;
+      }
+    }
+    if k < i {
+      hi = i;
+    } else if k >= g {
+      lo = g;
+    } else {
+      lo = k;
+      hi = k + 1;
+    }
+  }
+  a[k]
+}

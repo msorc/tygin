@@ -1,0 +1,42 @@
+{
+  "task": "prove_partition",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:12:09Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 6,
+  "tool_calls": {
+    "Bash": 1,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 1,
+  "check_errors": null,
+  "first_ok": true,
+  "tokens": {
+    "input": 8,
+    "cache_read": 64040,
+    "cache_write": 35312,
+    "output": 1396
+  },
+  "cost_usd": 0.161628,
+  "wall_seconds": 11.357969135
+}

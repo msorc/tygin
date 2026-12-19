@@ -1,0 +1,700 @@
+{"op": "transfer", "from": 3, "to": 1, "amount": "10.64", "note": "x"}
+{"op": "history", "account": 8, "last": 5}
+{"op": "capture", "hold": 0, "to": 8, "amount": "13.20"}
+{"op": "deposit", "account": 2, "amount": "16.75"}
+{"op": "deposit", "account": 2, "amount": "29.37"}
+{"op": "deposit", "account": 7, "amount": "28.11"}
+{"op": "capture", "hold": 0, "to": 5}
+{"op": "open", "name": "n12", "limit": "28.00"}
+{"op": "history", "account": 6, "last": 4}
+{"op": "deposit", "account": 2, "amount": "30.76"}
+{"op": "open", "name": "n10", "limit": "6.25"}
+{"op": "transfer", "from": 3, "to": 1, "amount": "16.10", "note": "x"}
+{"op": "hold", "account": 2, "amount": "12.24"}
+{"op": "hold", "account": 9, "amount": "4.22"}
+{"op": "history", "account": 1, "last": 1}
+{"op": "withdraw", "account": 3, "amount": "23.34"}
+{"op": "capture", "hold": 0, "to": 2, "amount": "12.30"}
+{"op": "deposit", "account": 6, "amount": "27.86"}
+{"op": "hold", "account": 2, "amount": "27.44"}
+{"op": "deposit", "account": 6, "amount": "14.26"}
+{"op": "transfer", "from": 1, "to": 6, "amount": "0.55", "note": ""}
+{"op": "deposit", "account": 6, "amount": "26.11"}
+{"op": "withdraw", "account": 1, "amount": "0.48"}
+{"op": "capture", "hold": 0, "to": 6, "amount": "7.72"}
+{"op": "capture", "hold": 0, "to": 2, "amount": "12.65"}
+{"op": "transfer", "from": 6, "to": 5, "amount": "5.88", "note": "x"}
+{"op": "open", "name": "n3", "limit": "8.21"}
+{"op": "accounts"}
+{"op": "hold", "account": 0, "amount": "14.26"}
+{"op": "capture", "hold": 0, "to": 6}
+{"op": "transfer", "from": 2, "to": 5, "amount": "22.15", "note": ""}
+{"op": "transfer", "from": 7, "to": 3, "amount": "21.91", "note": "x"}
+{"op": "capture", "hold": 0, "to": 6}
+{"op": "open", "name": "n9", "limit": "4.22"}
+{"op": "capture", "hold": 0, "to": 12, "amount": "27.01"}
+{"op": "deposit", "account": 7, "amount": "2.22"}
+{"op": "hold", "account": 5, "amount": "17.08"}
+{"op": "close", "account": 9}
+{"op": "history", "account": 2, "last": 6}
+{"op": "hold", "account": 2, "amount": "23.28"}
+{"op": "capture", "hold": 4, "to": 7}
+{"op": "transfer", "from": 1, "to": 1, "amount": "11.31", "note": "x"}
+{"op": "deposit", "account": 8, "amount": "28.31"}
+{"op": "open", "name": "n10", "limit": "2.78"}
+{"op": "open", "name": "n7", "limit": "13.75"}
+{"op": "deposit", "account": 3, "amount": "2.08"}
+{"op": "open", "name": "n10", "limit": "15.70"}
+{"op": "hold", "account": 12, "amount": "2.42"}
+{"op": "deposit", "account": 8, "amount": "30.57"}
+{"op": "hold", "account": 8, "amount": "26.17"}
+{"op": "deposit", "account": 4, "amount": "14.99"}
+{"op": "deposit", "account": 2, "amount": "3.06"}
+{"op": "deposit", "account": 2, "amount": "11.13"}
+{"op": "capture", "hold": 0, "to": 4}
+{"op": "hold", "account": 5, "amount": "24.66"}
+{"op": "capture", "hold": 6, "to": 1, "amount": "16.53"}
+{"op": "deposit", "account": 6, "amount": "19.28"}
+{"op": "hold", "account": 3, "amount": "9.04"}
+{"op": "release", "hold": 2}
+{"op": "capture", "hold": 0, "to": 1, "amount": "29.38"}
+{"op": "close", "account": 5}
+{"op": "transfer", "from": 6, "to": 6, "amount": "28.51", "note": "x"}
+{"op": "deposit", "account": 8, "amount": "14.78"}
+{"op": "history", "account": 7, "last": 2}
+{"op": "withdraw", "account": 1, "amount": "5.40"}
+{"op": "hold", "account": 6, "amount": "21.17"}
+{"op": "close", "account": 7}
+{"op": "close", "account": 7}
+{"op": "deposit", "account": 6, "amount": "2.02"}
+{"op": "hold", "account": 4, "amount": "27.93"}
+{"op": "withdraw", "account": 2, "amount": "14.91"}
+{"op": "open", "name": "n9", "limit": "6.09"}
+{"op": "deposit", "account": 6, "amount": "1.11"}
+{"op": "deposit", "account": 2, "amount": "16.51"}
+{"op": "hold", "account": 3, "amount": "16.88"}
+{"op": "transfer", "from": 4, "to": 7, "amount": "18.23", "note": ""}
+{"op": "hold", "account": 10, "amount": "28.02"}
+{"op": "withdraw", "account": 7, "amount": "29.96"}
+{"op": "deposit", "account": 8, "amount": "15.87"}
+{"op": "accounts"}
+{"op": "deposit", "account": 6, "amount": "23.76"}
+{"op": "deposit", "account": 6, "amount": "0.74"}
+{"op": "deposit", "account": 2, "amount": "14.17"}
+{"op": "transfer", "from": 3, "to": 4, "amount": "16.25", "note": "x"}
+{"op": "open", "name": "n9", "limit": "1.99"}
+{"op": "capture", "hold": 2, "to": 6, "amount": "12.59"}
+{"op": "transfer", "from": 4, "to": 3, "amount": "30.75", "note": ""}
+{"op": "history", "account": 4, "last": 4}
+{"op": "close", "account": 1}
+{"op": "history", "account": 4, "last": 2}
+{"op": "open", "name": "n12", "limit": "27.75"}
+{"op": "hold", "account": 6, "amount": "9.90"}
+{"op": "deposit", "account": 1, "amount": "2.51"}
+{"op": "release", "hold": 6}
+{"op": "transfer", "from": 1, "to": 3, "amount": "28.73", "note": ""}
+{"op": "hold", "account": 7, "amount": "27.96"}
+{"op": "capture", "hold": 0, "to": 7}
+{"op": "accounts"}
+{"op": "deposit", "account": 3, "amount": "26.85"}
+{"op": "hold", "account": 7, "amount": "16.33"}
+{"op": "withdraw", "account": 6, "amount": "17.01"}
+{"op": "accounts"}
+{"op": "capture", "hold": 0, "to": 5, "amount": "3.26"}
+{"op": "history", "account": 2, "last": 3}
+{"op": "withdraw", "account": 3, "amount": "21.81"}
+{"op": "transfer", "from": 6, "to": 3, "amount": "17.87", "note": ""}
+{"op": "deposit", "account": 2, "amount": "1.26"}
+{"op": "open", "name": "n12", "limit": "14.45"}
+{"op": "transfer", "from": 2, "to": 6, "amount": "22.54", "note": ""}
+{"op": "deposit", "account": 7, "amount": "11.89"}
+{"op": "hold", "account": 6, "amount": "23.65"}
+{"op": "hold", "account": 3, "amount": "17.40"}
+{"op": "withdraw", "account": 7, "amount": "25.68"}
+{"op": "transfer", "from": 1, "to": 4, "amount": "13.33", "note": "x"}
+{"op": "transfer", "from": 12, "to": 3, "amount": "2.82", "note": ""}
+{"op": "capture", "hold": 1, "to": 8}
+{"op": "transfer", "from": 4, "to": 8, "amount": "5.77", "note": ""}
+{"op": "deposit", "account": 2, "amount": "18.73"}
+{"op": "open", "name": "n8", "limit": "19.13"}
+{"op": "transfer", "from": 3, "to": 2, "amount": "16.67", "note": "x"}
+{"op": "deposit", "account": 3, "amount": "6.39"}
+{"op": "transfer", "from": 8, "to": 6, "amount": "21.64", "note": "x"}
+{"op": "deposit", "account": 8, "amount": "26.11"}
+{"op": "deposit", "account": 6, "amount": "2.61"}
+{"op": "deposit", "account": 3, "amount": "20.62"}
+{"op": "capture", "hold": 3, "to": 2, "amount": "0.90"}
+{"op": "withdraw", "account": 2, "amount": "27.72"}
+{"op": "capture", "hold": 0, "to": 5}
+{"op": "history", "account": 8, "last": 5}
+{"op": "close", "account": 6}
+{"op": "capture", "hold": 9, "to": 6, "amount": "10.42"}
+{"op": "transfer", "from": 6, "to": 5, "amount": "29.12", "note": "x"}
+{"op": "withdraw", "account": 6, "amount": "25.60"}
+{"op": "deposit", "account": 8, "amount": "9.48"}
+{"op": "transfer", "from": 3, "to": 2, "amount": "18.08", "note": ""}
+{"op": "deposit", "account": 5, "amount": "0.61"}
+{"op": "history", "account": 8, "last": 6}
+{"op": "deposit", "account": 5, "amount": "29.12"}
+{"op": "deposit", "account": 3, "amount": "8.80"}
+{"op": "transfer", "from": 4, "to": 4, "amount": "13.91", "note": "x"}
+{"op": "transfer", "from": 2, "to": 3, "amount": "23.94", "note": ""}
+{"op": "capture", "hold": 2, "to": 3}
+{"op": "deposit", "account": 7, "amount": "12.69"}
+{"op": "history", "account": 4, "last": 3}
+{"op": "release", "hold": 8}
+{"op": "transfer", "from": 2, "to": 1, "amount": "11.72", "note": "x"}
+{"op": "close", "account": 8}
+{"op": "hold", "account": 1, "amount": "20.57"}
+{"op": "withdraw", "account": 3, "amount": "11.08"}
+{"op": "withdraw", "account": 3, "amount": "12.15"}
+{"op": "open", "name": "n10", "limit": "4.02"}
+{"op": "capture", "hold": 10, "to": 7}
+{"op": "capture", "hold": 1, "to": 8}
+{"op": "deposit", "account": 3, "amount": "4.61"}
+{"op": "hold", "account": 1, "amount": "18.74"}
+{"op": "hold", "account": 1, "amount": "7.61"}
+{"op": "history", "account": 6, "last": 3}
+{"op": "deposit", "account": 1, "amount": "23.30"}
+{"op": "release", "hold": 10}
+{"op": "open", "name": "n7", "limit": "22.00"}
+{"op": "capture", "hold": 13, "to": 1, "amount": "26.24"}
+{"op": "withdraw", "account": 5, "amount": "17.09"}
+{"op": "transfer", "from": 4, "to": 4, "amount": "2.12", "note": ""}
+{"op": "deposit", "account": 10, "amount": "5.91"}
+{"op": "hold", "account": 6, "amount": "3.70"}
+{"op": "history", "account": 5, "last": 2}
+{"op": "deposit", "account": 2, "amount": "27.18"}
+{"op": "capture", "hold": 2, "to": 4, "amount": "18.30"}
+{"op": "deposit", "account": 7, "amount": "0.90"}
+{"op": "hold", "account": 3, "amount": "6.18"}
+{"op": "hold", "account": 8, "amount": "17.59"}
+{"op": "withdraw", "account": 8, "amount": "18.63"}
+{"op": "deposit", "account": 5, "amount": "14.07"}
+{"op": "transfer", "from": 8, "to": 2, "amount": "13.47", "note": ""}
+{"op": "transfer", "from": 1, "to": 6, "amount": "2.32", "note": "x"}
+{"op": "deposit", "account": 7, "amount": "6.50"}
+{"op": "deposit", "account": 6, "amount": "11.19"}
+{"op": "deposit", "account": 1, "amount": "10.92"}
+{"op": "history", "account": 8, "last": 4}
+{"op": "hold", "account": 1, "amount": "23.42"}
+{"op": "deposit", "account": 8, "amount": "8.07"}
+{"op": "close", "account": 8}
+{"op": "deposit", "account": 7, "amount": "1.26"}
+{"op": "transfer", "from": 7, "to": 2, "amount": "29.66", "note": "x"}
+{"op": "transfer", "from": 7, "to": 7, "amount": "5.06", "note": "x"}
+{"op": "transfer", "from": 1, "to": 7, "amount": "10.83", "note": "x"}
+{"op": "open", "name": "n4", "limit": "7.15"}
+{"op": "close", "account": 7}
+{"op": "hold", "account": 6, "amount": "15.84"}
+{"op": "hold", "account": 6, "amount": "28.49"}
+{"op": "deposit", "account": 6, "amount": "28.14"}
+{"op": "close", "account": 9}
+{"op": "withdraw", "account": 4, "amount": "12.26"}
+{"op": "hold", "account": 6, "amount": "17.43"}
+{"op": "deposit", "account": 12, "amount": "1.57"}
+{"op": "transfer", "from": 2, "to": 4, "amount": "18.17", "note": "x"}
+{"op": "hold", "account": 6, "amount": "29.07"}
+{"op": "deposit", "account": 3, "amount": "28.01"}
+{"op": "open", "name": "n4", "limit": "16.29"}
+{"op": "capture", "hold": 7, "to": 7}
+{"op": "deposit", "account": 7, "amount": "1.92"}
+{"op": "capture", "hold": 5, "to": 8}
+{"op": "transfer", "from": 1, "to": 4, "amount": "2.83", "note": ""}
+{"op": "close", "account": 5}
+{"op": "deposit", "account": 1, "amount": "24.59"}
+{"op": "capture", "hold": 7, "to": 2, "amount": "12.31"}
+{"op": "deposit", "account": 6, "amount": "21.01"}
+{"op": "hold", "account": 1, "amount": "20.68"}
+{"op": "release", "hold": 17}
+{"op": "hold", "account": 6, "amount": "2.42"}
+{"op": "open", "name": "n1", "limit": "29.82"}
+{"op": "deposit", "account": 1, "amount": "12.77"}
+{"op": "capture", "hold": 9, "to": 1}
+{"op": "deposit", "account": 2, "amount": "24.70"}
+{"op": "open", "name": "n4", "limit": "28.67"}
+{"op": "transfer", "from": 1, "to": 1, "amount": "30.01", "note": ""}
+{"op": "release", "hold": 13}
+{"op": "hold", "account": 7, "amount": "23.09"}
+{"op": "history", "account": 9, "last": 1}
+{"op": "history", "account": 2, "last": 1}
+{"op": "capture", "hold": 6, "to": 2, "amount": "19.25"}
+{"op": "accounts"}
+{"op": "open", "name": "n6", "limit": "2.24"}
+{"op": "transfer", "from": 1, "to": 6, "amount": "30.38", "note": "x"}
+{"op": "capture", "hold": 12, "to": 6, "amount": "2.44"}
+{"op": "accounts"}
+{"op": "transfer", "from": 3, "to": 3, "amount": "14.19", "note": "x"}
+{"op": "transfer", "from": 4, "to": 2, "amount": "8.62", "note": ""}
+{"op": "deposit", "account": 7, "amount": "24.03"}
+{"op": "transfer", "from": 4, "to": 2, "amount": "23.11", "note": ""}
+{"op": "transfer", "from": 12, "to": 5, "amount": "10.75", "note": ""}
+{"op": "deposit", "account": 1, "amount": "2.63"}
+{"op": "capture", "hold": 8, "to": 6, "amount": "21.90"}
+{"op": "transfer", "from": 5, "to": 3, "amount": "24.67", "note": "x"}
+{"op": "capture", "hold": 4, "to": 7}
+{"op": "history", "account": 3, "last": 6}
+{"op": "capture", "hold": 18, "to": 8, "amount": "4.18"}
+{"op": "withdraw", "account": 1, "amount": "16.54"}
+{"op": "deposit", "account": 7, "amount": "7.52"}
+{"op": "hold", "account": 4, "amount": "17.06"}
+{"op": "open", "name": "n9", "limit": "28.91"}
+{"op": "deposit", "account": 8, "amount": "1.04"}
+{"op": "capture", "hold": 9, "to": 3, "amount": "26.13"}
+{"op": "withdraw", "account": 5, "amount": "0.86"}
+{"op": "deposit", "account": 2, "amount": "22.48"}
+{"op": "deposit", "account": 4, "amount": "28.41"}
+{"op": "hold", "account": 8, "amount": "11.55"}
+{"op": "release", "hold": 11}
+{"op": "hold", "account": 6, "amount": "23.51"}
+{"op": "accounts"}
+{"op": "hold", "account": 6, "amount": "8.18"}
+{"op": "history", "account": 3, "last": 4}
+{"op": "withdraw", "account": 9, "amount": "5.73"}
+{"op": "hold", "account": 1, "amount": "8.73"}
+{"op": "deposit", "account": 1, "amount": "13.27"}
+{"op": "release", "hold": 15}
+{"op": "deposit", "account": 8, "amount": "14.29"}
+{"op": "deposit", "account": 8, "amount": "11.59"}
+{"op": "hold", "account": 12, "amount": "19.43"}
+{"op": "release", "hold": 15}
+{"op": "history", "account": 7, "last": 5}
+{"op": "hold", "account": 8, "amount": "21.81"}
+{"op": "history", "account": 4, "last": 6}
+{"op": "hold", "account": 2, "amount": "15.84"}
+{"op": "deposit", "account": 6, "amount": "0.42"}
+{"op": "deposit", "account": 4, "amount": "9.96"}
+{"op": "hold", "account": 1, "amount": "21.29"}
+{"op": "release", "hold": 22}
+{"op": "transfer", "from": 8, "to": 7, "amount": "28.73", "note": ""}
+{"op": "transfer", "from": 1, "to": 8, "amount": "2.14", "note": "x"}
+{"op": "capture", "hold": 21, "to": 4}
+{"op": "deposit", "account": 4, "amount": "20.32"}
+{"op": "close", "account": 6}
+{"op": "hold", "account": 6, "amount": "10.83"}
+{"op": "deposit", "account": 3, "amount": "1.52"}
+{"op": "history", "account": 2, "last": 3}
+{"op": "capture", "hold": 17, "to": 3}
+{"op": "hold", "account": 6, "amount": "28.99"}
+{"op": "hold", "account": 2, "amount": "27.80"}
+{"op": "capture", "hold": 14, "to": 7, "amount": "7.47"}
+{"op": "capture", "hold": 16, "to": 5}
+{"op": "release", "hold": 14}
+{"op": "deposit", "account": 5, "amount": "27.55"}
+{"op": "hold", "account": 1, "amount": "5.92"}
+{"op": "deposit", "account": 8, "amount": "22.56"}
+{"op": "transfer", "from": 1, "to": 3, "amount": "9.73", "note": ""}
+{"op": "open", "name": "n1", "limit": "29.52"}
+{"op": "transfer", "from": 2, "to": 5, "amount": "30.39", "note": ""}
+{"op": "open", "name": "n10", "limit": "4.69"}
+{"op": "release", "hold": 25}
+{"op": "hold", "account": 7, "amount": "29.54"}
+{"op": "deposit", "account": 3, "amount": "21.50"}
+{"op": "close", "account": 5}
+{"op": "release", "hold": 11}
+{"op": "open", "name": "n2", "limit": "30.70"}
+{"op": "hold", "account": 5, "amount": "7.06"}
+{"op": "hold", "account": 3, "amount": "23.15"}
+{"op": "accounts"}
+{"op": "hold", "account": 7, "amount": "1.15"}
+{"op": "deposit", "account": 6, "amount": "20.25"}
+{"op": "deposit", "account": 6, "amount": "15.85"}
+{"op": "transfer", "from": 2, "to": 7, "amount": "22.32", "note": ""}
+{"op": "hold", "account": 4, "amount": "24.16"}
+{"op": "transfer", "from": 6, "to": 8, "amount": "8.99", "note": "x"}
+{"op": "hold", "account": 3, "amount": "30.51"}
+{"op": "deposit", "account": 3, "amount": "29.31"}
+{"op": "release", "hold": 21}
+{"op": "withdraw", "account": 1, "amount": "11.30"}
+{"op": "hold", "account": 6, "amount": "18.62"}
+{"op": "capture", "hold": 15, "to": 3}
+{"op": "history", "account": 5, "last": 3}
+{"op": "history", "account": 7, "last": 4}
+{"op": "transfer", "from": 4, "to": 1, "amount": "21.97", "note": "x"}
+{"op": "transfer", "from": 8, "to": 1, "amount": "17.58", "note": "x"}
+{"op": "deposit", "account": 5, "amount": "29.01"}
+{"op": "deposit", "account": 2, "amount": "7.80"}
+{"op": "deposit", "account": 4, "amount": "16.96"}
+{"op": "hold", "account": 4, "amount": "3.48"}
+{"op": "hold", "account": 6, "amount": "5.51"}
+{"op": "history", "account": 2, "last": 2}
+{"op": "deposit", "account": 6, "amount": "18.06"}
+{"op": "withdraw", "account": 5, "amount": "27.76"}
+{"op": "hold", "account": 6, "amount": "20.52"}
+{"op": "open", "name": "n12", "limit": "26.56"}
+{"op": "transfer", "from": 3, "to": 4, "amount": "4.34", "note": ""}
+{"op": "hold", "account": 6, "amount": "23.19"}
+{"op": "hold", "account": 1, "amount": "10.10"}
+{"op": "hold", "account": 3, "amount": "6.78"}
+{"op": "deposit", "account": 7, "amount": "11.14"}
+{"op": "deposit", "account": 1, "amount": "11.60"}
+{"op": "transfer", "from": 6, "to": 6, "amount": "27.76", "note": "x"}
+{"op": "transfer", "from": 8, "to": 5, "amount": "28.03", "note": "x"}
+{"op": "capture", "hold": 24, "to": 3, "amount": "11.90"}
+{"op": "transfer", "from": 7, "to": 4, "amount": "15.42", "note": ""}
+{"op": "history", "account": 7, "last": 5}
+{"op": "transfer", "from": 6, "to": 2, "amount": "26.51", "note": "x"}
+{"op": "open", "name": "n12", "limit": "15.91"}
+{"op": "hold", "account": 2, "amount": "28.24"}
+{"op": "capture", "hold": 31, "to": 3}
+{"op": "hold", "account": 2, "amount": "5.66"}
+{"op": "hold", "account": 5, "amount": "14.71"}
+{"op": "deposit", "account": 6, "amount": "6.61"}
+{"op": "hold", "account": 3, "amount": "17.30"}
+{"op": "deposit", "account": 4, "amount": "30.20"}
+{"op": "transfer", "from": 5, "to": 3, "amount": "22.29", "note": "x"}
+{"op": "capture", "hold": 33, "to": 2, "amount": "23.61"}
+{"op": "withdraw", "account": 2, "amount": "1.80"}
+{"op": "open", "name": "n9", "limit": "11.54"}
+{"op": "hold", "account": 4, "amount": "28.74"}
+{"op": "capture", "hold": 27, "to": 8}
+{"op": "withdraw", "account": 4, "amount": "21.66"}
+{"op": "transfer", "from": 6, "to": 6, "amount": "6.45", "note": "x"}
+{"op": "accounts"}
+{"op": "deposit", "account": 7, "amount": "28.21"}
+{"op": "deposit", "account": 8, "amount": "13.04"}
+{"op": "withdraw", "account": 12, "amount": "27.98"}
+{"op": "history", "account": 4, "last": 6}
+{"op": "deposit", "account": 6, "amount": "9.75"}
+{"op": "transfer", "from": 1, "to": 1, "amount": "12.56", "note": "x"}
+{"op": "capture", "hold": 25, "to": 4}
+{"op": "capture", "hold": 27, "to": 6}
+{"op": "deposit", "account": 3, "amount": "30.95"}
+{"op": "transfer", "from": 1, "to": 1, "amount": "4.29", "note": "x"}
+{"op": "deposit", "account": 3, "amount": "27.52"}
+{"op": "release", "hold": 27}
+{"op": "withdraw", "account": 3, "amount": "17.39"}
+{"op": "deposit", "account": 1, "amount": "24.05"}
+{"op": "hold", "account": 4, "amount": "15.58"}
+{"op": "history", "account": 3, "last": 6}
+{"op": "capture", "hold": 27, "to": 2, "amount": "14.26"}
+{"op": "history", "account": 8, "last": 1}
+{"op": "capture", "hold": 23, "to": 6}
+{"op": "withdraw", "account": 5, "amount": "22.09"}
+{"op": "hold", "account": 3, "amount": "18.67"}
+{"op": "deposit", "account": 5, "amount": "9.84"}
+{"op": "capture", "hold": 30, "to": 2, "amount": "12.48"}
+{"op": "transfer", "from": 8, "to": 4, "amount": "26.05", "note": "x"}
+{"op": "deposit", "account": 3, "amount": "22.45"}
+{"op": "accounts"}
+{"op": "deposit", "account": 8, "amount": "11.59"}
+{"op": "hold", "account": 6, "amount": "24.86"}
+{"op": "hold", "account": 6, "amount": "11.47"}
+{"op": "hold", "account": 8, "amount": "22.94"}
+{"op": "transfer", "from": 1, "to": 6, "amount": "28.09", "note": ""}
+{"op": "hold", "account": 5, "amount": "21.86"}
+{"op": "deposit", "account": 8, "amount": "26.92"}
+{"op": "close", "account": 5}
+{"op": "hold", "account": 1, "amount": "18.53"}
+{"op": "capture", "hold": 24, "to": 8, "amount": "5.90"}
+{"op": "hold", "account": 6, "amount": "20.03"}
+{"op": "capture", "hold": 28, "to": 5, "amount": "26.62"}
+{"op": "hold", "account": 1, "amount": "5.99"}
+{"op": "deposit", "account": 4, "amount": "6.66"}
+{"op": "withdraw", "account": 2, "amount": "2.64"}
+{"op": "transfer", "from": 7, "to": 4, "amount": "4.43", "note": "x"}
+{"op": "withdraw", "account": 6, "amount": "28.06"}
+{"op": "transfer", "from": 1, "to": 9, "amount": "27.14", "note": "x"}
+{"op": "history", "account": 8, "last": 4}
+{"op": "deposit", "account": 6, "amount": "17.42"}
+{"op": "withdraw", "account": 7, "amount": "22.61"}
+{"op": "transfer", "from": 4, "to": 1, "amount": "21.80", "note": "x"}
+{"op": "deposit", "account": 2, "amount": "29.71"}
+{"op": "close", "account": 3}
+{"op": "transfer", "from": 8, "to": 7, "amount": "28.66", "note": "x"}
+{"op": "transfer", "from": 8, "to": 8, "amount": "13.10", "note": ""}
+{"op": "deposit", "account": 2, "amount": "1.43"}
+{"op": "transfer", "from": 2, "to": 5, "amount": "1.38", "note": "x"}
+{"op": "transfer", "from": 4, "to": 4, "amount": "5.01", "note": ""}
+{"op": "history", "account": 12, "last": 2}
+{"op": "history", "account": 1, "last": 5}
+{"op": "deposit", "account": 5, "amount": "22.98"}
+{"op": "deposit", "account": 3, "amount": "21.44"}
+{"op": "hold", "account": 4, "amount": "16.32"}
+{"op": "capture", "hold": 38, "to": 9}
+{"op": "transfer", "from": 8, "to": 8, "amount": "12.05", "note": "x"}
+{"op": "withdraw", "account": 1, "amount": "11.67"}
+{"op": "deposit", "account": 8, "amount": "29.99"}
+{"op": "history", "account": 1, "last": 6}
+{"op": "deposit", "account": 5, "amount": "24.80"}
+{"op": "deposit", "account": 4, "amount": "30.42"}
+{"op": "history", "account": 5, "last": 1}
+{"op": "deposit", "account": 1, "amount": "12.66"}
+{"op": "transfer", "from": 3, "to": 8, "amount": "9.52", "note": ""}
+{"op": "hold", "account": 3, "amount": "27.78"}
+{"op": "deposit", "account": 2, "amount": "24.35"}
+{"op": "history", "account": 8, "last": 6}
+{"op": "release", "hold": 35}
+{"op": "history", "account": 7, "last": 5}
+{"op": "withdraw", "account": 2, "amount": "23.37"}
+{"op": "transfer", "from": 1, "to": 10, "amount": "21.72", "note": "x"}
+{"op": "hold", "account": 7, "amount": "17.67"}
+{"op": "withdraw", "account": 7, "amount": "30.58"}
+{"op": "hold", "account": 8, "amount": "27.52"}
+{"op": "hold", "account": 6, "amount": "30.41"}
+{"op": "history", "account": 2, "last": 6}
+{"op": "release", "hold": 41}
+{"op": "hold", "account": 1, "amount": "13.52"}
+{"op": "capture", "hold": 32, "to": 5}
+{"op": "history", "account": 8, "last": 6}
+{"op": "hold", "account": 2, "amount": "1.91"}
+{"op": "release", "hold": 28}
+{"op": "withdraw", "account": 1, "amount": "24.68"}
+{"op": "transfer", "from": 1, "to": 3, "amount": "28.38", "note": ""}
+{"op": "open", "name": "n10", "limit": "12.83"}
+{"op": "accounts"}
+{"op": "deposit", "account": 8, "amount": "9.44"}
+{"op": "deposit", "account": 6, "amount": "17.76"}
+{"op": "hold", "account": 5, "amount": "12.10"}
+{"op": "transfer", "from": 2, "to": 7, "amount": "2.66", "note": ""}
+{"op": "transfer", "from": 3, "to": 7, "amount": "13.47", "note": ""}
+{"op": "accounts"}
+{"op": "hold", "account": 2, "amount": "28.09"}
+{"op": "release", "hold": 40}
+{"op": "history", "account": 2, "last": 1}
+{"op": "capture", "hold": 30, "to": 7}
+{"op": "release", "hold": 35}
+{"op": "withdraw", "account": 2, "amount": "1.07"}
+{"op": "deposit", "account": 8, "amount": "21.64"}
+{"op": "close", "account": 5}
+{"op": "withdraw", "account": 2, "amount": "25.35"}
+{"op": "transfer", "from": 5, "to": 7, "amount": "24.50", "note": "x"}
+{"op": "deposit", "account": 2, "amount": "24.84"}
+{"op": "hold", "account": 6, "amount": "27.37"}
+{"op": "deposit", "account": 6, "amount": "1.45"}
+{"op": "deposit", "account": 3, "amount": "24.68"}
+{"op": "hold", "account": 2, "amount": "0.37"}
+{"op": "hold", "account": 2, "amount": "13.52"}
+{"op": "transfer", "from": 6, "to": 6, "amount": "21.29", "note": "x"}
+{"op": "capture", "hold": 33, "to": 8}
+{"op": "open", "name": "n8", "limit": "17.04"}
+{"op": "deposit", "account": 8, "amount": "24.41"}
+{"op": "hold", "account": 4, "amount": "30.56"}
+{"op": "deposit", "account": 3, "amount": "22.70"}
+{"op": "deposit", "account": 3, "amount": "3.96"}
+{"op": "close", "account": 2}
+{"op": "deposit", "account": 2, "amount": "22.63"}
+{"op": "transfer", "from": 5, "to": 8, "amount": "14.07", "note": "x"}
+{"op": "capture", "hold": 39, "to": 3, "amount": "23.72"}
+{"op": "transfer", "from": 2, "to": 5, "amount": "10.76", "note": ""}
+{"op": "hold", "account": 3, "amount": "12.47"}
+{"op": "history", "account": 2, "last": 4}
+{"op": "history", "account": 2, "last": 5}
+{"op": "withdraw", "account": 8, "amount": "0.08"}
+{"op": "capture", "hold": 33, "to": 1, "amount": "14.42"}
+{"op": "deposit", "account": 7, "amount": "28.38"}
+{"op": "hold", "account": 1, "amount": "9.09"}
+{"op": "transfer", "from": 5, "to": 6, "amount": "23.16", "note": "x"}
+{"op": "transfer", "from": 3, "to": 8, "amount": "14.27", "note": ""}
+{"op": "capture", "hold": 32, "to": 5, "amount": "12.23"}
+{"op": "deposit", "account": 4, "amount": "24.38"}
+{"op": "open", "name": "n10", "limit": "18.12"}
+{"op": "withdraw", "account": 7, "amount": "27.64"}
+{"op": "open", "name": "n2", "limit": "28.21"}
+{"op": "capture", "hold": 45, "to": 8}
+{"op": "withdraw", "account": 6, "amount": "30.97"}
+{"op": "transfer", "from": 5, "to": 4, "amount": "24.79", "note": "x"}
+{"op": "hold", "account": 1, "amount": "9.48"}
+{"op": "withdraw", "account": 8, "amount": "25.89"}
+{"op": "transfer", "from": 8, "to": 1, "amount": "30.70", "note": ""}
+{"op": "deposit", "account": 5, "amount": "7.49"}
+{"op": "capture", "hold": 33, "to": 8, "amount": "8.68"}
+{"op": "deposit", "account": 1, "amount": "3.63"}
+{"op": "release", "hold": 32}
+{"op": "deposit", "account": 4, "amount": "5.89"}
+{"op": "transfer", "from": 3, "to": 3, "amount": "28.70", "note": "x"}
+{"op": "hold", "account": 7, "amount": "13.15"}
+{"op": "hold", "account": 5, "amount": "11.18"}
+{"op": "accounts"}
+{"op": "capture", "hold": 43, "to": 8}
+{"op": "hold", "account": 2, "amount": "27.94"}
+{"op": "hold", "account": 12, "amount": "27.74"}
+{"op": "hold", "account": 7, "amount": "21.34"}
+{"op": "deposit", "account": 5, "amount": "1.21"}
+{"op": "deposit", "account": 1, "amount": "30.74"}
+{"op": "hold", "account": 5, "amount": "21.37"}
+{"op": "hold", "account": 3, "amount": "17.13"}
+{"op": "capture", "hold": 36, "to": 8}
+{"op": "transfer", "from": 3, "to": 5, "amount": "21.12", "note": ""}
+{"op": "accounts"}
+{"op": "deposit", "account": 2, "amount": "28.41"}
+{"op": "hold", "account": 4, "amount": "15.71"}
+{"op": "transfer", "from": 2, "to": 6, "amount": "7.10", "note": "x"}
+{"op": "hold", "account": 3, "amount": "6.21"}
+{"op": "deposit", "account": 12, "amount": "19.42"}
+{"op": "deposit", "account": 8, "amount": "24.86"}
+{"op": "hold", "account": 3, "amount": "8.49"}
+{"op": "open", "name": "n3", "limit": "20.88"}
+{"op": "deposit", "account": 3, "amount": "9.05"}
+{"op": "withdraw", "account": 2, "amount": "10.99"}
+{"op": "release", "hold": 48}
+{"op": "transfer", "from": 4, "to": 1, "amount": "25.14", "note": ""}
+{"op": "hold", "account": 3, "amount": "30.77"}
+{"op": "transfer", "from": 8, "to": 5, "amount": "7.56", "note": ""}
+{"op": "transfer", "from": 1, "to": 2, "amount": "0.38", "note": ""}
+{"op": "transfer", "from": 1, "to": 1, "amount": "4.12", "note": "x"}
+{"op": "withdraw", "account": 3, "amount": "28.39"}
+{"op": "transfer", "from": 7, "to": 5, "amount": "16.92", "note": "x"}
+{"op": "hold", "account": 9, "amount": "18.35"}
+{"op": "open", "name": "n6", "limit": "19.38"}
+{"op": "hold", "account": 5, "amount": "10.20"}
+{"op": "deposit", "account": 3, "amount": "24.73"}
+{"op": "capture", "hold": 43, "to": 6}
+{"op": "transfer", "from": 1, "to": 1, "amount": "19.12", "note": ""}
+{"op": "capture", "hold": 53, "to": 5, "amount": "17.58"}
+{"op": "transfer", "from": 4, "to": 1, "amount": "29.39", "note": "x"}
+{"op": "hold", "account": 4, "amount": "2.13"}
+{"op": "hold", "account": 1, "amount": "23.20"}
+{"op": "hold", "account": 6, "amount": "28.81"}
+{"op": "hold", "account": 1, "amount": "23.73"}
+{"op": "withdraw", "account": 0, "amount": "10.92"}
+{"op": "capture", "hold": 50, "to": 5}
+{"op": "hold", "account": 9, "amount": "1.01"}
+{"op": "transfer", "from": 7, "to": 3, "amount": "20.83", "note": ""}
+{"op": "deposit", "account": 7, "amount": "3.84"}
+{"op": "capture", "hold": 43, "to": 1}
+{"op": "withdraw", "account": 1, "amount": "14.23"}
+{"op": "deposit", "account": 3, "amount": "16.33"}
+{"op": "hold", "account": 2, "amount": "26.32"}
+{"op": "hold", "account": 7, "amount": "17.35"}
+{"op": "deposit", "account": 6, "amount": "26.57"}
+{"op": "history", "account": 3, "last": 3}
+{"op": "transfer", "from": 3, "to": 7, "amount": "6.05", "note": "x"}
+{"op": "hold", "account": 1, "amount": "11.01"}
+{"op": "history", "account": 8, "last": 2}
+{"op": "history", "account": 3, "last": 2}
+{"op": "capture", "hold": 55, "to": 3, "amount": "26.96"}
+{"op": "hold", "account": 8, "amount": "4.15"}
+{"op": "hold", "account": 1, "amount": "23.65"}
+{"op": "accounts"}
+{"op": "transfer", "from": 5, "to": 7, "amount": "5.87", "note": ""}
+{"op": "capture", "hold": 58, "to": 2}
+{"op": "transfer", "from": 1, "to": 2, "amount": "0.23", "note": ""}
+{"op": "deposit", "account": 4, "amount": "7.19"}
+{"op": "transfer", "from": 1, "to": 1, "amount": "27.66", "note": "x"}
+{"op": "close", "account": 5}
+{"op": "transfer", "from": 1, "to": 7, "amount": "13.38", "note": ""}
+{"op": "transfer", "from": 1, "to": 8, "amount": "15.55", "note": "x"}
+{"op": "transfer", "from": 1, "to": 4, "amount": "27.91", "note": ""}
+{"op": "hold", "account": 10, "amount": "10.11"}
+{"op": "history", "account": 8, "last": 6}
+{"op": "capture", "hold": 46, "to": 2}
+{"op": "transfer", "from": 1, "to": 6, "amount": "4.32", "note": "x"}
+{"op": "history", "account": 3, "last": 5}
+{"op": "deposit", "account": 6, "amount": "27.16"}
+{"op": "history", "account": 3, "last": 4}
+{"op": "deposit", "account": 5, "amount": "17.25"}
+{"op": "capture", "hold": 51, "to": 7, "amount": "18.00"}
+{"op": "deposit", "account": 2, "amount": "29.31"}
+{"op": "transfer", "from": 1, "to": 4, "amount": "23.64", "note": ""}
+{"op": "transfer", "from": 6, "to": 4, "amount": "19.41", "note": "x"}
+{"op": "transfer", "from": 5, "to": 7, "amount": "10.59", "note": "x"}
+{"op": "withdraw", "account": 8, "amount": "16.89"}
+{"op": "deposit", "account": 3, "amount": "30.91"}
+{"op": "history", "account": 1, "last": 2}
+{"op": "capture", "hold": 45, "to": 5, "amount": "7.26"}
+{"op": "withdraw", "account": 3, "amount": "26.92"}
+{"op": "hold", "account": 3, "amount": "24.81"}
+{"op": "capture", "hold": 55, "to": 1, "amount": "29.14"}
+{"op": "hold", "account": 6, "amount": "29.19"}
+{"op": "transfer", "from": 10, "to": 10, "amount": "30.72", "note": "x"}
+{"op": "deposit", "account": 4, "amount": "19.48"}
+{"op": "deposit", "account": 1, "amount": "14.80"}
+{"op": "close", "account": 8}
+{"op": "withdraw", "account": 5, "amount": "12.99"}
+{"op": "withdraw", "account": 2, "amount": "3.76"}
+{"op": "hold", "account": 4, "amount": "17.94"}
+{"op": "withdraw", "account": 7, "amount": "28.50"}
+{"op": "hold", "account": 1, "amount": "6.99"}
+{"op": "transfer", "from": 6, "to": 10, "amount": "10.40", "note": "x"}
+{"op": "transfer", "from": 7, "to": 4, "amount": "6.07", "note": "x"}
+{"op": "deposit", "account": 8, "amount": "6.01"}
+{"op": "withdraw", "account": 4, "amount": "7.80"}
+{"op": "transfer", "from": 4, "to": 6, "amount": "13.24", "note": "x"}
+{"op": "deposit", "account": 1, "amount": "20.34"}
+{"op": "transfer", "from": 8, "to": 3, "amount": "24.55", "note": ""}
+{"op": "hold", "account": 8, "amount": "5.61"}
+{"op": "capture", "hold": 51, "to": 1}
+{"op": "open", "name": "n12", "limit": "24.00"}
+{"op": "deposit", "account": 2, "amount": "24.13"}
+{"op": "deposit", "account": 5, "amount": "25.32"}
+{"op": "transfer", "from": 3, "to": 1, "amount": "1.61", "note": ""}
+{"op": "open", "name": "n7", "limit": "17.84"}
+{"op": "open", "name": "n3", "limit": "26.34"}
+{"op": "hold", "account": 2, "amount": "16.19"}
+{"op": "capture", "hold": 54, "to": 5}
+{"op": "transfer", "from": 5, "to": 8, "amount": "21.53", "note": "x"}
+{"op": "release", "hold": 58}
+{"op": "deposit", "account": 6, "amount": "8.92"}
+{"op": "withdraw", "account": 3, "amount": "5.75"}
+{"op": "transfer", "from": 7, "to": 2, "amount": "13.11", "note": "x"}
+{"op": "hold", "account": 12, "amount": "27.25"}
+{"op": "deposit", "account": 7, "amount": "2.40"}
+{"op": "deposit", "account": 6, "amount": "28.43"}
+{"op": "hold", "account": 2, "amount": "16.25"}
+{"op": "deposit", "account": 3, "amount": "7.53"}
+{"op": "deposit", "account": 6, "amount": "24.23"}
+{"op": "hold", "account": 7, "amount": "7.03"}
+{"op": "transfer", "from": 3, "to": 3, "amount": "13.93", "note": ""}
+{"op": "deposit", "account": 6, "amount": "26.41"}
+{"op": "transfer", "from": 1, "to": 6, "amount": "20.73", "note": ""}
+{"op": "release", "hold": 52}
+{"op": "withdraw", "account": 1, "amount": "30.72"}
+{"op": "accounts"}
+{"op": "release", "hold": 62}
+{"op": "hold", "account": 6, "amount": "26.64"}
+{"op": "deposit", "account": 1, "amount": "22.92"}
+{"op": "deposit", "account": 8, "amount": "23.05"}
+{"op": "transfer", "from": 7, "to": 6, "amount": "24.81", "note": "x"}
+{"op": "hold", "account": 5, "amount": "23.35"}
+{"op": "deposit", "account": 3, "amount": "18.58"}
+{"op": "transfer", "from": 7, "to": 2, "amount": "20.98", "note": "x"}
+{"op": "hold", "account": 7, "amount": "11.96"}
+{"op": "capture", "hold": 61, "to": 2, "amount": "24.75"}
+{"op": "capture", "hold": 54, "to": 7, "amount": "30.59"}
+{"op": "transfer", "from": 2, "to": 2, "amount": "19.16", "note": "x"}
+{"op": "capture", "hold": 64, "to": 5, "amount": "1.92"}
+{"op": "transfer", "from": 5, "to": 5, "amount": "27.05", "note": ""}
+{"op": "transfer", "from": 6, "to": 3, "amount": "27.88", "note": "x"}
+{"op": "deposit", "account": 8, "amount": "2.60"}
+{"op": "history", "account": 2, "last": 4}
+{"op": "open", "name": "n1", "limit": "4.86"}
+{"op": "open", "name": "n4", "limit": "10.08"}
+{"op": "hold", "account": 8, "amount": "19.49"}
+{"op": "deposit", "account": 1, "amount": "9.15"}
+{"op": "history", "account": 7, "last": 2}
+{"op": "open", "name": "n11", "limit": "8.41"}
+{"op": "open", "name": "n3", "limit": "8.44"}
+{"op": "history", "account": 3, "last": 5}
+{"op": "capture", "hold": 53, "to": 8, "amount": "17.97"}
+{"op": "open", "name": "n11", "limit": "8.34"}
+{"op": "capture", "hold": 64, "to": 5, "amount": "6.05"}
+{"op": "history", "account": 7, "last": 4}
+{"op": "deposit", "account": 2, "amount": "13.24"}
+{"op": "history", "account": 3, "last": 3}
+{"op": "deposit", "account": 4, "amount": "6.09"}
+{"op": "withdraw", "account": 2, "amount": "2.96"}
+{"op": "transfer", "from": 2, "to": 5, "amount": "5.29", "note": "x"}
+{"op": "transfer", "from": 1, "to": 2, "amount": "12.74", "note": "x"}
+{"op": "close", "account": 1}
+{"op": "hold", "account": 4, "amount": "26.89"}
+{"op": "withdraw", "account": 7, "amount": "17.64"}
+{"op": "hold", "account": 8, "amount": "6.43"}
+{"op": "capture", "hold": 62, "to": 4, "amount": "10.70"}
+{"op": "capture", "hold": 52, "to": 7}
+{"op": "release", "hold": 62}
+{"op": "transfer", "from": 1, "to": 4, "amount": "22.54", "note": ""}
+{"op": "deposit", "account": 4, "amount": "6.48"}
+{"op": "hold", "account": 4, "amount": "20.74"}
+{"op": "transfer", "from": 6, "to": 5, "amount": "1.74", "note": "x"}
+{"op": "withdraw", "account": 8, "amount": "6.16"}
+{"op": "deposit", "account": 2, "amount": "8.02"}
+{"op": "release", "hold": 54}
+{"op": "hold", "account": 11, "amount": "29.80"}
+{"op": "transfer", "from": 8, "to": 1, "amount": "4.34", "note": "x"}
+{"op": "hold", "account": 8, "amount": "5.61"}
+{"op": "close", "account": 3}
+{"op": "transfer", "from": 2, "to": 8, "amount": "26.00", "note": ""}
+{"op": "transfer", "from": 4, "to": 7, "amount": "23.80", "note": "x"}
+{"op": "capture", "hold": 67, "to": 8}
+{"op": "capture", "hold": 53, "to": 5, "amount": "2.26"}

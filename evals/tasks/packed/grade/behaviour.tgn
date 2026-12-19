@@ -1,0 +1,78 @@
+import "packed"
+import "std/text"
+
+checked fn bytes_of(x: int) -> text {
+  let a = arr_new(3, 1);
+  if 0 <= x && x <= 1_000_000_000_000_000_000 {
+    a[1] = x;
+  }
+  let p = pack(a);
+  var t = text_of("");
+  expect_eq(p.at[0], 0);
+  expect_eq(p.at[1], 1);
+  expect_eq(p.at[3], len(p.data));
+  for j in p.at[1]..p.at[2] {
+    let d = f"{p.data[j]} ";
+    t = append_text(t, d);
+    free(d);
+  }
+  expect_eq(packed_get(p, 1), x);
+  expect_eq(packed_get(p, 2), 1);
+  free(p);
+  free(a);
+  t
+}
+
+fn check(x: int, want: str) {
+  let t = bytes_of(x);
+  expect(text_is(t, want));
+  free(t);
+}
+
+test fn bytes() {
+  check(0, "0 ");
+  check(127, "127 ");
+  check(128, "128 1 ");
+  check(300, "172 2 ");
+  check(16383, "255 127 ");
+  check(16384, "128 128 1 ");
+  check(1_000_000_000_000_000_000, "128 128 144 187 186 214 173 240 13 ");
+}
+
+checked fn many_values() {
+  let a = arr_new(200_000, 0);
+  var s = 1;
+  for i in 0..200_000
+    invariant 0 <= s && s < 2147483648
+    invariant forall k :: 0 <= k && k < 200_000 ==> 0 <= a[k] && a[k] <= 1_000_000_000_000_000_000
+  {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    var v = s;
+    for k in 0..s / 65536 % 11 invariant 0 <= v && v < 2147483648 {
+      v = v / 16;
+    }
+    a[i] = if i % 7 == 0 { v * 400_000_000 } else { v };
+  }
+  let p = pack(a);
+  var bad = 0;
+  for i in 0..200_000 {
+    if packed_get(p, i) != a[i] {
+      bad += 1;
+    }
+  }
+  expect_eq(bad, 0);
+  free(p);
+  free(a);
+}
+
+test fn many() {
+  many_values();
+}
+
+test fn none() {
+  let a = arr_new(0, 0);
+  let p = pack(a);
+  expect_eq(len(p.data), 0);
+  free(p);
+  free(a);
+}

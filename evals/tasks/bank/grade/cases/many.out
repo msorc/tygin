@@ -1,0 +1,600 @@
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":1}
+{"ok":true,"balance":"38.86"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"amount":"38.86","balance":"38.86"}]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":2}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"51.77"}
+{"ok":true,"account":3}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"32.94"}
+{"ok":true,"history":[{"amount":"-18.83","balance":"32.94"},{"amount":"12.91","balance":"51.77"},{"amount":"38.86","balance":"38.86"}]}
+{"ok":true,"balance":"36.83"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":4}
+{"ok":true,"history":[{"amount":"3.89","balance":"36.83"},{"amount":"-18.83","balance":"32.94"}]}
+{"ok":true,"balance":"-10.74"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":5}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"other":1,"amount":"-10.74","balance":"-10.74","note":"for you"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"-4.80"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":6}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"-20.31"}
+{"ok":true,"history":[{"other":4,"amount":"10.74","balance":"47.57","note":"for you"}]}
+{"ok":true,"accounts":[{"account":1,"name":"n7","balance":"47.57","limit":"10.18"},{"account":2,"name":"n8","balance":"-20.31","limit":"30.19"},{"account":3,"name":"n4","balance":"4.80","limit":"5.79"},{"account":4,"name":"n3","balance":"-10.74","limit":"22.55"},{"account":5,"name":"n10","balance":"0.00","limit":"15.61"},{"account":6,"name":"n2","balance":"0.00","limit":"18.72"}]}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"-21.45"}
+{"ok":true,"accounts":[{"account":1,"name":"n7","balance":"47.57","limit":"10.18"},{"account":2,"name":"n8","balance":"-21.45","limit":"30.19"},{"account":3,"name":"n4","balance":"4.80","limit":"5.79"},{"account":4,"name":"n3","balance":"-10.74","limit":"22.55"},{"account":5,"name":"n10","balance":"1.14","limit":"15.61"},{"account":6,"name":"n2","balance":"0.00","limit":"18.72"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"42.91"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"-18.84"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"9.17"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"other":6,"amount":"-4.66","balance":"42.91","note":"x"},{"other":4,"amount":"10.74","balance":"47.57","note":"for you"}]}
+{"ok":true,"account":7}
+{"ok":true,"history":[{"other":2,"amount":"4.80","balance":"4.80","note":"x"}]}
+{"ok":true,"balance":"4.47"}
+{"ok":true,"balance":"17.84"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"2.59"}
+{"ok":true,"history":[{"amount":"28.01","balance":"9.17"},{"other":5,"amount":"-8.10","balance":"-18.84"},{"other":1,"amount":"-10.74","balance":"-10.74","note":"for you"}]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"2.36"}
+{"ok":true,"balance":"26.65"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"46.12"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"4.79"}
+{"ok":true,"balance":"-9.90"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"8.36"}
+{"ok":true,"accounts":[{"account":1,"name":"n7","balance":"43.15","limit":"10.18"},{"account":2,"name":"n8","balance":"2.36","limit":"30.19"},{"account":3,"name":"n4","balance":"4.79","limit":"5.79"},{"account":4,"name":"n3","balance":"-9.90","limit":"22.55"},{"account":5,"name":"n10","balance":"55.60","limit":"15.61"},{"account":6,"name":"n2","balance":"8.36","limit":"18.72"},{"account":7,"name":"n12","balance":"4.47","limit":"26.55"}]}
+{"ok":true,"balance":"-25.71"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"12.12"}
+{"ok":true,"balance":"14.31"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"35.63"}
+{"ok":true,"balance":"9.39"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"84.98"}
+{"ok":true,"balance":"49.72"}
+{"ok":true,"history":[{"amount":"7.33","balance":"12.12"},{"other":1,"amount":"-0.01","balance":"4.79"},{"other":2,"amount":"4.80","balance":"4.80","note":"x"}]}
+{"ok":true,"balance":"38.50"}
+{"ok":true,"balance":"33.26"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"26.08"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"112.43"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"75.21"}
+{"ok":true,"account":8}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"59.34"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"other":4,"amount":"4.92","balance":"-20.79","note":"for you"},{"amount":"-28.07","balance":"-25.71"},{"other":1,"amount":"-0.23","balance":"2.36","note":"x"},{"amount":"24.04","balance":"2.59"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"other":4,"amount":"4.92","balance":"-20.79","note":"for you"},{"amount":"-28.07","balance":"-25.71"}]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"27.05"}
+{"ok":true,"balance":"36.96"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":9}
+{"ok":true,"balance":"-16.36"}
+{"ok":true,"balance":"57.56"}
+{"ok":true,"balance":"30.40"}
+{"ok":true,"balance":"7.53"}
+{"ok":true,"balance":"24.02"}
+{"ok":true,"history":[{"amount":"-9.55","balance":"26.08"},{"other":6,"amount":"-7.52","balance":"35.63","note":"for you"},{"other":3,"amount":"0.01","balance":"43.15"},{"other":2,"amount":"0.23","balance":"43.14","note":"x"},{"other":6,"amount":"-4.66","balance":"42.91","note":"x"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"history":[{"amount":"33.84","balance":"49.72"}]}
+{"ok":true,"history":[{"amount":"26.08","balance":"59.34"},{"amount":"28.79","balance":"33.26"},{"amount":"4.47","balance":"4.47"}]}
+{"ok":true,"balance":"5.19"}
+{"ok":true,"balance":"26.70"}
+{"ok":true,"history":[{"amount":"26.08","balance":"59.34"},{"amount":"28.79","balance":"33.26"},{"amount":"4.47","balance":"4.47"}]}
+{"ok":true,"balance":"92.43"}
+{"ok":true,"balance":"26.02"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"-0.51"}
+{"ok":true,"balance":"42.33"}
+{"ok":true,"balance":"-15.45"}
+{"ok":true,"balance":"89.78"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"120.39"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"18.81"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"129.91"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"62.62"}
+{"ok":true,"history":[{"amount":"9.52","balance":"129.91"},{"amount":"30.61","balance":"120.39"},{"amount":"-3.33","balance":"89.78"},{"other":1,"amount":"0.68","balance":"93.11","note":"x"},{"amount":"21.93","balance":"92.43"},{"other":3,"amount":"6.38","balance":"70.50","note":"for you"}]}
+{"ok":true,"balance":"64.86"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"125.99"}
+{"ok":true,"balance":"28.29"}
+{"ok":true,"history":[{"other":5,"amount":"-14.94","balance":"-15.45"},{"amount":"15.85","balance":"-0.51"},{"amount":"-16.36","balance":"-16.36"}]}
+{"ok":true,"balance":"127.28"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"-7.41"}
+{"ok":true,"balance":"10.14"}
+{"ok":true,"balance":"-18.07"}
+{"ok":true,"history":[{"other":2,"amount":"26.22","balance":"54.51","note":"x"},{"amount":"-36.57","balance":"28.29"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"history":[{"other":2,"amount":"26.22","balance":"54.51","note":"x"}]}
+{"ok":true,"history":[{"other":9,"amount":"2.62","balance":"-4.79","note":"for you"},{"other":5,"amount":"-26.22","balance":"-7.41","note":"x"}]}
+{"ok":true,"balance":"-26.05"}
+{"ok":true,"balance":"43.09"}
+{"ok":true,"balance":"123.52"}
+{"ok":true,"balance":"84.15"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"13.92"}
+{"ok":true,"balance":"-8.65"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"37.72"}
+{"ok":true,"balance":"14.65"}
+{"ok":true,"history":[{"amount":"-3.76","balance":"123.52"}]}
+{"ok":true,"balance":"82.20"}
+{"ok":true,"balance":"104.00"}
+{"ok":true,"history":[{"amount":"-3.76","balance":"123.52"},{"amount":"1.29","balance":"127.28"},{"other":1,"amount":"-3.92","balance":"125.99","note":"for you"}]}
+{"ok":true,"balance":"44.10"}
+{"ok":true,"balance":"14.79"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"45.24"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"48.05"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"45.69"}
+{"ok":true,"balance":"91.46"}
+{"ok":true,"history":[{"amount":"21.80","balance":"104.00"},{"amount":"39.11","balance":"82.20"},{"amount":"-6.63","balance":"43.09"}]}
+{"ok":true,"balance":"110.54"}
+{"ok":true,"balance":"122.54"}
+{"ok":true,"balance":"10.42"}
+{"ok":true,"balance":"79.50"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"11.17"}
+{"ok":true,"history":[{"amount":"21.80","balance":"104.00"},{"amount":"39.11","balance":"82.20"},{"amount":"-6.63","balance":"43.09"}]}
+{"ok":true,"balance":"107.69"}
+{"ok":true,"balance":"46.66"}
+{"ok":true,"balance":"65.59"}
+{"ok":true,"balance":"12.96"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"157.37"}
+{"ok":true,"balance":"140.60"}
+{"ok":true,"history":[{"other":4,"amount":"36.38","balance":"47.55"},{"amount":"0.75","balance":"11.17"},{"amount":"-35.27","balance":"10.42"}]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"99.45"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"7.15"}
+{"ok":true,"balance":"63.82"}
+{"ok":true,"balance":"76.37"}
+{"ok":true,"balance":"33.00"}
+{"ok":true,"history":[{"amount":"1.14","balance":"45.24"}]}
+{"ok":true,"balance":"25.91"}
+{"ok":true,"balance":"57.90"}
+{"ok":true,"balance":"44.86"}
+{"ok":true,"balance":"28.29"}
+{"ok":true,"history":[{"other":1,"amount":"-18.96","balance":"44.86"},{"amount":"-1.77","balance":"63.82"}]}
+{"ok":true,"balance":"23.14"}
+{"ok":true,"balance":"36.23"}
+{"ok":true,"balance":"18.60"}
+{"ok":true,"history":[{"other":3,"amount":"4.54","balance":"58.42","note":"x"},{"other":9,"amount":"9.01","balance":"53.88","note":"x"},{"other":4,"amount":"18.96","balance":"44.87"}]}
+{"ok":true,"balance":"22.03"}
+{"ok":true,"balance":"21.40"}
+{"ok":true,"balance":"144.28"}
+{"ok":true,"balance":"162.09"}
+{"ok":true,"balance":"31.40"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"148.30"}
+{"ok":true,"balance":"165.42"}
+{"ok":true,"balance":"12.04"}
+{"ok":true,"balance":"28.85"}
+{"ok":true,"balance":"-5.06"}
+{"ok":true,"balance":"58.02"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"history":[{"amount":"28.32","balance":"76.37"},{"amount":"33.26","balance":"48.05"},{"amount":"0.87","balance":"14.79"},{"other":2,"amount":"-28.41","balance":"13.92"}]}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"155.70"}
+{"ok":true,"balance":"115.51"}
+{"ok":true,"balance":"143.52"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"121.81"}
+{"ok":true,"balance":"138.07"}
+{"ok":true,"balance":"169.76"}
+{"ok":true,"balance":"40.31"}
+{"ok":true,"balance":"134.22"}
+{"ok":true,"balance":"77.50"}
+{"ok":true,"balance":"31.45"}
+{"ok":true,"balance":"170.39"}
+{"ok":true,"balance":"97.55"}
+{"ok":true,"history":[{"amount":"36.17","balance":"170.39"},{"amount":"-3.85","balance":"134.22"},{"amount":"16.26","balance":"138.07"}]}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"83.07"}
+{"ok":true,"balance":"50.09"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"history":[{"amount":"37.19","balance":"77.50"},{"amount":"18.91","balance":"40.31"},{"other":6,"amount":"-0.63","balance":"21.40"},{"other":6,"amount":"-14.20","balance":"22.03","note":"x"},{"other":1,"amount":"-9.01","balance":"36.23","note":"x"}]}
+{"ok":true,"history":[{"amount":"33.54","balance":"31.45"},{"other":3,"amount":"6.56","balance":"-2.09","note":"x"},{"amount":"-11.01","balance":"-8.65"},{"other":7,"amount":"28.41","balance":"2.36"}]}
+{"ok":true,"accounts":[{"account":1,"name":"n7","balance":"58.02","limit":"10.18"},{"account":2,"name":"n8","balance":"31.45","limit":"30.19"},{"account":3,"name":"n4","balance":"29.07","limit":"5.79"},{"account":4,"name":"n3","balance":"27.73","limit":"22.55"},{"account":5,"name":"n10","balance":"169.76","limit":"15.61"},{"account":6,"name":"n2","balance":"83.07","limit":"18.72"},{"account":7,"name":"n12","balance":"50.09","limit":"26.55"},{"account":8,"name":"n9","balance":"170.39","limit":"24.22"},{"account":9,"name":"n11","balance":"77.50","limit":"29.39"}]}
+{"ok":true,"balance":"33.62"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"138.35"}
+{"ok":true,"balance":"63.03"}
+{"ok":true,"balance":"102.18"}
+{"ok":true,"balance":"45.53"}
+{"ok":true,"balance":"10.34"}
+{"ok":true,"balance":"-4.29"}
+{"ok":true,"balance":"142.65"}
+{"ok":true,"balance":"19.57"}
+{"ok":true,"accounts":[{"account":1,"name":"n7","balance":"98.48","limit":"10.18"},{"account":2,"name":"n8","balance":"19.57","limit":"30.19"},{"account":3,"name":"n4","balance":"61.09","limit":"5.79"},{"account":4,"name":"n3","balance":"7.59","limit":"22.55"},{"account":5,"name":"n10","balance":"142.65","limit":"15.61"},{"account":6,"name":"n2","balance":"102.18","limit":"18.72"},{"account":7,"name":"n12","balance":"10.34","limit":"26.55"},{"account":8,"name":"n9","balance":"170.39","limit":"24.22"},{"account":9,"name":"n11","balance":"45.53","limit":"29.39"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"140.98"}
+{"ok":true,"balance":"168.25"}
+{"ok":true,"balance":"1.49"}
+{"ok":true,"balance":"48.84"}
+{"ok":true,"balance":"104.66"}
+{"ok":true,"balance":"14.37"}
+{"ok":true,"balance":"4.98"}
+{"ok":true,"balance":"93.85"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"-17.40"}
+{"ok":true,"balance":"102.83"}
+{"ok":true,"balance":"177.12"}
+{"ok":true,"account":10}
+{"ok":true,"accounts":[{"account":1,"name":"n7","balance":"98.48","limit":"10.18"},{"account":2,"name":"n8","balance":"93.85","limit":"30.19"},{"account":3,"name":"n4","balance":"61.09","limit":"5.79"},{"account":4,"name":"n3","balance":"4.98","limit":"22.55"},{"account":5,"name":"n10","balance":"177.12","limit":"15.61"},{"account":6,"name":"n2","balance":"138.50","limit":"18.72"},{"account":7,"name":"n12","balance":"39.75","limit":"26.55"},{"account":8,"name":"n9","balance":"102.83","limit":"24.22"},{"account":9,"name":"n11","balance":"-17.40","limit":"29.39"},{"account":10,"name":"n1","balance":"0.00","limit":"26.21"}]}
+{"ok":true,"balance":"82.39"}
+{"ok":true,"balance":"4.81"}
+{"ok":true,"history":[{"amount":"-31.77","balance":"-17.40"},{"other":2,"amount":"-31.16","balance":"14.37","note":"for you"},{"amount":"-31.97","balance":"45.53"},{"amount":"37.19","balance":"77.50"}]}
+{"ok":true,"history":[{"other":1,"amount":"-34.94","balance":"4.81","note":"for you"}]}
+{"ok":true,"balance":"88.98"}
+{"ok":true,"balance":"-8.31"}
+{"ok":true,"balance":"110.35"}
+{"ok":true,"balance":"132.66"}
+{"ok":true,"balance":"95.17"}
+{"ok":true,"balance":"98.86"}
+{"ok":true,"balance":"34.26"}
+{"ok":true,"balance":"81.64"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":11}
+{"ok":true,"balance":"94.83"}
+{"ok":true,"balance":"105.09"}
+{"ok":true,"balance":"118.90"}
+{"ok":true,"balance":"111.01"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"18.88"}
+{"ok":true,"balance":"188.55"}
+{"ok":true,"balance":"153.71"}
+{"ok":true,"balance":"79.70"}
+{"ok":true,"balance":"-18.32"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"147.08"}
+{"ok":true,"history":[{"other":1,"amount":"38.59","balance":"72.85"},{"amount":"3.00","balance":"34.26"},{"other":6,"amount":"5.84","balance":"31.26","note":"for you"},{"other":8,"amount":"20.44","balance":"25.42","note":"x"},{"amount":"3.49","balance":"4.98"},{"other":2,"amount":"-6.10","balance":"1.49","note":"for you"}]}
+{"ok":true,"history":[{"other":1,"amount":"38.59","balance":"72.85"},{"amount":"3.00","balance":"34.26"},{"other":6,"amount":"5.84","balance":"31.26","note":"for you"},{"other":8,"amount":"20.44","balance":"25.42","note":"x"}]}
+{"ok":true,"balance":"187.33"}
+{"ok":true,"balance":"81.14"}
+{"ok":true,"balance":"155.31"}
+{"ok":true,"balance":"73.60"}
+{"ok":true,"balance":"200.34"}
+{"ok":true,"accounts":[{"account":1,"name":"n7","balance":"81.14","limit":"10.18"},{"account":2,"name":"n8","balance":"73.60","limit":"30.19"},{"account":3,"name":"n4","balance":"79.70","limit":"5.79"},{"account":4,"name":"n3","balance":"72.85","limit":"22.55"},{"account":5,"name":"n10","balance":"180.00","limit":"15.61"},{"account":6,"name":"n2","balance":"187.33","limit":"18.72"},{"account":7,"name":"n12","balance":"4.81","limit":"26.55"},{"account":8,"name":"n9","balance":"200.34","limit":"24.22"},{"account":9,"name":"n11","balance":"37.20","limit":"29.39"},{"account":10,"name":"n1","balance":"-18.32","limit":"26.21"},{"account":11,"name":"n6","balance":"0.00","limit":"6.14"}]}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"152.01"}
+{"ok":true,"balance":"95.88"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"131.71"}
+{"ok":true,"balance":"155.64"}
+{"ok":true,"accounts":[{"account":1,"name":"n7","balance":"81.14","limit":"10.18"},{"account":2,"name":"n8","balance":"97.96","limit":"30.19"},{"account":3,"name":"n4","balance":"131.71","limit":"5.79"},{"account":4,"name":"n3","balance":"72.85","limit":"22.55"},{"account":5,"name":"n10","balance":"155.64","limit":"15.61"},{"account":6,"name":"n2","balance":"152.01","limit":"18.72"},{"account":7,"name":"n12","balance":"4.81","limit":"26.55"},{"account":8,"name":"n9","balance":"200.34","limit":"24.22"},{"account":9,"name":"n11","balance":"37.20","limit":"29.39"},{"account":10,"name":"n1","balance":"-18.32","limit":"26.21"},{"account":11,"name":"n6","balance":"0.00","limit":"6.14"}]}
+{"ok":true,"balance":"89.70"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"106.94"}
+{"ok":true,"balance":"58.40"}
+{"ok":true,"balance":"11.36"}
+{"ok":true,"balance":"68.03"}
+{"ok":true,"balance":"165.33"}
+{"ok":true,"balance":"56.62"}
+{"ok":true,"history":[{"other":7,"amount":"18.22","balance":"76.62"},{"amount":"21.20","balance":"58.40"}]}
+{"ok":true,"balance":"58.14"}
+{"ok":true,"balance":"180.55"}
+{"ok":true,"balance":"104.89"}
+{"ok":true,"balance":"55.35"}
+{"ok":true,"balance":"38.45"}
+{"ok":true,"history":[{"other":1,"amount":"16.90","balance":"197.45"},{"amount":"15.22","balance":"180.55"},{"amount":"-35.01","balance":"165.33"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"179.55"}
+{"ok":true,"history":[{"other":8,"amount":"17.90","balance":"107.60"}]}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"136.41"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"83.32"}
+{"ok":true,"balance":"194.97"}
+{"ok":true,"balance":"68.61"}
+{"ok":true,"balance":"138.33"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"54.60"}
+{"ok":true,"history":[{"other":2,"amount":"-24.36","balance":"155.64","note":"x"},{"other":1,"amount":"26.29","balance":"180.00","note":"x"}]}
+{"ok":true,"balance":"165.32"}
+{"ok":true,"balance":"99.65"}
+{"ok":true,"balance":"35.35"}
+{"ok":true,"balance":"15.81"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"1.93"}
+{"ok":true,"balance":"141.82"}
+{"ok":true,"balance":"200.00"}
+{"ok":true,"balance":"40.88"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"93.44"}
+{"ok":true,"balance":"166.89"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"157.55"}
+{"ok":true,"balance":"17.75"}
+{"ok":true,"balance":"191.72"}
+{"ok":true,"history":[{"amount":"15.82","balance":"17.75"},{"other":7,"amount":"-13.88","balance":"1.93"},{"other":9,"amount":"-19.54","balance":"15.81","note":"for you"},{"amount":"-33.26","balance":"35.35"},{"other":6,"amount":"-36.28","balance":"68.61"},{"amount":"-11.94","balance":"104.89"}]}
+{"ok":true,"balance":"134.96"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"190.80"}
+{"ok":true,"balance":"179.84"}
+{"ok":true,"balance":"43.34"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"79.01"}
+{"ok":true,"balance":"145.83"}
+{"ok":true,"balance":"61.38"}
+{"ok":true,"balance":"29.84"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"158.43"}
+{"ok":true,"balance":"170.51"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"127.56"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"84.34"}
+{"ok":true,"balance":"174.96"}
+{"ok":true,"balance":"159.99"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"56.29"}
+{"ok":true,"history":[{"amount":"1.02","balance":"84.34"},{"other":9,"amount":"-24.28","balance":"83.32","note":"x"},{"other":8,"amount":"17.90","balance":"107.60"},{"amount":"-8.26","balance":"89.70"},{"other":5,"amount":"24.36","balance":"97.96","note":"x"}]}
+{"ok":true,"balance":"185.81"}
+{"ok":true,"balance":"92.47"}
+{"ok":true,"balance":"109.39"}
+{"ok":true,"balance":"203.28"}
+{"ok":true,"balance":"216.77"}
+{"ok":true,"balance":"240.52"}
+{"ok":true,"balance":"172.37"}
+{"ok":true,"balance":"145.29"}
+{"ok":true,"balance":"124.31"}
+{"ok":true,"balance":"77.59"}
+{"ok":true,"balance":"84.09"}
+{"ok":true,"balance":"113.60"}
+{"ok":true,"balance":"97.12"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"149.31"}
+{"ok":true,"history":[{"other":9,"amount":"-25.74","balance":"172.37","note":"for you"}]}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"history":[{"other":8,"amount":"25.74","balance":"185.73","note":"for you"},{"amount":"32.43","balance":"159.99"}]}
+{"ok":true,"balance":"59.19"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"111.57"}
+{"ok":true,"balance":"136.35"}
+{"ok":true,"balance":"108.75"}
+{"ok":true,"balance":"53.95"}
+{"ok":true,"balance":"203.77"}
+{"ok":true,"balance":"70.33"}
+{"ok":true,"balance":"93.88"}
+{"ok":true,"balance":"113.01"}
+{"ok":true,"balance":"129.44"}
+{"ok":true,"balance":"137.01"}
+{"ok":true,"balance":"122.97"}
+{"ok":true,"balance":"169.26"}
+{"ok":true,"balance":"103.16"}
+{"ok":true,"history":[{"other":7,"amount":"-6.75","balance":"77.59","note":"x"},{"amount":"1.02","balance":"84.34"},{"other":9,"amount":"-24.28","balance":"83.32","note":"x"}]}
+{"ok":true,"balance":"154.03"}
+{"ok":true,"balance":"228.56"}
+{"ok":true,"balance":"262.58"}
+{"ok":true,"history":[{"other":1,"amount":"5.24","balance":"154.55","note":"x"},{"other":6,"amount":"-2.73","balance":"149.31","note":"x"}]}
+{"ok":true,"balance":"264.65"}
+{"ok":true,"balance":"130.86"}
+{"ok":false,"errors":["not empty"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"126.04"}
+{"ok":true,"balance":"182.89"}
+{"ok":true,"balance":"129.87"}
+{"ok":true,"balance":"125.30"}
+{"ok":true,"balance":"103.65"}
+{"ok":true,"balance":"190.16"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"255.71"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"184.27"}
+{"ok":true,"balance":"153.48"}
+{"ok":true,"balance":"198.52"}
+{"ok":true,"balance":"150.48"}
+{"ok":true,"balance":"186.62"}
+{"ok":true,"balance":"84.93"}
+{"ok":true,"history":[{"other":7,"amount":"-6.75","balance":"77.59","note":"x"},{"amount":"1.02","balance":"84.34"},{"other":9,"amount":"-24.28","balance":"83.32","note":"x"},{"other":8,"amount":"17.90","balance":"107.60"}]}
+{"ok":true,"balance":"177.35"}
+{"ok":true,"history":[{"other":9,"amount":"35.82","balance":"165.69"},{"other":9,"amount":"-24.68","balance":"129.87","note":"x"},{"other":1,"amount":"5.24","balance":"154.55","note":"x"},{"other":6,"amount":"-2.73","balance":"149.31","note":"x"},{"other":2,"amount":"6.75","balance":"152.04","note":"x"}]}
+{"ok":true,"balance":"119.94"}
+{"ok":true,"balance":"288.31"}
+{"ok":true,"balance":"170.36"}
+{"ok":true,"balance":"70.80"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"172.27"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"50.01"}
+{"ok":true,"history":[{"other":1,"amount":"20.79","balance":"297.34"}]}
+{"ok":true,"balance":"257.94"}
+{"ok":true,"balance":"233.43"}
+{"ok":true,"balance":"283.36"}
+{"ok":true,"balance":"12.96"}
+{"ok":true,"balance":"72.00"}
+{"ok":true,"balance":"52.07"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"113.03"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"230.13"}
+{"ok":true,"balance":"185.45"}
+{"ok":true,"balance":"193.69"}
+{"ok":true,"balance":"207.03"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"216.46"}
+{"ok":true,"balance":"203.23"}
+{"ok":true,"balance":"131.36"}
+{"ok":true,"balance":"71.46"}
+{"ok":true,"balance":"231.30"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["not empty"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"56.23"}
+{"ok":false,"errors":["not empty"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}

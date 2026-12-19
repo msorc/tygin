@@ -1,0 +1,44 @@
+{
+  "task": "stock",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:30:55Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 12,
+  "tool_calls": {
+    "Bash": 7,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "an array type needs a length here: arr(T, n)"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 22,
+    "cache_read": 467099,
+    "cache_write": 44823,
+    "output": 8251
+  },
+  "cost_usd": 0.01776329,
+  "wall_seconds": 44.815580265
+}

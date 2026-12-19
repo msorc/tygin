@@ -1,0 +1,41 @@
+{
+  "task": "numberlines",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:08:28Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 7,
+  "tool_calls": {
+    "Bash": 4,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": [
+    "text 't' is never freed"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 14,
+    "cache_read": 195374,
+    "cache_write": 38958,
+    "output": 1923
+  },
+  "cost_usd": 0.19462740000000003,
+  "wall_seconds": 20.153131719
+}

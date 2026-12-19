@@ -1,0 +1,7 @@
+{
+  "tier": "hard",
+  "kind": "program",
+  "file": "main.tgn",
+  "files": ["book.tgn", "ledger.tgn", "amount.tgn", "request.tgn"],
+  "no_runtime_checks": true
+}

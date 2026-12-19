@@ -64,7 +64,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |
 | `internal/lsp` | `lsp.go`, `complete.go`, `refs*.go`, `navigate.go`, `symbols.go`, `actions.go` | The language server: JSON-RPC over stdio, incremental sync, debounced serialized checks, diagnostics, formatting, hover, definition, completion, references and rename (lexical name resolution, rename validated by re-resolving the edited program), outline, workspace symbols, quick fixes |
 | `cmd/tygin` | `main.go` | The command line |
-| `evals` | `task.go`, `grade.go`, `audit.go`, `session.go`, `report.go` | The eval suite, outside the compiler: `claude -p` sessions on the tasks of `evals/tasks`, graded by hidden files; see [evals/README.md](../evals/README.md) |
+| `evals` | `task.go`, `grade.go`, `audit.go`, `session.go`, `report.go`, `causes.go` | The eval suite, outside the compiler: `claude -p` sessions on the tasks of `evals/tasks`, graded by hidden files; see [evals/README.md](../evals/README.md) |
 
 ## The checker in one page
 

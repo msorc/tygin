@@ -29,6 +29,7 @@ type session struct {
 	Denied      []string       `json:"denied"`       // tool calls that the permissions refused
 	Checks      int            `json:"checks"`       // tygin check, run, build, test and bench commands
 	CheckErrors []string       `json:"check_errors"` // the first error of each that failed
+	FirstOK     *bool          `json:"first_ok"`     // the first of them printed no compiler error; null if there is none
 	Tokens      tokens         `json:"tokens"`
 	CostUSD     float64        `json:"cost_usd"`
 	WallSeconds float64        `json:"wall_seconds"`
@@ -249,8 +250,24 @@ type block struct {
 var (
 	checkRE = regexp.MustCompile(`\btygin\s+(?:-\S+\s+)*(?:check|run|build|test|bench)\b`)
 	// The compiler's errors are followed by a place; a program's are not.
-	errorRE = regexp.MustCompile(`(?m)^error: (.*)\n\s+--> `)
+	// With -json, an error is an object on a line.
+	errorRE = regexp.MustCompile(`(?m)^error: (.*)\n\s+--> |^\{"type":"diagnostic",.*"severity":"error","message":("(?:[^"\\]|\\.)*")`)
 )
+
+// firstError finds the first compiler error in what a command printed.
+func firstError(text string) (msg string, ok bool) {
+	m := errorRE.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	if m[2] == "" {
+		return m[1], true
+	}
+	if json.Unmarshal([]byte(m[2]), &msg) != nil {
+		msg = m[2]
+	}
+	return msg, true
+}
 
 // parseSession reads a transcript. The status is "error" unless it ends
 // with a result that is not an error.
@@ -292,8 +309,13 @@ func (s *session) add(e event, checks map[string]bool) {
 	case "user":
 		for _, b := range blocks {
 			if b.Type == "tool_result" && checks[b.ToolUseID] {
-				if m := errorRE.FindStringSubmatch(resultText(b.Content)); m != nil {
-					s.CheckErrors = append(s.CheckErrors, m[1])
+				msg, failed := firstError(resultText(b.Content))
+				if failed {
+					s.CheckErrors = append(s.CheckErrors, msg)
+				}
+				if s.FirstOK == nil {
+					ok := !failed
+					s.FirstOK = &ok
 				}
 			}
 		}

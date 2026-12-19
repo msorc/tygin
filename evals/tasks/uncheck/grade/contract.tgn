@@ -1,0 +1,51 @@
+import "tools"
+
+fn distance(a: &text(n), b: &text(m))
+  requires n <= 1_000_000_000 && m <= 1_000_000_000
+{
+  let d = edit_distance(a, b);
+  assert d >= n - m && d >= m - n && d >= 0;
+  assert d <= n || d <= m;
+}
+
+fn same(a: &text(n), b: &text(m), i: int)
+  requires n <= 1_000_000_000 && m <= 1_000_000_000 && 0 <= i && i < n
+{
+  if edit_distance(a, b) == 0 {
+    assert n == m && a[i] == b[i];
+  }
+}
+
+fn other(a: &text(n), b: &text(n))
+  requires n <= 1_000_000_000 && (forall i :: 0 <= i && i < n ==> a[i] == b[i])
+{
+  let d = edit_distance(a, b);
+  assert d == 0;
+}
+
+fn unpack(t: &text(n), max: int)
+  requires n <= 1_000_000_000 && 0 <= max && max <= 1_000_000_000
+{
+  match lz_unpack(t, max) {
+    None => {}
+    Some(x) => {
+      assert len(x) <= max;
+      free(x);
+    }
+  }
+}
+
+fn pack(t: &text(n)) requires n <= 1_000_000_000 {
+  let r = lz_pack(t);
+  assert 4 * len(r) <= 5 * n + 3;
+  free(r);
+}
+
+fn kth(a: &arr(int, n), k: int, i: int)
+  requires 0 <= k && k < n && n <= 1_000_000_000 && 0 <= i && i < n
+{
+  let r = select_kth(a, k);
+  assert r == a[k];
+  assert i <= k ==> a[i] <= r;
+  assert i >= k ==> a[i] >= r;
+}

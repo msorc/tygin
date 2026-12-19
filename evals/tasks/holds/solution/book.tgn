@@ -1,0 +1,308 @@
+// The bank: the ledger with the names of the accounts and what happened to
+// them. Accounts are counted from 1 outside this file, and from 0 in it.
+import "amount"
+import "ledger"
+import "request"
+import "std/json"
+import "std/vec"
+
+// One line of the history of an account. other is the number of the other
+// account of a transfer, and 0 for a deposit or a withdrawal.
+type entry {
+  account: int,
+  other: int,
+  change: int,
+  balance: int,
+  note: text,
+}
+
+impl entry {
+  fn entry_new(account: int, other: int, change: int, balance: int, note: text) -> entry =
+    entry { account: account, other: other, change: change, balance: balance, note: note }
+}
+
+// Hold k (from 1) is holds.data[k - 1]; its cents are 0 when it has ended.
+type hold {
+  account: int,
+  cents: int,
+}
+
+impl hold {
+  fn hold_new(account: int, cents: int) -> hold =
+    hold { account: account, cents: cents }
+}
+
+// Account i has the name names.data[i]; a closed account has the name "".
+pub type book(n)
+  requires 0 <= n && n <= 1_000_000
+{
+  money: ledger(n),
+  names: arr(text, n),
+  log: vec[entry],
+  holds: vec[hold],
+}
+
+fn copy(t: &text(n)) -> text(n) = slice(t, 0, n)
+
+fn member(key: str, v: json, rest: jfields) -> jfields =
+  JFCons(text_of(key), v, rest)
+
+fn failed(why: str) -> json =
+  JObj(member("ok", JBool(false), member("errors", JArr(JCons(JStr(text_of(why)), JNil)), JFNil)))
+
+fn done(rest: jfields) -> json = JObj(member("ok", JBool(true), rest))
+
+// A balance as JSON.
+fn shown(cents: int) -> json = if -MAX_BALANCE <= cents && cents <= MAX_BALANCE {
+  JStr(show_amount(cents))
+} else {
+  JNull
+}
+
+fn with_balance(cents: int) -> json =
+  done(member("balance", shown(cents), JFNil))
+
+impl book {
+  pub fn book_new() -> book(0) =
+    book { money: ledger_new(), names: arr_empty[T = text](8), log: vec_empty[T = entry](), holds: vec_empty[T = hold]() }
+
+  fn opened(b: book(n), name: text, limit: int) -> (json, book)
+    requires 0 <= limit && limit <= MAX_LIMIT
+  {
+    let book { money: m, names, log, holds } = b;
+    if len(names) >= 1_000_000 {
+      free(name);
+      (failed("too many accounts"), book { money: m, names: names, log: log, holds: holds })
+    } else if name_used(names, name) {
+      free(name);
+      (failed("name in use"), book { money: m, names: names, log: log, holds: holds })
+    } else {
+      let r = done(member("account", JInt(len(names) + 1), JFNil));
+      (r, book { money: ledger_open(m, limit), names: arr_push(names, name), log: log, holds: holds })
+    }
+  }
+
+  // Writes down what happened.
+  fn logged(b: book(n), e: entry) -> book(n) {
+    let book { money: m, names, log, holds } = b;
+    book { money: m, names: names, log: vec_push(log, e), holds: holds }
+  }
+
+  fn with_hold(b: book(n), h: hold) -> book(n) {
+    let book { money: m, names, log, holds } = b;
+    book { money: m, names: names, log: log, holds: vec_push(holds, h) }
+  }
+
+  fn closed(b: book(n), account: int) -> (json, book) {
+    if !is_open(b, account) {
+      (failed("no such account"), b)
+    } else if b.money.balance[account - 1] != 0 || b.money.held[account - 1] != 0 {
+      (failed("not empty"), b)
+    } else {
+      let book { money: m, names, log, holds } = b;
+      free(replace(names, account - 1, text_of("")));
+      (done(JFNil), book { money: m, names: names, log: log, holds: holds })
+    }
+  }
+}
+
+fn name_used(names: &arr(text, n), name: &text) -> bool {
+  var r = false;
+  for i in 0..n {
+    if names[i] == name {
+      r = true;
+    }
+  }
+  r
+}
+
+// Whether account k (from 1) is there and not closed.
+fn is_open(b: &book(n), k: int) -> (r: bool)
+  ensures r ==> 1 <= k && k <= n
+= 1 <= k && k <= len(b.names) && len(b.names[k - 1]) > 0
+
+// Adds to an account, or takes from it.
+fn change(b: book(n), account: int, cents: int) -> (json, book)
+  requires -MAX_AMOUNT <= cents && cents <= MAX_AMOUNT
+{
+  if !is_open(b, account) {
+    (failed("no such account"), b)
+  } else {
+    match ledger_change(b.money, account - 1, cents) {
+      TooLow => (failed("insufficient funds"), b),
+      TooHigh => (failed("too much money"), b),
+      Done => {
+        let now = b.money.balance[account - 1];
+        (with_balance(now), logged(b, entry_new(account, 0, cents, now, text_of(""))))
+      }
+    }
+  }
+}
+
+fn transfer(b: book(n), from: int, to: int, cents: int, note: text) -> (json, book)
+  requires 0 < cents && cents <= MAX_AMOUNT
+{
+  defer free(note);
+  if !is_open(b, from) || !is_open(b, to) {
+    (failed("no such account"), b)
+  } else if from == to {
+    (failed("same account"), b)
+  } else {
+    match ledger_transfer(b.money, from - 1, to - 1, cents) {
+      TooLow => (failed("insufficient funds"), b),
+      TooHigh => (failed("too much money"), b),
+      Done => {
+        let x = b.money.balance[from - 1];
+        let y = b.money.balance[to - 1];
+        let b2 = logged(b, entry_new(from, to, -cents, x, copy(note)));
+        (with_balance(x), logged(b2, entry_new(to, from, cents, y, copy(note))))
+      }
+    }
+  }
+}
+
+fn new_hold(b: book(n), account: int, cents: int) -> (json, book)
+  requires 0 < cents && cents <= MAX_AMOUNT
+{
+  if !is_open(b, account) {
+    (failed("no such account"), b)
+  } else {
+    match ledger_hold(b.money, account - 1, cents) {
+      Done => {
+        let free_now = b.money.balance[account - 1] - b.money.held[account - 1];
+        let number = JInt(vec_len(b.holds) + 1);
+        let r = done(member("hold", number, member("available", shown(free_now), JFNil)));
+        (r, with_hold(b, hold_new(account, cents)))
+      }
+      _ => (failed("insufficient funds"), b),
+    }
+  }
+}
+
+// The account and the cents of hold k, if it has not ended.
+fn find_hold(b: &book(n), k: int) -> (account: int, cents: int)
+  ensures cents > 0 ==> 1 <= account && account <= n && 1 <= k && k <= b.holds.n && cents <= b.money.held[account - 1]
+{
+  if k < 1 || k > vec_len(b.holds) {
+    (0, 0)
+  } else {
+    let a = b.holds.data[k - 1].account;
+    let c = b.holds.data[k - 1].cents;
+    if 1 <= a && a <= len(b.names) && c <= b.money.held[a - 1] {
+      (a, c)
+    } else {
+      (0, 0)
+    }
+  }
+}
+
+// amount is 0 for all of the hold.
+fn captured(b: book(n), k: int, to: int, amount: int) -> (json, book)
+  requires 0 <= amount && amount <= MAX_AMOUNT
+{
+  let (from, cents) = find_hold(b, k);
+  let taken = if amount == 0 { cents } else { amount };
+  if cents <= 0 {
+    (failed("no such hold"), b)
+  } else if !is_open(b, to) {
+    (failed("no such account"), b)
+  } else if from == to {
+    (failed("same account"), b)
+  } else if taken > cents {
+    (failed("more than held"), b)
+  } else {
+    match ledger_capture(b.money, from - 1, to - 1, cents, taken) {
+      Done => {
+        b.holds.data[k - 1].cents = 0;
+        let x = b.money.balance[from - 1];
+        let y = b.money.balance[to - 1];
+        let b2 = logged(b, entry_new(from, to, -taken, x, text_of("")));
+        (with_balance(x), logged(b2, entry_new(to, from, taken, y, text_of(""))))
+      }
+      _ => (failed("too much money"), b),
+    }
+  }
+}
+
+fn released(b: book(n), k: int) -> (json, book) {
+  let (account, cents) = find_hold(b, k);
+  if cents <= 0 {
+    (failed("no such hold"), b)
+  } else {
+    ledger_release(b.money, account - 1, cents);
+    b.holds.data[k - 1].cents = 0;
+    (done(JFNil), b)
+  }
+}
+
+fn entry_json(e: &entry) -> json {
+  let note = if len(e.note) > 0 {
+    member("note", JStr(copy(e.note)), JFNil)
+  } else {
+    JFNil
+  };
+  let rest = member("amount", shown(e.change), member("balance", shown(e.balance), note));
+  JObj(if e.other > 0 { member("other", JInt(e.other), rest) } else { rest })
+}
+
+// The last entries of an account, the newest first.
+fn history(b: &book(n), account: int, last: int) -> json
+  requires last >= 0
+{
+  // The list is built from its end, so from the oldest entry to show.
+  var skip = 0;
+  var left = last;
+  for i in 0..vec_len(b.log) rev
+    invariant 0 <= left && 0 <= skip && skip <= b.log.n
+  {
+    if left > 0 && b.log.data[i].account == account {
+      left -= 1;
+      skip = i;
+    }
+  }
+  var l = JNil;
+  for i in skip..vec_len(b.log) {
+    if left < last && b.log.data[i].account == account {
+      l = JCons(entry_json(b.log.data[i]), l);
+    }
+  }
+  done(member("history", JArr(l), JFNil))
+}
+
+fn accounts(b: &book(n)) -> json {
+  var l = JNil;
+  for i in 0..len(b.names) rev {
+    if len(b.names[i]) > 0 {
+      let limit = member("limit", shown(b.money.limit[i]), JFNil);
+      let rest = member("balance", shown(b.money.balance[i]), member("held", shown(b.money.held[i]), limit));
+      l = JCons(JObj(member("account", JInt(i + 1), member("name", JStr(copy(b.names[i])), rest))), l);
+    }
+  }
+  done(member("accounts", JArr(l), JFNil))
+}
+
+// Does what the request says; gives the answer and the book after it.
+pub fn book_run(b: book(n), r: request) -> (json, book) {
+  match r {
+    Open(name, limit) => opened(b, name, limit),
+    Deposit(account, amount) => change(b, account, amount),
+    Withdraw(account, amount) => change(b, account, -amount),
+    Transfer(from, to, amount, note) => transfer(b, from, to, amount, note),
+    Hold(account, amount) => new_hold(b, account, amount),
+    Capture(k, to, amount) => captured(b, k, to, amount),
+    Release(k) => released(b, k),
+    Close(account) => closed(b, account),
+    History(account, last) => {
+      let a = if is_open(b, account) {
+        history(b, account, last)
+      } else {
+        failed("no such account")
+      };
+      (a, b)
+    }
+    Accounts => {
+      let a = accounts(b);
+      (a, b)
+    }
+  }
+}

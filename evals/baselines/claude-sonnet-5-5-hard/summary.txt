@@ -1,0 +1,32 @@
+tygin by claude-sonnet-5-5, tygin 57d487f; tygin by claude-sonnet-5-5, tygin 8698486
+
+hard          pass  first ok  checks  output  cost    seconds  runtime  failed parts
+bank          1/1   0/1       30      52549   $1.288  408      0        
+fix_pool      1/1   0/1       8       11001   $0.355  103      0        
+holds         1/1   1/1       15      31323   $0.806  258      0        
+kvlog         1/1   0/1       9       18384   $0.609  152      0        
+ranges        1/1   0/1       51      80265   $2.129  1699     0        
+stable_order  0/1   0/1       34      37872   $1.117  1236     0        check 1, contract 1
+all 6         5/6   1/6       22      34598   $0.962  333      0        check 1, contract 1
+
+hard, held-out  pass  first ok  checks  output  cost    seconds  runtime  failed parts
+all 3           3/3   1/3       11      20478   $0.563  195      0        
+
+Compiler errors (the first of each failed check) by cause:
+  hard  hard, held-out
+     4               0  unknown API
+     1               1  syntax
+     1               0  ownership
+     2               1  overflow
+    24               2  invariant
+    41               3  other proof
+    17               9  types and rules
+    90              16  total
+
+The first error of a session, without names (6 of 6 sessions had one; held-out tasks left out):
+   1  '_' is a built-in and cannot be redefined  (kvlog)
+   1  postcondition may not hold  (ranges)
+   1  the '_' le can only be used in erased code  (stable_order)
+   1  the loop invariant may not be preserved by the loop body  (fix_pool)
+   1  unknown function '_'  (bank)
+   1  writing '_' may break the invariant of '_' (ledger)  (holds)

@@ -1,0 +1,6 @@
+{
+  "tier": "hard",
+  "kind": "tcp",
+  "file": "room.tgn",
+  "held_out": true
+}

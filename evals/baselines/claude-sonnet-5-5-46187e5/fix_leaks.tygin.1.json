@@ -1,0 +1,44 @@
+{
+  "task": "fix_leaks",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:07:05Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 13,
+  "tool_calls": {
+    "Bash": 10,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 9,
+  "check_errors": [
+    "cannot move borrowed text 'line'",
+    "array index may be out of bounds",
+    "'best.n' is an index of 'best': it exists only in proofs",
+    "slice bounds may be out of range"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 24,
+    "cache_read": 443927,
+    "cache_write": 43332,
+    "output": 3584
+  },
+  "cost_usd": 0.25360869999999996,
+  "wall_seconds": 40.860942515
+}

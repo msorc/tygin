@@ -1,0 +1,201 @@
+// One line of the input as a request, or everything that is wrong with it.
+import "amount"
+import "std/json"
+import "std/text"
+import "std/vec"
+
+// v is the amount, limit or count, which is always in range.
+pub enum request(v) {
+  Open(name: text, limit: int(v)) where 0 <= v && v <= MAX_AMOUNT,
+  Deposit(account: int, amount: int(v)) where 0 < v && v <= MAX_AMOUNT,
+  Withdraw(account: int, amount: int(v)) where 0 < v && v <= MAX_AMOUNT,
+  Transfer(from: int, to: int, amount: int(v), note: text) where 0 < v && v <= MAX_AMOUNT,
+  History(account: int, last: int(v)) where 1 <= v && v <= 1000,
+  Close(account: int) where v == 0,
+  Accounts where v == 0,
+}
+
+// Adds "FIELD: WHAT" to the errors.
+fn complain(errs: vec[text], field: str, what: str) -> vec[text] =
+  vec_push(errs, f"{field}: {what}")
+
+// A field that must be there and be an int; 0 if it is not.
+fn int_field(doc: &json, key: str, errs: vec[text]) -> (int, vec[text]) {
+  if !json_has(doc, key) {
+    (0, complain(errs, key, "missing"))
+  } else {
+    match json_get_int(doc, key) {
+      None => (0, complain(errs, key, "not an integer")),
+      Some(v) => (v, errs),
+    }
+  }
+}
+
+// An amount of at least low cents.
+fn amount_field(doc: &json, key: str, low: int, errs: vec[text]) -> (v: int, e: vec[text])
+  requires 0 <= low && low <= 1
+  ensures low <= v && v <= MAX_AMOUNT
+{
+  if !json_has(doc, key) {
+    (low, complain(errs, key, "missing"))
+  } else {
+    match json_get_string(doc, key) {
+      None => (low, complain(errs, key, "not a string")),
+      Some(t) => {
+        let a = parse_amount(t);
+        free(t);
+        match a {
+          None => (low, complain(errs, key, "bad amount")),
+          Some(v) => if v < low {
+            (low, complain(errs, key, "bad amount"))
+          } else {
+            (v, errs)
+          },
+        }
+      }
+    }
+  }
+}
+
+// A text of min to max bytes; "" if it is wrong.
+fn text_field(doc: &json, key: str, min: int, max: int, errs: vec[text]) -> (text, vec[text]) {
+  if !json_has(doc, key) {
+    (text_of(""), complain(errs, key, "missing"))
+  } else {
+    match json_get_string(doc, key) {
+      None => (text_of(""), complain(errs, key, "not a string")),
+      Some(t) => {
+        if len(t) < min {
+          (t, complain(errs, key, "empty"))
+        } else if len(t) > max {
+          (t, complain(errs, key, "too long"))
+        } else {
+          (t, errs)
+        }
+      }
+    }
+  }
+}
+
+// Whether key is "op" or one of the words in allowed.
+fn known(key: &text, allowed: str) -> bool {
+  let t = text_of(allowed);
+  let words = text_words(t);
+  var r = false;
+  for i in 0..vec_len(words) {
+    if words.data[i] == key {
+      r = true;
+    }
+  }
+  free(words);
+  free(t);
+  r
+}
+
+fn unknown_fields(l: &jfields(n), allowed: str, errs: vec[text]) -> vec[text]
+  decreases n
+= match l {
+  JFNil => errs,
+  JFCons(key, _, rest) => unknown_fields(rest, allowed, if known(key, allowed) {
+    errs
+  } else {
+    vec_push(errs, f"{key}: unknown field")
+  }),
+}
+
+// The request, unless something was wrong.
+fn finish(doc: &json, allowed: str, r: request, errs0: vec[text]) -> result[request, vec[text]] {
+  let errs = match doc {
+    JObj(l) => unknown_fields(l, allowed, errs0),
+    _ => errs0,
+  };
+  if vec_len(errs) == 0 {
+    free(errs);
+    Ok(r)
+  } else {
+    free(r);
+    Err(errs)
+  }
+}
+
+fn read_request(doc: &json, op: &text) -> result[request, vec[text]] {
+  let none = vec_empty[T = text]();
+  if text_is(op, "open") {
+    let (name, e1) = text_field(doc, "name", 1, 20, none);
+    let (limit, e2) = if json_has(doc, "limit") {
+      amount_field(doc, "limit", 0, e1)
+    } else {
+      (0, e1)
+    };
+    finish(doc, "op name limit", Open(name, limit), e2)
+  } else if text_is(op, "deposit") {
+    let (account, e1) = int_field(doc, "account", none);
+    let (amount, e2) = amount_field(doc, "amount", 1, e1);
+    finish(doc, "op account amount", Deposit(account, amount), e2)
+  } else if text_is(op, "withdraw") {
+    let (account, e1) = int_field(doc, "account", none);
+    let (amount, e2) = amount_field(doc, "amount", 1, e1);
+    finish(doc, "op account amount", Withdraw(account, amount), e2)
+  } else if text_is(op, "transfer") {
+    let (from, e1) = int_field(doc, "from", none);
+    let (to, e2) = int_field(doc, "to", e1);
+    let (amount, e3) = amount_field(doc, "amount", 1, e2);
+    let (note, e4) = if json_has(doc, "note") {
+      text_field(doc, "note", 0, 100, e3)
+    } else {
+      (text_of(""), e3)
+    };
+    finish(doc, "op from to amount note", Transfer(from, to, amount, note), e4)
+  } else if text_is(op, "history") {
+    let (account, e1) = int_field(doc, "account", none);
+    let before = vec_len(e1);
+    let (last, e2) = if json_has(doc, "last") {
+      int_field(doc, "last", e1)
+    } else {
+      (10, e1)
+    };
+    let wrong = vec_len(e2) == before && (last < 1 || last > 1000);
+    let e3 = if wrong { complain(e2, "last", "out of range") } else { e2 };
+    finish(doc, "op account last", History(account, if 1 <= last && last <= 1000 {
+      last
+    } else {
+      1
+    }), e3)
+  } else if text_is(op, "close") {
+    let (account, e1) = int_field(doc, "account", none);
+    finish(doc, "op account", Close(account), e1)
+  } else if text_is(op, "accounts") {
+    finish(doc, "op", Accounts, none)
+  } else {
+    Err(complain(none, "op", "unknown"))
+  }
+}
+
+fn is_object(v: &json) -> bool = match v { JObj(_) => true, _ => false }
+
+fn only(message: str) -> result[request, vec[text]] =
+  Err(vec_push(vec_empty[T = text](), text_of(message)))
+
+pub fn parse_request(line: &text) -> result[request, vec[text]] {
+  match json_parse(line) {
+    Err(_) => only("not JSON"),
+    Ok(doc) => {
+      let r = if !is_object(doc) {
+        only("not an object")
+      } else if !json_has(doc, "op") {
+        only("op: missing")
+      } else {
+        match json_get_string(doc, "op") {
+          None => only("op: not a string"),
+          Some(op) => {
+            let q = read_request(doc, op);
+            free(op);
+            q
+          }
+        }
+      };
+      json_free(doc);
+      r
+    }
+  }
+}

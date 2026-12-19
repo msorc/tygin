@@ -1,0 +1,41 @@
+{
+  "task": "prove_merge",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:15:20Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 6,
+  "tool_calls": {
+    "Bash": 2,
+    "Read": 1,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 1,
+  "check_errors": null,
+  "first_ok": true,
+  "tokens": {
+    "input": 10,
+    "cache_read": 106805,
+    "cache_write": 35646,
+    "output": 1392
+  },
+  "cost_usd": 0.16720450000000003,
+  "wall_seconds": 13.563116517
+}

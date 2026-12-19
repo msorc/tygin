@@ -1,0 +1,48 @@
+{
+  "task": "room",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "8698486",
+  "started": "2026-12-18T21:15:37Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.353",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 16,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 11,
+  "check_errors": [
+    "variant fields cannot hold channel endpoints in this version",
+    "array elements are int, bool, float, str, a fixed-width int (u8, ..., i32), an enum, a record, text, an array or a function type, written without indices",
+    "record fields cannot hold channel endpoints in this version",
+    "expected ')', found '::'",
+    "this '-' may overflow int64",
+    "slice bounds may be out of range",
+    "'match' arms have different types: unit and conn",
+    "a TCP port must be in 1..65535"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 38,
+    "cache_read": 1096184,
+    "cache_write": 80159,
+    "output": 29277
+  },
+  "cost_usd": 0.7231004,
+  "wall_seconds": 235.101968112
+}

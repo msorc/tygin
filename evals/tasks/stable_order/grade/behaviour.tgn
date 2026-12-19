@@ -1,0 +1,80 @@
+import "stable"
+
+checked fn order_ok(key: &arr(int, n)) -> bool requires n <= 1_000_000_000 {
+  let (p, r) = stable_order(key);
+  var ok = true;
+  for i in 0..n {
+    if r[p[i]] != i || p[r[i]] != i {
+      ok = false;
+    }
+    if i > 0 {
+      let a = key[p[i - 1]];
+      let b = key[p[i]];
+      if !(a < b || a == b && p[i - 1] < p[i]) {
+        ok = false;
+      }
+    }
+  }
+  free(p);
+  free(r);
+  ok
+}
+
+checked fn small_cases() {
+  let none = arr_new(0, 0);
+  expect(order_ok(none));
+  free(none);
+  let one = arr_new(1, -5);
+  expect(order_ok(one));
+  free(one);
+  let a = arr_new(7, 3);
+  a[1] = 1;
+  a[3] = -9223372036854775807;
+  a[4] = 1;
+  a[6] = 9223372036854775807;
+  expect(order_ok(a));
+  let (p, r) = stable_order(a);
+  expect_eq(p[0], 3);
+  expect_eq(p[1], 1);
+  expect_eq(p[2], 4);
+  expect_eq(p[3], 0);
+  expect_eq(r[6], 6);
+  free(p);
+  free(r);
+  free(a);
+}
+
+test fn small() {
+  small_cases();
+}
+
+fn large(step: int) -> bool requires -1 <= step && step <= 1 {
+  let a = arr_new(1_000_000, 0);
+  for i in 0..1_000_000 {
+    a[i] = i * step;
+  }
+  let ok = order_ok(a);
+  free(a);
+  ok
+}
+
+test fn many_equal() {
+  expect(large(0));
+}
+
+test fn many_rising() {
+  expect(large(1));
+}
+
+test fn many_falling() {
+  expect(large(-1));
+}
+
+test fn mixed() {
+  let a = arr_new(300_000, 0);
+  for i in 0..300_000 {
+    a[i] = i * 7919 % 1009;
+  }
+  expect(order_ok(a));
+  free(a);
+}

@@ -1,0 +1,44 @@
+{
+  "task": "config",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:16:50Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 17,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 11,
+  "check_errors": [
+    "a type argument of 'result' is a plain int, nat, bool, str, float, enum, record, text, arr(T) or function type, without indices",
+    "len(...) in a static expression needs an array or a counted channel endpoint"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 40,
+    "cache_read": 1152959,
+    "cache_write": 71677,
+    "output": 22447
+  },
+  "cost_usd": 0.03709249,
+  "wall_seconds": 117.51423412
+}

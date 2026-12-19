@@ -1,0 +1,42 @@
+{
+  "task": "fix_bsearch",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:25:49Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 6,
+  "tool_calls": {
+    "Bash": 3,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 2,
+  "check_errors": [
+    "the loop invariant may not hold when the loop starts"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 8,
+    "cache_read": 116371,
+    "cache_write": 41144,
+    "output": 5461
+  },
+  "cost_usd": 0.012123810000000002,
+  "wall_seconds": 27.590502353
+}

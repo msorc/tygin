@@ -1,0 +1,9 @@
+{"op": "hold"}
+{"op": "hold", "account": 1.5, "amount": "0.00", "to": 1}
+{"op": "capture"}
+{"op": "capture", "hold": "1", "to": null, "amount": "x", "note": ""}
+{"op": "capture", "hold": 1, "to": 2, "amount": "0.00"}
+{"op": "capture", "hold": 1, "to": 2, "amount": 5}
+{"op": "release"}
+{"op": "release", "hold": true, "why": 0}
+{"op": "release", "hold": 1}

@@ -1,0 +1,7 @@
+{
+  "tier": "hard",
+  "kind": "repair",
+  "file": "main.tgn",
+  "files": ["blocks.tgn", "pool.tgn"],
+  "no_runtime_checks": true
+}

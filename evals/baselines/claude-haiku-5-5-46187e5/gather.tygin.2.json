@@ -1,0 +1,46 @@
+{
+  "task": "gather",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:27:03Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 10,
+  "tool_calls": {
+    "Bash": 2,
+    "Edit": 1,
+    "Grep": 2,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 2,
+  "check_errors": [
+    "a timeout needs a number of milliseconds \u003e= 0"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 14,
+    "cache_read": 260657,
+    "cache_write": 44541,
+    "output": 7240
+  },
+  "cost_usd": 0.015136170000000001,
+  "wall_seconds": 35.636655902
+}

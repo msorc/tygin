@@ -1,0 +1,41 @@
+{
+  "task": "cut",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:06:49Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 8,
+  "tool_calls": {
+    "Bash": 5,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": [
+    "postcondition may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 16,
+    "cache_read": 251636,
+    "cache_write": 44864,
+    "output": 7353
+  },
+  "cost_usd": 0.2781816,
+  "wall_seconds": 68.492331313
+}

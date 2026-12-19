@@ -1,4 +1,5 @@
 {
+  "tier": "easy",
   "kind": "tasks",
   "file": "gather.tgn",
   "held_out": true

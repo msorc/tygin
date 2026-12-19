@@ -1,0 +1,7 @@
+{
+  "tier": "hard",
+  "kind": "proof",
+  "file": "tools.tgn",
+  "held_out": true,
+  "no_runtime_checks": true
+}

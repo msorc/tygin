@@ -1,4 +1,5 @@
 {
+  "tier": "easy",
   "kind": "cli",
   "file": "rpn.tgn",
   "go": true

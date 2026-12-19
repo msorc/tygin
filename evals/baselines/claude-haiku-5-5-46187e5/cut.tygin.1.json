@@ -1,0 +1,44 @@
+{
+  "task": "cut",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:16:50Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 15,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 10,
+  "check_errors": [
+    "expected an expression, found '\u0026'",
+    "an array type needs a length here: arr(T, n)"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 40,
+    "cache_read": 1641128,
+    "cache_write": 101808,
+    "output": 54897
+  },
+  "cost_usd": 0.13548237999999999,
+  "wall_seconds": 255.404648555
+}

@@ -1,0 +1,66 @@
+{
+  "task": "stable_order",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "8698486",
+  "started": "2026-12-18T21:01:44Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {
+      "check": "error: assertion may not hold",
+      "contract": "error: postcondition may not hold"
+    },
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.353",
+  "turns": 45,
+  "tool_calls": {
+    "Bash": 41,
+    "Skill": 1,
+    "bash": 1
+  },
+  "denied": null,
+  "checks": 34,
+  "check_errors": [
+    "the 'spec fn' le can only be used in erased code",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "postcondition may not hold",
+    "assertion may not hold",
+    "assertion may not hold",
+    "assertion may not hold",
+    "assertion may not hold",
+    "assertion may not hold",
+    "assertion may not hold",
+    "assertion may not hold",
+    "unknown variable 'x'",
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 90,
+    "cache_read": 3435230,
+    "cache_write": 98740,
+    "output": 37872
+  },
+  "cost_usd": 1.117383,
+  "wall_seconds": 1236.211621692
+}

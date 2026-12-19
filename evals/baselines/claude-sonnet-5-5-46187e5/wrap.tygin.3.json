@@ -1,0 +1,43 @@
+{
+  "task": "wrap",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:16:15Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {
+      "behaviour": "case blank_ends: line 1: got \"\", want \"one two\""
+    },
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 7,
+  "tool_calls": {
+    "Bash": 4,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 14,
+    "cache_read": 195519,
+    "cache_write": 39088,
+    "output": 3784
+  },
+  "cost_usd": 0.21377190000000004,
+  "wall_seconds": 33.444141555
+}

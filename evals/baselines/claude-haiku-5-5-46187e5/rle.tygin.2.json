@@ -1,0 +1,45 @@
+{
+  "task": "rle",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:30:22Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 17,
+  "tool_calls": {
+    "Bash": 7,
+    "Edit": 3,
+    "Grep": 1,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 5,
+  "check_errors": [
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 26,
+    "cache_read": 632446,
+    "cache_write": 54554,
+    "output": 13075
+  },
+  "cost_usd": 0.02377536,
+  "wall_seconds": 64.526329525
+}

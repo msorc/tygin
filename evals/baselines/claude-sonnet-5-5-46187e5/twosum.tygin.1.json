@@ -1,0 +1,40 @@
+{
+  "task": "twosum",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:09:31Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 5,
+  "tool_calls": {
+    "Bash": 2,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 2,
+  "check_errors": null,
+  "first_ok": true,
+  "tokens": {
+    "input": 10,
+    "cache_read": 105772,
+    "cache_write": 35961,
+    "output": 1773
+  },
+  "cost_usd": 0.17217119999999997,
+  "wall_seconds": 16.620240047
+}

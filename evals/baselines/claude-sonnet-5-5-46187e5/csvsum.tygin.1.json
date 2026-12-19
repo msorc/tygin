@@ -1,0 +1,43 @@
+{
+  "task": "csvsum",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:06:49Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 9,
+  "tool_calls": {
+    "Bash": 6,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "the loop invariant may not be preserved by the loop body",
+    "in a static expression, '.1' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'",
+    "cannot show this loop terminates"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 18,
+    "cache_read": 299762,
+    "cache_write": 44249,
+    "output": 6179
+  },
+  "cost_usd": 0.2687982,
+  "wall_seconds": 55.830236971
+}

@@ -1,0 +1,53 @@
+import "pool"
+
+fn fresh(n: int, i: int) requires 0 <= i && i < n && n <= 1000 {
+  let p = pool_new(n);
+  assert !p.used[i];
+  free(p);
+}
+
+fn take(p: &pool(n), k: int, i: int)
+  requires 1 <= k && k <= 1_000_000_000 && 0 <= i && i < n
+{
+  ghost let before = p.used;
+  let s = pool_take(p, k);
+  assert s >= -1;
+  if s >= 0 {
+    assert s + k <= n;
+    assert s <= i && i < s + k ==> !before[i] && p.used[i];
+    assert i < s || s + k <= i ==> p.used[i] == before[i];
+  } else {
+    assert p.used[i] == before[i];
+  }
+}
+
+spec fn free_part(used: arr(bool), n: int, a: int, b: int) -> bool =
+  0 <= a && a < b && b <= n && (forall i :: a <= i && i < b ==> !used[i])
+    && (a == 0 || used[a - 1]) && (b == n || used[b])
+
+fn no_room(p: &pool(n), k: int, a: int, b: int)
+  requires 1 <= k && k <= 1_000_000_000 && free_part(p.used, n, a, b)
+{
+  let s = pool_take(p, k);
+  assert s < 0 ==> b - a < k;
+}
+
+fn shortest(p: &pool(n), k: int, e: int, a: int, b: int)
+  requires 1 <= k && k <= 1_000_000_000 && free_part(p.used, n, a, b) && b - a >= k
+{
+  ghost let before = p.used;
+  let s = pool_take(p, k);
+  if s >= 0 {
+    assert s == 0 || before[s - 1];
+    assert free_part(before, n, s, e) ==> e - s < b - a || e - s == b - a && s <= a;
+  }
+}
+
+fn give(p: &pool(n), s: int, k: int, i: int)
+  requires 0 <= s && 1 <= k && s + k <= n && 0 <= i && i < n
+{
+  ghost let before = p.used;
+  pool_give(p, s, k);
+  assert s <= i && i < s + k ==> !p.used[i];
+  assert i < s || s + k <= i ==> p.used[i] == before[i];
+}

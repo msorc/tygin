@@ -1,0 +1,41 @@
+{
+  "task": "twosum",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:40:15Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 7,
+  "tool_calls": {
+    "Bash": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 2,
+  "check_errors": null,
+  "first_ok": true,
+  "tokens": {
+    "input": 10,
+    "cache_read": 162483,
+    "cache_write": 40763,
+    "output": 6650
+  },
+  "cost_usd": 0.013103430000000001,
+  "wall_seconds": 32.784685252
+}

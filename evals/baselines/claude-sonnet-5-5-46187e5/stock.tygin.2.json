@@ -1,0 +1,40 @@
+{
+  "task": "stock",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:12:39Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 4,
+  "tool_calls": {
+    "Bash": 1,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 1,
+  "check_errors": null,
+  "first_ok": true,
+  "tokens": {
+    "input": 8,
+    "cache_read": 64301,
+    "cache_write": 34936,
+    "output": 1627
+  },
+  "cost_usd": 0.1624601,
+  "wall_seconds": 12.372331125
+}

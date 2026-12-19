@@ -1,0 +1,46 @@
+{
+  "task": "kvserver",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:27:41Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 15,
+    "Edit": 1,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "map[text, text] 'm' is never used up",
+    "expected an expression, found '\u0026'",
+    "array index may be out of bounds"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 40,
+    "cache_read": 1156461,
+    "cache_write": 67511,
+    "output": 18428
+  },
+  "cost_usd": 0.03428481000000001,
+  "wall_seconds": 113.788079707
+}

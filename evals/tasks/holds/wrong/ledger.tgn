@@ -1,0 +1,120 @@
+// The balances of the accounts, in cents, and how much of each is held for
+// later. Without what is held, account i may go down to -limit[i], and no
+// account has more than MAX_BALANCE.
+
+pub const MAX_LIMIT = 999_999_999_999
+pub const MAX_BALANCE = 1_000_000_000_000
+
+pub type ledger(n)
+  requires forall i :: 0 <= i && i < n ==> 0 <= limit[i] && limit[i] <= MAX_LIMIT && 0 <= held[i] && -limit[i] <= balance[i] - held[i] && balance[i] <= MAX_BALANCE
+{
+  pub balance: arr(int, n),
+  pub held: arr(int, n),
+  pub limit: arr(int, n),
+}
+
+pub enum outcome { Done, TooLow, TooHigh }
+
+impl ledger {
+  pub fn ledger_new() -> ledger(0) =
+    ledger { balance: arr_empty[T = int](8), held: arr_empty[T = int](8), limit: arr_empty[T = int](8) }
+
+  // Adds an account, which gets the number n and is empty.
+  pub fn ledger_open(l: ledger(n), limit: int) -> (r: ledger(n + 1))
+    requires 0 <= limit && limit <= MAX_LIMIT
+    ensures r.balance[n] == 0 && r.held[n] == 0 && r.limit[n] == limit
+    ensures forall i :: 0 <= i && i < n ==> r.balance[i] == l.balance[i] && r.held[i] == l.held[i] && r.limit[i] == l.limit[i]
+  {
+    let ledger { balance: b, held: h, limit: m } = l;
+    ledger { balance: arr_push(b, 0), held: arr_push(h, 0), limit: arr_push(m, limit) }
+  }
+}
+
+// Adds cents to account i (takes them, if negative), or says why not.
+pub fn ledger_change(l: &ledger(n), i: int, cents: int) -> (r: outcome)
+  requires 0 <= i && i < n && -MAX_LIMIT <= cents && cents <= MAX_LIMIT
+  ensures (r == TooLow) == (old(l.balance)[i] - l.held[i] + cents < -l.limit[i])
+  ensures (r == TooHigh) == (old(l.balance)[i] + cents > MAX_BALANCE)
+  ensures r == Done ==> l.balance == old(l.balance)[i := old(l.balance)[i] + cents]
+  ensures r != Done ==> l.balance == old(l.balance)
+  ensures l.limit == old(l.limit) && l.held == old(l.held)
+{
+  let b = l.balance[i] + cents;
+  if b - l.held[i] < -l.limit[i] {
+    TooLow
+  } else if b > MAX_BALANCE {
+    TooHigh
+  } else {
+    l.balance[i] = b;
+    Done
+  }
+}
+
+// Moves cents from one account to another, or changes nothing and says why.
+pub fn ledger_transfer(l: &ledger(n), from: int, to: int, cents: int) -> (r: outcome)
+  requires 0 <= from && from < n && 0 <= to && to < n && from != to
+  requires 0 <= cents && cents <= MAX_LIMIT
+  ensures (r == TooLow) == (old(l.balance)[from] - l.held[from] - cents < -l.limit[from])
+  ensures (r == TooHigh) == (r != TooLow && old(l.balance)[to] + cents > MAX_BALANCE)
+  ensures r == Done ==> l.balance == old(l.balance)[from := old(l.balance)[from] - cents][to := old(l.balance)[to] + cents]
+  ensures r != Done ==> l.balance == old(l.balance)
+  ensures l.limit == old(l.limit) && l.held == old(l.held)
+{
+  if l.balance[from] - l.held[from] - cents < -l.limit[from] {
+    TooLow
+  } else if l.balance[to] + cents > MAX_BALANCE {
+    TooHigh
+  } else {
+    l.balance[from] = l.balance[from] - cents;
+    l.balance[to] = l.balance[to] + cents;
+    Done
+  }
+}
+
+// Holds cents of account i for later, or says that there is not so much.
+pub fn ledger_hold(l: &ledger(n), i: int, cents: int) -> (r: outcome)
+  requires 0 <= i && i < n && 0 <= cents && cents <= MAX_LIMIT
+  ensures r != TooHigh
+  ensures l.balance[i] - old(l.held)[i] - cents < -l.limit[i] ==> r == TooLow
+  ensures r == Done ==> l.held == old(l.held)[i := old(l.held)[i] + cents]
+  ensures r != Done ==> l.held == old(l.held)
+  ensures l.limit == old(l.limit) && l.balance == old(l.balance)
+{
+  if l.balance[i] - l.held[i] - cents < -l.limit[i] {
+    TooLow
+  } else {
+    l.held[i] = l.held[i] + cents;
+    Done
+  }
+}
+
+// Ends the hold of cents of account i.
+pub fn ledger_release(l: &ledger(n), i: int, cents: int)
+  requires 0 <= i && i < n && 0 <= cents && cents <= l.held[i]
+  ensures l.held == old(l.held)[i := old(l.held)[i] - cents]
+  ensures l.limit == old(l.limit) && l.balance == old(l.balance)
+{
+  l.held[i] = l.held[i] - cents;
+}
+
+// Ends the hold of cents of an account and moves some of them, taken, to
+// another one; changes nothing if that would have too much.
+pub fn ledger_capture(l: &ledger(n), from: int, to: int, cents: int, taken: int) -> (r: outcome)
+  requires 0 <= from && from < n && 0 <= to && to < n && from != to
+  requires 0 <= taken && taken <= cents && cents <= l.held[from]
+  ensures r != TooLow
+  ensures (r == TooHigh) == (old(l.balance)[to] + taken > MAX_BALANCE)
+  ensures r == Done ==> l.balance == old(l.balance)[from := old(l.balance)[from] - taken][to := old(l.balance)[to] + taken]
+  ensures r == Done ==> l.held == old(l.held)[from := old(l.held)[from] - cents]
+  ensures r != Done ==> l.balance == old(l.balance) && l.held == old(l.held)
+  ensures l.limit == old(l.limit)
+{
+  if l.balance[to] + taken > MAX_BALANCE {
+    TooHigh
+  } else {
+    l.held[from] = l.held[from] - cents;
+    l.balance[from] = l.balance[from] - taken;
+    l.balance[to] = l.balance[to] + taken;
+    Done
+  }
+}

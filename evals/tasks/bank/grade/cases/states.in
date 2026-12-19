@@ -1,0 +1,18 @@
+{"op": "open", "name": "a"}
+{"op": "open", "name": "a"}
+{"op": "open", "name": "b", "limit": "0.00"}
+{"op": "transfer", "from": 1, "to": 1, "amount": "1.00"}
+{"op": "transfer", "from": 1, "to": 3, "amount": "1.00"}
+{"op": "transfer", "from": 3, "to": 3, "amount": "1.00"}
+{"op": "transfer", "from": 1, "to": 2, "amount": "0.01"}
+{"op": "deposit", "account": 1, "amount": "0.01"}
+{"op": "close", "account": 1}
+{"op": "transfer", "from": 1, "to": 2, "amount": "0.01"}
+{"op": "close", "account": 1}
+{"op": "close", "account": 1}
+{"op": "history", "account": 1}
+{"op": "deposit", "account": 1, "amount": "1.00"}
+{"op": "open", "name": "a"}
+{"op": "accounts"}
+{"op": "history", "account": 2}
+{"op": "history", "account": 3}

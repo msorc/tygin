@@ -1,0 +1,70 @@
+// Named blocks of a pool.
+import "pool"
+import "std/map"
+
+pub type blocks(n) {
+  cells: pool(n),
+  start: map[text, int],
+  size: map[text, int],
+}
+
+pub enum answer { At(cell: int), NoRoom, InUse, Unknown, Given }
+
+impl blocks {
+  pub fn blocks_new(n: int) -> blocks(n)
+    requires 0 <= n && n <= 1_000_000_000
+  {
+    blocks { cells: pool_new(n), start: map_empty[K = text, V = int](), size: map_empty[K = text, V = int]() }
+  }
+
+  // Takes a block of k cells under a name, which must be new.
+  pub fn blocks_take(b: blocks(n), name: text, k: int) -> (answer, blocks(n))
+    requires 1 <= k && k <= 1_000_000_000
+  {
+    let blocks { cells: p, start: at, size: sizes } = b;
+    if map_has(at, name) {
+      free(name);
+      (InUse, blocks { cells: p, start: at, size: sizes })
+    } else {
+      let s = pool_take(p, k);
+      if s < 0 {
+        free(name);
+        (NoRoom, blocks { cells: p, start: at, size: sizes })
+      } else {
+        let copy = slice(name, 0, len(name));
+        let at2 = map_insert(at, name, s);
+        let sizes2 = map_insert(sizes, copy, k);
+        (At(s), blocks { cells: p, start: at2, size: sizes2 })
+      }
+    }
+  }
+
+  // Gives the block with a name back.
+  pub fn blocks_give(b: blocks(n), name: &text) -> (answer, blocks(n)) {
+    let blocks { cells: p, start: at, size: sizes } = b;
+    let (s, at2) = map_take(at, name);
+    let (k, sizes2) = map_take(sizes, name);
+    let r = match s {
+      None => Unknown,
+      Some(from) => match k {
+        None => Unknown,
+        Some(size) => {
+          if 0 <= from && from <= 1_000_000_000 && 1 <= size && size <= 1_000_000_000 && from + size <= len(p.used) {
+            pool_give(p, from, size);
+          }
+          Given
+        }
+      }
+    };
+    (r, blocks { cells: p, start: at2, size: sizes2 })
+  }
+}
+
+// The cells as a text: '#' is used, '.' is free.
+pub fn blocks_show(b: &blocks(n)) -> text {
+  var t = text_of("");
+  for u in b.cells.used {
+    t = append_byte(t, if u { 35 } else { 46 });
+  }
+  t
+}

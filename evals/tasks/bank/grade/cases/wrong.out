@@ -1,0 +1,33 @@
+{"ok":false,"errors":["not JSON"]}
+{"ok":false,"errors":["not JSON"]}
+{"ok":false,"errors":["not an object"]}
+{"ok":false,"errors":["not an object"]}
+{"ok":false,"errors":["op: missing"]}
+{"ok":false,"errors":["op: not a string"]}
+{"ok":false,"errors":["op: unknown"]}
+{"ok":false,"errors":["name: missing"]}
+{"ok":false,"errors":["name: empty","limit: not a string","x: unknown field","y: unknown field"]}
+{"ok":false,"errors":["name: too long"]}
+{"ok":false,"errors":["limit: bad amount"]}
+{"ok":false,"errors":["account: missing","amount: missing"]}
+{"ok":false,"errors":["account: not an integer","amount: not a string"]}
+{"ok":false,"errors":["account: not an integer","amount: bad amount"]}
+{"ok":false,"errors":["account: not an integer","amount: bad amount"]}
+{"ok":false,"errors":["amount: bad amount"]}
+{"ok":false,"errors":["amount: bad amount"]}
+{"ok":false,"errors":["amount: bad amount"]}
+{"ok":false,"errors":["amount: bad amount"]}
+{"ok":false,"errors":["amount: bad amount"]}
+{"ok":false,"errors":["amount: bad amount"]}
+{"ok":false,"errors":["from: missing","to: missing","amount: missing","note: not a string"]}
+{"ok":false,"errors":["note: too long","why: unknown field"]}
+{"ok":false,"errors":["last: out of range"]}
+{"ok":false,"errors":["account: not an integer","last: out of range"]}
+{"ok":false,"errors":["last: not an integer"]}
+{"ok":false,"errors":["account: missing"]}
+{"ok":false,"errors":["force: unknown field"]}
+{"ok":false,"errors":["all: unknown field"]}
+{"ok":true,"accounts":[]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["amount: bad amount","zip: unknown field","bad: unknown field"]}

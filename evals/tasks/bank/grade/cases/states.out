@@ -1,0 +1,18 @@
+{"ok":true,"account":1}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"account":2}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"0.01"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"0.00"}
+{"ok":true}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":3}
+{"ok":true,"accounts":[{"account":2,"name":"b","balance":"0.01","limit":"0.00"},{"account":3,"name":"a","balance":"0.00","limit":"0.00"}]}
+{"ok":true,"history":[{"other":1,"amount":"0.01","balance":"0.01"}]}
+{"ok":true,"history":[]}

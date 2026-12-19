@@ -1,0 +1,43 @@
+{
+  "task": "fix_bsearch",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:06:49Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 6,
+  "tool_calls": {
+    "Bash": 3,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": [
+    "the loop invariant may not hold when the loop starts",
+    "the loop invariant may not hold when the loop starts"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 10,
+    "cache_read": 107374,
+    "cache_write": 36694,
+    "output": 1321
+  },
+  "cost_usd": 0.17074340000000002,
+  "wall_seconds": 16.047726121
+}

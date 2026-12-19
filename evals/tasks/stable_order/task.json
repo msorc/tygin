@@ -1,0 +1,6 @@
+{
+  "tier": "hard",
+  "kind": "proof",
+  "file": "stable.tgn",
+  "no_runtime_checks": true
+}

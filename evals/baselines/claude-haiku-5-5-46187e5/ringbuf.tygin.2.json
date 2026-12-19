@@ -1,0 +1,47 @@
+{
+  "task": "ringbuf",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:30:22Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 18,
+  "tool_calls": {
+    "Bash": 9,
+    "Grep": 2,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 8,
+  "check_errors": [
+    "in a static expression, '.0' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'",
+    "unknown name 'k' in static expression",
+    "cannot infer the index of this box"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 30,
+    "cache_read": 846941,
+    "cache_write": 67454,
+    "output": 22393
+  },
+  "cost_usd": 0.03315971,
+  "wall_seconds": 110.259595972
+}

@@ -1,0 +1,42 @@
+{
+  "task": "wordfreq",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:40:55Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 24
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 14,
+  "tool_calls": {
+    "Bash": 8,
+    "Grep": 1,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 5,
+  "check_errors": null,
+  "first_ok": true,
+  "tokens": {
+    "input": 22,
+    "cache_read": 488143,
+    "cache_write": 51497,
+    "output": 9735
+  },
+  "cost_usd": 0.020050529999999993,
+  "wall_seconds": 51.705022412
+}

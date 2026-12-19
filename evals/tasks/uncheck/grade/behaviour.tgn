@@ -1,0 +1,234 @@
+import "tools"
+import "std/order"
+import "std/text"
+
+fn distance(a: str, b: str) -> int {
+  let x = text_of(a);
+  let y = text_of(b);
+  var r = -1;
+  if len(x) <= 100 && len(y) <= 100 {
+    r = edit_distance(x, y);
+  }
+  free(x);
+  free(y);
+  r
+}
+
+test fn distances() {
+  expect_eq(distance("", ""), 0);
+  expect_eq(distance("", "abc"), 3);
+  expect_eq(distance("abcd", ""), 4);
+  expect_eq(distance("kitten", "sitting"), 3);
+  expect_eq(distance("flaw", "lawn"), 2);
+  expect_eq(distance("intention", "execution"), 5);
+  expect_eq(distance("same", "same"), 0);
+  expect_eq(distance("abc", "xyzw"), 4);
+}
+
+// The text of these numbers, for 0 to 255.
+checked fn bytes(a: arr(int, n)) -> text {
+  var t = text_of("");
+  for i in 0..n {
+    t = append_byte(t, a[i]);
+  }
+  free(a);
+  t
+}
+
+checked fn ints(s: str) -> arr(int, _) {
+  let t = text_of(s);
+  var a = arr_empty[T = int](8);
+  var v = 0;
+  for b in t {
+    if b == 32 {
+      a = arr_push(a, v);
+      v = 0;
+    } else {
+      v = v * 10 + b - 48;
+    }
+  }
+  free(t);
+  a
+}
+
+// What unpacking these bytes gives: "-" for None.
+checked fn unpacked(s: str, max: int) -> text {
+  let t = bytes(ints(s));
+  let r = match lz_unpack(t, max) { None => text_of("-"), Some(x) => x };
+  free(t);
+  r
+}
+
+fn unpacks(s: str, max: int, want: str) {
+  let r = unpacked(s, max);
+  if !text_is(r, want) {
+    println(f"{s}: got {r}, want {want}");
+    expect(false);
+  }
+  free(r);
+}
+
+test fn unpacking() {
+  unpacks("", 0, "");
+  unpacks("0 97 ", 1, "a");
+  unpacks("0 97 ", 0, "-");
+  unpacks("2 97 98 99 ", 3, "abc");
+  unpacks("2 97 98 99 ", 2, "-");
+  unpacks("2 97 98 ", 100, "-");
+  unpacks("2 ", 100, "-");
+  unpacks("0 97 130 1 0 ", 6, "aaaaaa");
+  unpacks("0 97 130 1 0 ", 5, "-");
+  unpacks("1 97 98 130 2 0 0 33 ", 8, "abababa!");
+  unpacks("1 97 98 130 2 0 0 33 ", 7, "-");
+  unpacks("1 97 98 130 0 0 ", 100, "-");
+  unpacks("1 97 98 130 3 0 ", 100, "-");
+  unpacks("1 97 98 130 2 1 ", 100, "-");
+  unpacks("1 97 98 130 2 ", 100, "-");
+  unpacks("1 97 98 130 ", 100, "-");
+  unpacks("128 1 0 ", 100, "-");
+}
+
+// The packed bytes as numbers.
+fn packed(s: str) -> text {
+  let t = text_of(s);
+  var r = text_of("");
+  if len(t) <= 1000 {
+    let p = lz_pack(t);
+    for b in p {
+      let d = f"{b} ";
+      r = append_text(r, d);
+      free(d);
+    }
+    free(p);
+  }
+  free(t);
+  r
+}
+
+fn packs(s: str, want: str) {
+  let r = packed(s);
+  if !text_is(r, want) {
+    println(f"{s}: got {r}, want {want}");
+    expect(false);
+  }
+  free(r);
+}
+
+test fn packing() {
+  packs("", "");
+  packs("a", "0 97 ");
+  packs("aaaaaaaa", "0 97 132 1 0 ");
+  packs("abcabcabcd", "2 97 98 99 131 3 0 0 100 ");
+  packs("abcdeXabcdeY", "5 97 98 99 100 101 88 130 6 0 0 89 ");
+}
+
+// A long text with repeats: near ones, far ones and none.
+fn sample(size: int) -> text requires 0 <= size && size <= 10_000_000 {
+  var t = text_of("");
+  var s = 7;
+  for i in 0..size invariant 0 <= s && s < 2147483648 && len(t) == i {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    let far = 1 + s / 65536 % 70_000;
+    let b = if s / 1024 % 64 != 0 && i >= 300 {
+      byte_at(t, i - 1 - i / 5000 * 37 % 300)
+    } else if far <= i && i / 10_000 % 3 == 0 {
+      byte_at(t, i - far)
+    } else {
+      s / 65536 % 256
+    };
+    t = append_byte(t, b);
+  }
+  t
+}
+
+fn hash(t: &text) -> int {
+  var h: u64 = 2166136261;
+  for b in t invariant h <= 0xffff_ffff {
+    h = wrap_u64((h ^ to_u64(b)) * 16777619) & 0xffff_ffff;
+  }
+  to_int(h)
+}
+
+test fn long_text() {
+  let t = sample(1_000_000);
+  if len(t) <= 1_000_000 {
+    let p = lz_pack(t);
+    expect_eq(len(p), 146402);
+    expect_eq(hash(p), 3175569091);
+    if len(p) <= 1_000_000_000 {
+      match lz_unpack(p, 1_000_000) {
+        None => expect(false),
+        Some(u) => {
+          expect(u == t);
+          free(u);
+        }
+      }
+      match lz_unpack(p, 999_999) {
+        None => {}
+        Some(u) => {
+          expect(false);
+          free(u);
+        }
+      }
+    }
+    free(p);
+  }
+  free(t);
+}
+
+test fn long_distance() {
+  let a = sample(3000);
+  let b = slice(a, 0, len(a));
+  let c = concat(b, a);
+  if len(a) <= 3000 && len(c) <= 6000 {
+    expect_eq(edit_distance(a, c), 3000);
+    expect_eq(edit_distance(a, b), 0);
+  }
+  free(a);
+  free(b);
+  free(c);
+}
+
+// Compares with a sorted copy, and sees that a has the same ints after it.
+fn selects(a: &arr(int, n), k: int) requires 0 <= k && k < n && n <= 1_000_000 {
+  let b = slice(a, 0, n);
+  sort(b);
+  let r = select_kth(a, k);
+  expect_eq(r, b[k]);
+  expect_eq(a[k], r);
+  let c = slice(a, 0, n);
+  sort(c);
+  var same = true;
+  for i in 0..n {
+    if b[i] != c[i] {
+      same = false;
+    }
+  }
+  expect(same);
+  free(c);
+  free(b);
+}
+
+test fn selecting() {
+  var s = 11;
+  for n in 1..60 invariant 0 <= s && s < 2147483648 {
+    let a = arr_new(n, 0);
+    for i in 0..n invariant 0 <= s && s < 2147483648 {
+      s = (s * 1103515245 + 12345) % 2147483648;
+      a[i] = s / 65536 % 20 - 10;
+    }
+    selects(a, s / 65536 % n);
+    free(a);
+  }
+  let a = arr_new(1_000_000, 0);
+  for i in 0..1_000_000 invariant 0 <= s && s < 2147483648 {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    a[i] = s;
+  }
+  selects(a, 250_000);
+  for i in 0..1_000_000 {
+    a[i] = i / 3;
+  }
+  selects(a, 999_999);
+  free(a);
+}

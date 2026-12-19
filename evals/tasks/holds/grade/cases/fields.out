@@ -1,0 +1,9 @@
+{"ok":false,"errors":["account: missing","amount: missing"]}
+{"ok":false,"errors":["account: not an integer","amount: bad amount","to: unknown field"]}
+{"ok":false,"errors":["hold: missing","to: missing"]}
+{"ok":false,"errors":["hold: not an integer","to: not an integer","amount: bad amount","note: unknown field"]}
+{"ok":false,"errors":["amount: bad amount"]}
+{"ok":false,"errors":["amount: not a string"]}
+{"ok":false,"errors":["hold: missing"]}
+{"ok":false,"errors":["hold: not an integer","why: unknown field"]}
+{"ok":false,"errors":["no such hold"]}

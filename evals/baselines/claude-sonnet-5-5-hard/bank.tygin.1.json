@@ -1,0 +1,54 @@
+{
+  "task": "bank",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "8698486",
+  "started": "2026-12-18T21:13:01Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.353",
+  "turns": 39,
+  "tool_calls": {
+    "Bash": 36,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 30,
+  "check_errors": [
+    "unknown function 'text_is'",
+    "cannot infer the index of this request",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "postcondition may not hold",
+    "type 'text' does not satisfy 'Hash' required by type 'hashmap'",
+    "type 'text' does not satisfy 'Hash' required by type 'hashmap'",
+    "type 'text' does not satisfy 'Hash' required by type 'hashmap'",
+    "type 'text' does not satisfy 'Hash' required by type 'hashmap'",
+    "type 'text' does not satisfy 'Hash' required by type 'hashmap'",
+    "type 'nkey' does not satisfy 'Hash' required by type 'hashmap'",
+    "type 'int' does not satisfy 'Hash' required by type 'hashmap'",
+    "calls to 'vec_len' are not allowed here: this expression is erased at compile time",
+    "precondition of 'bank_run' may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 78,
+    "cache_read": 3193754,
+    "cache_write": 110686,
+    "output": 52549
+  },
+  "cost_usd": 1.2877654000000003,
+  "wall_seconds": 407.76693051
+}

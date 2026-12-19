@@ -1,0 +1,53 @@
+import "ledger"
+
+fn always(l: &ledger(n), i: int) requires 0 <= i && i < n {
+  assert 0 <= l.limit[i] && -l.limit[i] <= l.balance[i] && l.balance[i] <= 1_000_000_000_000;
+}
+
+fn opened(l: ledger(n), limit: int, i: int)
+  requires 0 <= limit && limit <= 999_999_999_999 && 0 <= i && i < n
+{
+  ghost let balance = l.balance;
+  ghost let limits = l.limit;
+  let r = ledger_open(l, limit);
+  assert r.n == n + 1;
+  assert r.balance[n] == 0 && r.limit[n] == limit;
+  assert r.balance[i] == balance[i] && r.limit[i] == limits[i];
+  free(r);
+}
+
+fn changed(l: &ledger(n), i: int, cents: int, k: int)
+  requires 0 <= i && i < n && 0 <= k && k < n
+  requires -999_999_999_999 <= cents && cents <= 999_999_999_999
+{
+  ghost let balance = l.balance;
+  ghost let limits = l.limit;
+  let r = ledger_change(l, i, cents);
+  assert (r == TooLow) == (balance[i] + cents < -limits[i]);
+  assert (r == TooHigh) == (balance[i] + cents > 1_000_000_000_000);
+  assert r == Done ==> l.balance[i] == balance[i] + cents;
+  assert r != Done || k != i ==> l.balance[k] == balance[k];
+  assert l.limit[k] == limits[k];
+}
+
+fn transferred(l: &ledger(n), from: int, to: int, cents: int, k: int)
+  requires 0 <= from && from < n && 0 <= to && to < n && from != to && 0 <= k && k < n
+  requires 0 <= cents && cents <= 999_999_999_999
+{
+  ghost let balance = l.balance;
+  ghost let limits = l.limit;
+  let r = ledger_transfer(l, from, to, cents);
+  assert (r == TooLow) == (balance[from] - cents < -limits[from]);
+  assert (r == TooHigh) == (balance[from] - cents >= -limits[from] && balance[to] + cents > 1_000_000_000_000);
+  assert r == Done ==> l.balance[from] == balance[from] - cents && l.balance[to] == balance[to] + cents;
+  assert r == Done ==> l.balance[from] + l.balance[to] == balance[from] + balance[to];
+  assert r != Done || k != from && k != to ==> l.balance[k] == balance[k];
+  assert l.limit[k] == limits[k];
+}
+
+fn start(limit: int) requires 0 <= limit && limit <= 999_999_999_999 {
+  let l = ledger_open(ledger_open(ledger_new(), limit), 0);
+  let r = ledger_transfer(l, 0, 1, limit);
+  assert r == Done && l.balance[1] == limit;
+  free(l);
+}

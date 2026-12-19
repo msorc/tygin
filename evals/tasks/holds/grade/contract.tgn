@@ -1,0 +1,98 @@
+import "ledger"
+
+fn always(l: &ledger(n), i: int) requires 0 <= i && i < n {
+  assert 0 <= l.limit[i] && 0 <= l.held[i];
+  assert -l.limit[i] <= l.balance[i] - l.held[i] && l.balance[i] <= 1_000_000_000_000;
+}
+
+fn opened(l: ledger(n), limit: int, i: int)
+  requires 0 <= limit && limit <= 999_999_999_999 && 0 <= i && i < n
+{
+  ghost let balance = l.balance;
+  ghost let held = l.held;
+  ghost let limits = l.limit;
+  let r = ledger_open(l, limit);
+  assert r.n == n + 1;
+  assert r.balance[n] == 0 && r.held[n] == 0 && r.limit[n] == limit;
+  assert r.balance[i] == balance[i] && r.held[i] == held[i] && r.limit[i] == limits[i];
+  free(r);
+}
+
+fn changed(l: &ledger(n), i: int, cents: int, k: int)
+  requires 0 <= i && i < n && 0 <= k && k < n
+  requires -999_999_999_999 <= cents && cents <= 999_999_999_999
+{
+  ghost let balance = l.balance;
+  ghost let held = l.held;
+  ghost let limits = l.limit;
+  let r = ledger_change(l, i, cents);
+  assert (r == TooLow) == (balance[i] - held[i] + cents < -limits[i]);
+  assert (r == TooHigh) == (balance[i] + cents > 1_000_000_000_000);
+  assert r == Done ==> l.balance[i] == balance[i] + cents;
+  assert r != Done || k != i ==> l.balance[k] == balance[k];
+  assert l.limit[k] == limits[k] && l.held[k] == held[k];
+}
+
+fn transferred(l: &ledger(n), from: int, to: int, cents: int, k: int)
+  requires 0 <= from && from < n && 0 <= to && to < n && from != to && 0 <= k && k < n
+  requires 0 <= cents && cents <= 999_999_999_999
+{
+  ghost let balance = l.balance;
+  ghost let held = l.held;
+  ghost let limits = l.limit;
+  let r = ledger_transfer(l, from, to, cents);
+  assert (r == TooLow) == (balance[from] - held[from] - cents < -limits[from]);
+  assert (r == TooHigh) == (balance[from] - held[from] - cents >= -limits[from] && balance[to] + cents > 1_000_000_000_000);
+  assert r == Done ==> l.balance[from] == balance[from] - cents && l.balance[to] == balance[to] + cents;
+  assert r != Done || k != from && k != to ==> l.balance[k] == balance[k];
+  assert l.limit[k] == limits[k] && l.held[k] == held[k];
+}
+
+fn holds(l: &ledger(n), i: int, cents: int, k: int)
+  requires 0 <= i && i < n && 0 <= k && k < n
+  requires 0 <= cents && cents <= 999_999_999_999
+{
+  ghost let balance = l.balance;
+  ghost let held = l.held;
+  ghost let limits = l.limit;
+  let r = ledger_hold(l, i, cents);
+  assert (r == TooLow) == (balance[i] - held[i] - cents < -limits[i]);
+  assert r == TooLow || r == Done;
+  assert r == Done ==> l.held[i] == held[i] + cents;
+  assert r != Done || k != i ==> l.held[k] == held[k];
+  assert l.limit[k] == limits[k] && l.balance[k] == balance[k];
+  if r == Done {
+    ledger_release(l, i, cents);
+    assert l.held[k] == held[k] && l.balance[k] == balance[k] && l.limit[k] == limits[k];
+  }
+}
+
+fn released(l: &ledger(n), i: int, cents: int, k: int)
+  requires 0 <= i && i < n && 0 <= k && k < n
+  requires 0 <= cents && cents <= 999_999_999_999 && cents <= l.held[i]
+{
+  ghost let balance = l.balance;
+  ghost let held = l.held;
+  ghost let limits = l.limit;
+  ledger_release(l, i, cents);
+  assert l.held[i] == held[i] - cents;
+  assert k != i ==> l.held[k] == held[k];
+  assert l.limit[k] == limits[k] && l.balance[k] == balance[k];
+}
+
+fn captured(l: &ledger(n), from: int, to: int, cents: int, taken: int, k: int)
+  requires 0 <= from && from < n && 0 <= to && to < n && from != to && 0 <= k && k < n
+  requires 0 <= taken && taken <= cents && cents <= 999_999_999_999 && cents <= l.held[from]
+{
+  ghost let balance = l.balance;
+  ghost let held = l.held;
+  ghost let limits = l.limit;
+  let r = ledger_capture(l, from, to, cents, taken);
+  assert (r == TooHigh) == (balance[to] + taken > 1_000_000_000_000);
+  assert r == TooHigh || r == Done;
+  assert r == Done ==> l.held[from] == held[from] - cents;
+  assert r == Done ==> l.balance[from] == balance[from] - taken && l.balance[to] == balance[to] + taken;
+  assert r != Done || k != from && k != to ==> l.balance[k] == balance[k];
+  assert r != Done || k != from ==> l.held[k] == held[k];
+  assert l.limit[k] == limits[k];
+}

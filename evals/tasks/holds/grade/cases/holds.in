@@ -1,0 +1,33 @@
+{"op": "open", "name": "a", "limit": "5.00"}
+{"op": "open", "name": "b"}
+{"op": "open", "name": "c"}
+{"op": "deposit", "account": 1, "amount": "10.00"}
+{"op": "hold", "account": 1, "amount": "12.00"}
+{"op": "accounts"}
+{"op": "withdraw", "account": 1, "amount": "3.01"}
+{"op": "transfer", "from": 1, "to": 2, "amount": "3.01"}
+{"op": "hold", "account": 1, "amount": "3.01"}
+{"op": "hold", "account": 1, "amount": "3.00"}
+{"op": "withdraw", "account": 1, "amount": "0.01"}
+{"op": "capture", "hold": 1, "to": 2, "amount": "7.50"}
+{"op": "accounts"}
+{"op": "capture", "hold": 1, "to": 2}
+{"op": "release", "hold": 1}
+{"op": "capture", "hold": 2, "to": 1}
+{"op": "capture", "hold": 2, "to": 9}
+{"op": "capture", "hold": 2, "to": 3, "amount": "3.01"}
+{"op": "capture", "hold": 2, "to": 3}
+{"op": "history", "account": 1}
+{"op": "history", "account": 2}
+{"op": "hold", "account": 2, "amount": "7.50"}
+{"op": "withdraw", "account": 2, "amount": "0.01"}
+{"op": "release", "hold": 3}
+{"op": "withdraw", "account": 2, "amount": "7.50"}
+{"op": "close", "account": 2}
+{"op": "hold", "account": 2, "amount": "1.00"}
+{"op": "hold", "account": 3, "amount": "0.50"}
+{"op": "capture", "hold": 4, "to": 2}
+{"op": "accounts"}
+{"op": "release", "hold": 0}
+{"op": "release", "hold": 5}
+{"op": "release", "hold": -1}

@@ -1,0 +1,44 @@
+{
+  "task": "prove_merge",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:38:11Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 11,
+  "tool_calls": {
+    "Bash": 6,
+    "Grep": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "the 'spec fn' sorted can only be used in erased code"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 14,
+    "cache_read": 265179,
+    "cache_write": 45065,
+    "output": 6693
+  },
+  "cost_usd": 0.01501269,
+  "wall_seconds": 33.580462851
+}

@@ -1,0 +1,24 @@
+import "packed"
+
+fn round_trip(a: &arr(int, n), i: int)
+  requires 0 <= i && i < n && n <= 1_000_000_000_000
+  requires forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1_000_000_000_000_000_000
+{
+  let p = pack(a);
+  let x = packed_get(p, i);
+  assert x == a[i];
+  free(p);
+}
+
+fn small(a: &arr(int, n))
+  requires n <= 1_000_000_000_000
+  requires forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] < 128
+{
+  let p = pack(a);
+  assert p.m == n;
+  free(p);
+}
+
+// Nothing is asked of the value itself.
+fn any(p: &packed(n, m), i: int) -> int requires 0 <= i && i < n =
+  packed_get(p, i)

@@ -1,0 +1,45 @@
+{
+  "task": "kvlog",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "8698486",
+  "started": "2026-12-18T21:13:01Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.353",
+  "turns": 20,
+  "tool_calls": {
+    "Bash": 16,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 9,
+  "check_errors": [
+    "'close' is a built-in and cannot be redefined",
+    "this '+' may overflow int64",
+    "text 'p' is never freed",
+    "unknown function 'exit'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 40,
+    "cache_read": 1172325,
+    "cache_write": 77043,
+    "output": 18384
+  },
+  "cost_usd": 0.6093244999999999,
+  "wall_seconds": 152.491672623
+}

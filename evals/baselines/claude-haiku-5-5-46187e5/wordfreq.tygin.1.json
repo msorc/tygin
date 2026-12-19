@@ -1,0 +1,42 @@
+{
+  "task": "wordfreq",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:23:59Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 1
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 16,
+  "tool_calls": {
+    "Bash": 12,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 8,
+  "check_errors": [
+    "'a' is used up in the 'else' branch but not in the 'then' branch"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 30,
+    "cache_read": 808480,
+    "cache_write": 67618,
+    "output": 16478
+  },
+  "cost_usd": 0.0298504,
+  "wall_seconds": 93.571101686
+}

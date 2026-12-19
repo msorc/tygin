@@ -1,0 +1,11 @@
+{"op": "open", "name": "alice", "limit": "50.00"}
+{"op": "open", "name": "bob"}
+{"op": "deposit", "account": 2, "amount": "10.00"}
+{"op": "transfer", "from": 1, "to": 2, "amount": "30.50", "note": "rent"}
+{"op": "withdraw", "account": 2, "amount": "0.05"}
+{"op": "accounts"}
+{"op": "history", "account": 2}
+{"op": "history", "account": 1, "last": 1}
+{"op": "withdraw", "account": 1, "amount": "19.51"}
+{"op": "withdraw", "account": 1, "amount": "19.50"}
+{"op": "history", "account": 2, "last": 2}

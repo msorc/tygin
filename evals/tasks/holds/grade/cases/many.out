@@ -1,0 +1,700 @@
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"account":1}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":2}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"-0.48"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"account":3}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"-0.48","held":"0.00","limit":"28.00"},{"account":2,"name":"n10","balance":"0.00","held":"0.00","limit":"6.25"},{"account":3,"name":"n3","balance":"0.00","held":"0.00","limit":"8.21"}]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"account":4}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"account":5}
+{"ok":true,"balance":"2.08"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"14.99"}
+{"ok":true,"balance":"3.06"}
+{"ok":true,"balance":"14.19"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":1,"available":"-6.96"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"-5.88"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"-0.72"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"15.79"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"-5.88","held":"0.00","limit":"28.00"},{"account":2,"name":"n10","balance":"15.79","held":"0.00","limit":"6.25"},{"account":3,"name":"n3","balance":"2.08","held":"9.04","limit":"8.21"},{"account":4,"name":"n9","balance":"14.99","held":"0.00","limit":"4.22"}]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"29.96"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"history":[{"amount":"14.99","balance":"14.99"}]}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"history":[{"amount":"14.99","balance":"14.99"}]}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"-3.37"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"-3.37","held":"0.00","limit":"28.00"},{"account":2,"name":"n10","balance":"29.96","held":"0.00","limit":"6.25"},{"account":3,"name":"n3","balance":"2.08","held":"9.04","limit":"8.21"},{"account":4,"name":"n9","balance":"14.99","held":"0.00","limit":"4.22"}]}
+{"ok":true,"balance":"28.93"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"-3.37","held":"0.00","limit":"28.00"},{"account":2,"name":"n10","balance":"29.96","held":"0.00","limit":"6.25"},{"account":3,"name":"n3","balance":"28.93","held":"9.04","limit":"8.21"},{"account":4,"name":"n9","balance":"14.99","held":"0.00","limit":"4.22"}]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"history":[{"amount":"14.17","balance":"29.96"},{"amount":"16.51","balance":"15.79"},{"amount":"-14.91","balance":"-0.72"}]}
+{"ok":true,"balance":"7.12"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"31.22"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"-16.70"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"49.95"}
+{"ok":true,"account":6}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"13.51"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"2.61"}
+{"ok":true,"balance":"34.13"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"22.23"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["not empty"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"16.05"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"24.85"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"16.37"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"other":1,"amount":"13.33","balance":"28.32","note":"x"},{"amount":"14.99","balance":"14.99"}]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"4.65"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":2,"available":"-25.55"}
+{"ok":true,"balance":"37.71"}
+{"ok":true,"balance":"25.56"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"30.17"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"history":[{"amount":"2.61","balance":"2.61"}]}
+{"ok":true,"balance":"18.32"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"account":7}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":3,"available":"-1.09"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"31.83"}
+{"ok":true,"balance":"0.02"}
+{"ok":true,"balance":"0.90"}
+{"ok":true,"hold":4,"available":"14.95"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"-2.30"}
+{"ok":true,"balance":"7.40"}
+{"ok":true,"balance":"16.12"}
+{"ok":true,"balance":"8.62"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":5,"available":"-14.80"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"8.66"}
+{"ok":true,"balance":"-21.00"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"-2.21"}
+{"ok":true,"account":8}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"hold":6,"available":"-3.42"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"44.26"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"34.36"}
+{"ok":true,"hold":7,"available":"7.29"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"43.32"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"58.18"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"26.83"}
+{"ok":true,"balance":"9.18"}
+{"ok":true,"balance":"-25.63"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"-1.04"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"47.84"}
+{"ok":true,"hold":8,"available":"-21.72"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"hold":9,"available":"25.88"}
+{"ok":true,"account":9}
+{"ok":true,"balance":"11.73"}
+{"ok":true,"balance":"45.42"}
+{"ok":true,"balance":"68.02"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"hold":10,"available":"-13.91"}
+{"ok":true,"history":[]}
+{"ok":true,"history":[{"amount":"24.70","balance":"68.02"}]}
+{"ok":false,"errors":["more than held"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"14.15","held":"20.68","limit":"28.00"},{"account":2,"name":"n10","balance":"68.02","held":"0.00","limit":"6.25"},{"account":3,"name":"n3","balance":"58.18","held":"15.22","limit":"8.21"},{"account":4,"name":"n9","balance":"52.53","held":"0.00","limit":"4.22"},{"account":6,"name":"n8","balance":"45.42","held":"19.54","limit":"19.13"},{"account":7,"name":"n7","balance":"9.18","held":"23.09","limit":"22.00"},{"account":8,"name":"n4","balance":"23.42","held":"0.00","limit":"7.15"},{"account":9,"name":"n1","balance":"0.00","held":"0.00","limit":"29.82"}]}
+{"ok":true,"account":10}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"14.15","held":"20.68","limit":"28.00"},{"account":2,"name":"n10","balance":"68.02","held":"0.00","limit":"6.25"},{"account":3,"name":"n3","balance":"58.18","held":"15.22","limit":"8.21"},{"account":4,"name":"n9","balance":"52.53","held":"0.00","limit":"4.22"},{"account":6,"name":"n8","balance":"45.42","held":"19.54","limit":"19.13"},{"account":7,"name":"n7","balance":"9.18","held":"23.09","limit":"22.00"},{"account":8,"name":"n4","balance":"23.42","held":"0.00","limit":"7.15"},{"account":9,"name":"n1","balance":"0.00","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"0.00","held":"0.00","limit":"2.24"}]}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"43.91"}
+{"ok":true,"balance":"33.21"}
+{"ok":true,"balance":"20.80"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"16.78"}
+{"ok":false,"errors":["more than held"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"52.00"}
+{"ok":true,"history":[{"other":7,"amount":"-6.18","balance":"52.00"},{"amount":"28.01","balance":"58.18"},{"amount":"4.61","balance":"30.17"},{"amount":"-12.15","balance":"25.56"},{"amount":"-11.08","balance":"37.71"},{"other":2,"amount":"23.94","balance":"48.79"}]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"0.24"}
+{"ok":true,"balance":"46.91"}
+{"ok":true,"hold":11,"available":"3.74"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"24.46"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"122.23"}
+{"ok":true,"balance":"49.21"}
+{"ok":true,"hold":12,"available":"12.91"}
+{"ok":true}
+{"ok":true,"hold":13,"available":"2.37"}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"0.24","held":"20.68","limit":"28.00"},{"account":2,"name":"n10","balance":"122.23","held":"0.00","limit":"6.25"},{"account":3,"name":"n3","balance":"52.00","held":"9.04","limit":"8.21"},{"account":4,"name":"n9","balance":"49.21","held":"0.00","limit":"4.22"},{"account":6,"name":"n8","balance":"45.42","held":"43.05","limit":"19.13"},{"account":7,"name":"n7","balance":"46.91","held":"23.09","limit":"22.00"},{"account":8,"name":"n4","balance":"24.46","held":"11.55","limit":"7.15"},{"account":9,"name":"n1","balance":"0.00","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"0.00","held":"0.00","limit":"2.24"}]}
+{"ok":true,"hold":14,"available":"-5.81"}
+{"ok":true,"history":[{"other":7,"amount":"-6.18","balance":"52.00"},{"amount":"28.01","balance":"58.18"},{"amount":"4.61","balance":"30.17"},{"amount":"-12.15","balance":"25.56"}]}
+{"ok":true,"balance":"-5.73"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"13.51"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"38.75"}
+{"ok":true,"balance":"50.34"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"history":[{"amount":"7.52","balance":"46.91"},{"other":3,"amount":"6.18","balance":"39.39"},{"amount":"24.03","balance":"33.21"},{"amount":"1.92","balance":"9.18"},{"other":6,"amount":"17.43","balance":"7.26"}]}
+{"ok":true,"hold":15,"available":"16.98"}
+{"ok":true,"history":[{"amount":"28.41","balance":"49.21"},{"other":2,"amount":"-23.11","balance":"20.80"},{"other":2,"amount":"-8.62","balance":"43.91"},{"other":2,"amount":"18.17","balance":"52.53","note":"x"},{"amount":"-12.26","balance":"34.36"},{"other":1,"amount":"18.30","balance":"46.62"}]}
+{"ok":true,"hold":16,"available":"106.39"}
+{"ok":true,"balance":"45.84"}
+{"ok":true,"balance":"59.17"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"11.37"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"79.49"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"hold":17,"available":"-16.22"}
+{"ok":true,"balance":"53.52"}
+{"ok":true,"history":[{"amount":"22.48","balance":"122.23"},{"other":4,"amount":"23.11","balance":"99.75"},{"other":4,"amount":"8.62","balance":"76.64"}]}
+{"ok":true,"balance":"35.01"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"hold":18,"available":"78.59"}
+{"ok":true,"balance":"27.54"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":19,"available":"-15.23"}
+{"ok":true,"balance":"75.04"}
+{"ok":true,"balance":"1.64"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"hold":20,"available":"1.75"}
+{"ok":true,"balance":"95.58"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"account":11}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":21,"available":"63.39"}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"1.64","held":"26.60","limit":"28.00"},{"account":2,"name":"n10","balance":"122.23","held":"43.64","limit":"6.25"},{"account":3,"name":"n3","balance":"95.58","held":"32.19","limit":"8.21"},{"account":4,"name":"n9","balance":"79.49","held":"0.00","limit":"4.22"},{"account":6,"name":"n8","balance":"27.54","held":"43.05","limit":"19.13"},{"account":7,"name":"n7","balance":"54.38","held":"52.63","limit":"22.00"},{"account":8,"name":"n4","balance":"75.04","held":"33.36","limit":"7.15"},{"account":9,"name":"n1","balance":"-5.73","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"0.00","held":"0.00","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":true,"hold":22,"available":"0.60"}
+{"ok":true,"balance":"47.79"}
+{"ok":true,"balance":"63.64"}
+{"ok":true,"balance":"99.91"}
+{"ok":true,"hold":23,"available":"55.33"}
+{"ok":true,"balance":"54.65"}
+{"ok":true,"hold":24,"available":"32.88"}
+{"ok":true,"balance":"124.89"}
+{"ok":true}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"hold":25,"available":"-7.02"}
+{"ok":true,"balance":"62.22"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"other":2,"amount":"22.32","balance":"76.70"},{"other":6,"amount":"7.47","balance":"54.38"},{"amount":"7.52","balance":"46.91"},{"other":3,"amount":"6.18","balance":"39.39"}]}
+{"ok":true,"balance":"57.52"}
+{"ok":true,"balance":"44.64"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"107.71"}
+{"ok":true,"balance":"74.48"}
+{"ok":true,"hold":26,"available":"46.84"}
+{"ok":true,"hold":27,"available":"-12.53"}
+{"ok":true,"history":[{"amount":"7.80","balance":"107.71"},{"other":7,"amount":"-22.32","balance":"99.91"}]}
+{"ok":true,"balance":"72.71"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":28,"available":"-14.99"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"142.36"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"hold":29,"available":"4.49"}
+{"ok":true,"hold":30,"available":"96.03"}
+{"ok":true,"balance":"87.84"}
+{"ok":true,"balance":"52.79"}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"72.42"}
+{"ok":true,"history":[{"other":4,"amount":"-15.42","balance":"72.42"},{"amount":"11.14","balance":"87.84"},{"other":2,"amount":"22.32","balance":"76.70"},{"other":6,"amount":"7.47","balance":"54.38"},{"amount":"7.52","balance":"46.91"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"hold":31,"available":"35.83"}
+{"ok":true,"balance":"79.47"}
+{"ok":true,"hold":32,"available":"30.17"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"79.32"}
+{"ok":true,"hold":33,"available":"106.97"}
+{"ok":true,"balance":"124.44"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["more than held"]}
+{"ok":true,"balance":"77.67"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"hold":34,"available":"68.06"}
+{"ok":true,"balance":"73.81"}
+{"ok":true,"balance":"102.78"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"52.79","held":"36.70","limit":"28.00"},{"account":2,"name":"n10","balance":"77.67","held":"49.30","limit":"6.25"},{"account":3,"name":"n3","balance":"170.60","held":"63.63","limit":"8.21"},{"account":4,"name":"n9","balance":"102.78","held":"56.38","limit":"4.22"},{"account":6,"name":"n8","balance":"73.81","held":"82.19","limit":"19.13"},{"account":7,"name":"n7","balance":"72.42","held":"53.78","limit":"22.00"},{"account":8,"name":"n4","balance":"50.15","held":"11.55","limit":"7.15"},{"account":9,"name":"n1","balance":"-5.73","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"0.00","held":"0.00","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":true,"balance":"100.63"}
+{"ok":true,"balance":"63.19"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"amount":"-21.66","balance":"102.78"},{"amount":"30.20","balance":"124.44"},{"other":7,"amount":"15.42","balance":"94.24"},{"other":3,"amount":"4.34","balance":"78.82"},{"amount":"16.96","balance":"74.48"},{"other":1,"amount":"-21.97","balance":"57.52","note":"x"}]}
+{"ok":true,"balance":"83.56"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"64.94"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"201.55"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"229.07"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"211.68"}
+{"ok":true,"balance":"76.84"}
+{"ok":true,"hold":35,"available":"49.44"}
+{"ok":true,"history":[{"amount":"-17.39","balance":"211.68"},{"amount":"27.52","balance":"229.07"},{"amount":"30.95","balance":"201.55"},{"other":2,"amount":"28.24","balance":"170.60"},{"other":4,"amount":"-4.34","balance":"142.36"},{"other":8,"amount":"21.81","balance":"146.70"}]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"history":[{"amount":"13.04","balance":"63.19"}]}
+{"ok":true,"balance":"97.24"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":36,"available":"129.38"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["more than held"]}
+{"ok":true,"balance":"37.14"}
+{"ok":true,"balance":"234.13"}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"76.84","held":"36.70","limit":"28.00"},{"account":2,"name":"n10","balance":"77.67","held":"49.30","limit":"6.25"},{"account":3,"name":"n3","balance":"234.13","held":"82.30","limit":"8.21"},{"account":4,"name":"n9","balance":"123.29","held":"47.80","limit":"4.22"},{"account":6,"name":"n8","balance":"89.10","held":"63.57","limit":"19.13"},{"account":7,"name":"n7","balance":"100.63","held":"53.78","limit":"22.00"},{"account":8,"name":"n4","balance":"37.14","held":"11.55","limit":"7.15"},{"account":9,"name":"n1","balance":"-5.73","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"0.00","held":"0.00","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":true,"balance":"48.73"}
+{"ok":true,"hold":37,"available":"0.67"}
+{"ok":true,"hold":38,"available":"-10.80"}
+{"ok":true,"hold":39,"available":"14.24"}
+{"ok":true,"balance":"48.75"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"75.65"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":40,"available":"-6.48"}
+{"ok":true,"balance":"228.23"}
+{"ok":true,"hold":41,"available":"-2.74"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":42,"available":"-12.47"}
+{"ok":true,"balance":"129.95"}
+{"ok":true,"balance":"75.03"}
+{"ok":true,"balance":"96.20"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"history":[{"other":3,"amount":"5.90","balance":"81.55"},{"amount":"26.92","balance":"75.65"},{"amount":"11.59","balance":"48.73"},{"other":4,"amount":"-26.05","balance":"37.14","note":"x"}]}
+{"ok":true,"balance":"134.61"}
+{"ok":true,"balance":"73.59"}
+{"ok":true,"balance":"112.58"}
+{"ok":true,"balance":"104.74"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"52.89"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"106.17"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"other":4,"amount":"21.80","balance":"70.55","note":"x"},{"other":6,"amount":"-28.09","balance":"48.75"},{"amount":"24.05","balance":"76.84"},{"amount":"11.60","balance":"52.79"},{"other":8,"amount":"17.58","balance":"41.19","note":"x"}]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"249.67"}
+{"ok":true,"hold":43,"available":"48.46"}
+{"ok":true,"balance":"123.14"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"58.88"}
+{"ok":true,"balance":"82.88"}
+{"ok":true,"history":[{"amount":"-11.67","balance":"58.88"},{"other":4,"amount":"21.80","balance":"70.55","note":"x"},{"other":6,"amount":"-28.09","balance":"48.75"},{"amount":"24.05","balance":"76.84"},{"amount":"11.60","balance":"52.79"},{"other":8,"amount":"17.58","balance":"41.19","note":"x"}]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"143.00"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"71.54"}
+{"ok":true,"balance":"240.15"}
+{"ok":true,"hold":44,"available":"160.58"}
+{"ok":true,"balance":"130.52"}
+{"ok":true,"history":[{"other":3,"amount":"9.52","balance":"92.40"},{"amount":"29.99","balance":"82.88"},{"other":7,"amount":"-28.66","balance":"52.89","note":"x"},{"other":3,"amount":"5.90","balance":"81.55"},{"amount":"26.92","balance":"75.65"},{"amount":"11.59","balance":"48.73"}]}
+{"ok":true}
+{"ok":true,"history":[{"other":8,"amount":"28.66","balance":"102.25","note":"x"},{"amount":"-22.61","balance":"73.59"},{"other":4,"amount":"-4.43","balance":"96.20","note":"x"},{"amount":"28.21","balance":"100.63"},{"other":4,"amount":"-15.42","balance":"72.42"}]}
+{"ok":true,"balance":"107.15"}
+{"ok":true,"balance":"49.82"}
+{"ok":true,"hold":45,"available":"30.80"}
+{"ok":true,"balance":"71.67"}
+{"ok":true,"hold":46,"available":"30.39"}
+{"ok":true,"hold":47,"available":"-15.73"}
+{"ok":true,"history":[{"amount":"-23.37","balance":"107.15"},{"amount":"24.35","balance":"130.52"},{"amount":"1.43","balance":"106.17"},{"amount":"29.71","balance":"104.74"},{"amount":"-2.64","balance":"75.03"},{"amount":"-1.80","balance":"77.67"}]}
+{"ok":true}
+{"ok":true,"hold":48,"available":"-24.92"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"other":3,"amount":"9.52","balance":"92.40"},{"amount":"29.99","balance":"82.88"},{"other":7,"amount":"-28.66","balance":"52.89","note":"x"},{"other":3,"amount":"5.90","balance":"81.55"},{"amount":"26.92","balance":"75.65"},{"amount":"11.59","balance":"48.73"}]}
+{"ok":true,"hold":49,"available":"55.94"}
+{"ok":true}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"49.82","held":"74.74","limit":"28.00"},{"account":2,"name":"n10","balance":"107.15","held":"51.21","limit":"6.25"},{"account":3,"name":"n3","balance":"240.15","held":"79.57","limit":"8.21"},{"account":4,"name":"n9","balance":"143.00","held":"48.54","limit":"4.22"},{"account":6,"name":"n8","balance":"123.14","held":"98.32","limit":"19.13"},{"account":7,"name":"n7","balance":"71.67","held":"71.45","limit":"22.00"},{"account":8,"name":"n4","balance":"92.40","held":"62.01","limit":"7.15"},{"account":9,"name":"n1","balance":"5.74","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"21.72","held":"0.00","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":true,"balance":"101.84"}
+{"ok":true,"balance":"140.90"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"104.49"}
+{"ok":true,"balance":"226.68"}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"49.82","held":"74.74","limit":"28.00"},{"account":2,"name":"n10","balance":"104.49","held":"51.21","limit":"6.25"},{"account":3,"name":"n3","balance":"226.68","held":"79.57","limit":"8.21"},{"account":4,"name":"n9","balance":"143.00","held":"48.54","limit":"4.22"},{"account":6,"name":"n8","balance":"140.90","held":"98.32","limit":"19.13"},{"account":7,"name":"n7","balance":"87.80","held":"71.45","limit":"22.00"},{"account":8,"name":"n4","balance":"101.84","held":"62.01","limit":"7.15"},{"account":9,"name":"n1","balance":"5.74","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"21.72","held":"0.00","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":true,"hold":50,"available":"25.19"}
+{"ok":true}
+{"ok":true,"history":[{"other":7,"amount":"-2.66","balance":"104.49"}]}
+{"ok":true,"balance":"219.90"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"103.42"}
+{"ok":true,"balance":"123.48"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"78.07"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"102.91"}
+{"ok":true,"hold":51,"available":"15.21"}
+{"ok":true,"balance":"142.35"}
+{"ok":true,"balance":"244.58"}
+{"ok":true,"hold":52,"available":"23.24"}
+{"ok":true,"hold":53,"available":"9.72"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"227.28"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"165.19"}
+{"ok":true,"hold":54,"available":"63.90"}
+{"ok":true,"balance":"249.98"}
+{"ok":true,"balance":"253.94"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"125.54"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["more than held"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":55,"available":"185.98"}
+{"ok":true,"history":[{"amount":"22.63","balance":"125.54"},{"amount":"24.84","balance":"102.91"},{"amount":"-25.35","balance":"78.07"},{"amount":"-1.07","balance":"103.42"}]}
+{"ok":true,"history":[{"amount":"22.63","balance":"125.54"},{"amount":"24.84","balance":"102.91"},{"amount":"-25.35","balance":"78.07"},{"amount":"-1.07","balance":"103.42"},{"other":7,"amount":"-2.66","balance":"104.49"}]}
+{"ok":true,"balance":"165.11"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"122.96"}
+{"ok":true,"hold":56,"available":"-15.48"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"239.67"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"167.38"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"95.32"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"77.65"}
+{"ok":true,"balance":"111.38"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":57,"available":"-24.96"}
+{"ok":true,"balance":"171.16"}
+{"ok":true,"balance":"140.46"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"84.15"}
+{"ok":true}
+{"ok":true,"balance":"173.27"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"hold":58,"available":"10.72"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"84.15","held":"74.78","limit":"28.00"},{"account":2,"name":"n10","balance":"125.54","held":"87.53","limit":"6.25"},{"account":3,"name":"n3","balance":"239.67","held":"67.96","limit":"8.21"},{"account":4,"name":"n9","balance":"173.27","held":"79.10","limit":"4.22"},{"account":6,"name":"n8","balance":"111.38","held":"125.69","limit":"19.13"},{"account":7,"name":"n7","balance":"77.65","held":"66.93","limit":"22.00"},{"account":8,"name":"n4","balance":"140.46","held":"62.01","limit":"7.15"},{"account":9,"name":"n1","balance":"5.74","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"21.72","held":"0.00","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":true,"balance":"156.95"}
+{"ok":true,"hold":59,"available":"10.07"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":60,"available":"-10.62"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"114.89"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":61,"available":"154.58"}
+{"ok":true,"balance":"221.00"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"114.89","held":"74.78","limit":"28.00"},{"account":2,"name":"n10","balance":"125.54","held":"115.47","limit":"6.25"},{"account":3,"name":"n3","balance":"221.00","held":"66.42","limit":"8.21"},{"account":4,"name":"n9","balance":"156.95","held":"62.78","limit":"4.22"},{"account":6,"name":"n8","balance":"111.38","held":"125.69","limit":"19.13"},{"account":7,"name":"n7","balance":"77.65","held":"88.27","limit":"22.00"},{"account":8,"name":"n4","balance":"175.45","held":"62.01","limit":"7.15"},{"account":9,"name":"n1","balance":"5.74","held":"0.00","limit":"29.82"},{"account":10,"name":"n6","balance":"21.72","held":"0.00","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":true,"balance":"153.95"}
+{"ok":true,"hold":62,"available":"78.46"}
+{"ok":true,"balance":"146.85"}
+{"ok":true,"hold":63,"available":"148.37"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"200.31"}
+{"ok":true,"hold":64,"available":"139.88"}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"230.05"}
+{"ok":true,"balance":"135.86"}
+{"ok":true}
+{"ok":true,"balance":"131.81"}
+{"ok":true,"hold":65,"available":"118.16"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"139.65"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"201.66"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":66,"available":"-12.61"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"226.39"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"102.42"}
+{"ok":true,"hold":67,"available":"21.80"}
+{"ok":true,"hold":68,"available":"84.58"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"hold":69,"available":"60.85"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":70,"available":"-13.62"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"81.49"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"154.81"}
+{"ok":true,"balance":"242.72"}
+{"ok":true,"hold":71,"available":"-5.55"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"145.05"}
+{"ok":true,"history":[{"amount":"16.33","balance":"242.72"},{"amount":"24.73","balance":"226.39"},{"amount":"-28.39","balance":"201.66"}]}
+{"ok":true,"balance":"236.67"}
+{"ok":true,"hold":72,"available":"35.61"}
+{"ok":true,"history":[{"amount":"24.86","balance":"200.31"},{"other":3,"amount":"18.67","balance":"175.45"}]}
+{"ok":true,"history":[{"other":7,"amount":"-6.05","balance":"236.67","note":"x"},{"amount":"16.33","balance":"242.72"}]}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"hold":73,"available":"134.15"}
+{"ok":true,"hold":74,"available":"11.96"}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"154.81","held":"142.85","limit":"28.00"},{"account":2,"name":"n10","balance":"136.24","held":"141.79","limit":"6.25"},{"account":3,"name":"n3","balance":"236.67","held":"111.89","limit":"8.21"},{"account":4,"name":"n9","balance":"102.42","held":"80.62","limit":"4.22"},{"account":6,"name":"n8","balance":"145.05","held":"125.69","limit":"19.13"},{"account":7,"name":"n7","balance":"87.54","held":"88.27","limit":"22.00"},{"account":8,"name":"n4","balance":"200.31","held":"66.16","limit":"7.15"},{"account":9,"name":"n1","balance":"5.74","held":"19.36","limit":"29.82"},{"account":10,"name":"n6","balance":"21.72","held":"0.00","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"74.39"}
+{"ok":true,"balance":"154.58"}
+{"ok":true,"balance":"109.61"}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"141.20"}
+{"ok":true,"balance":"125.65"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"hold":75,"available":"11.61"}
+{"ok":true,"history":[{"other":1,"amount":"15.55","balance":"215.86","note":"x"},{"amount":"24.86","balance":"200.31"},{"other":3,"amount":"18.67","balance":"175.45"},{"other":4,"amount":"16.32","balance":"156.78"},{"other":1,"amount":"-30.70","balance":"140.46"},{"amount":"-25.89","balance":"171.16"}]}
+{"ok":true,"balance":"188.34"}
+{"ok":true,"balance":"121.33"}
+{"ok":true,"history":[{"other":7,"amount":"-6.05","balance":"236.67","note":"x"},{"amount":"16.33","balance":"242.72"},{"amount":"24.73","balance":"226.39"},{"amount":"-28.39","balance":"201.66"},{"amount":"9.05","balance":"230.05"}]}
+{"ok":true,"balance":"176.53"}
+{"ok":true,"history":[{"other":7,"amount":"-6.05","balance":"236.67","note":"x"},{"amount":"16.33","balance":"242.72"},{"amount":"24.73","balance":"226.39"},{"amount":"-28.39","balance":"201.66"}]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"158.53"}
+{"ok":true,"balance":"206.45"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"139.12"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"171.45"}
+{"ok":true,"balance":"267.58"}
+{"ok":true,"history":[{"other":6,"amount":"-4.32","balance":"121.33","note":"x"},{"other":8,"amount":"-15.55","balance":"125.65","note":"x"}]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"240.66"}
+{"ok":true,"hold":76,"available":"103.96"}
+{"ok":false,"errors":["more than held"]}
+{"ok":true,"hold":77,"available":"11.61"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"148.50"}
+{"ok":true,"balance":"136.13"}
+{"ok":false,"errors":["not empty"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"202.69"}
+{"ok":true,"hold":78,"available":"49.94"}
+{"ok":true,"balance":"77.27"}
+{"ok":true,"hold":79,"available":"-13.71"}
+{"ok":true,"balance":"128.72"}
+{"ok":true,"balance":"71.20"}
+{"ok":true,"balance":"177.46"}
+{"ok":true,"balance":"146.77"}
+{"ok":true,"balance":"133.53"}
+{"ok":true,"balance":"156.47"}
+{"ok":true,"balance":"152.91"}
+{"ok":true,"hold":80,"available":"108.66"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"balance":"226.82"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"263.60"}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"hold":81,"available":"68.84"}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"150.88"}
+{"ok":true,"balance":"257.85"}
+{"ok":true,"balance":"58.09"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"60.49"}
+{"ok":true,"balance":"179.31"}
+{"ok":true,"hold":82,"available":"65.70"}
+{"ok":true,"balance":"265.38"}
+{"ok":true,"balance":"203.54"}
+{"ok":true,"hold":83,"available":"-21.66"}
+{"ok":false,"errors":["same account"]}
+{"ok":true,"balance":"229.95"}
+{"ok":true,"balance":"137.35"}
+{"ok":true}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"accounts":[{"account":1,"name":"n12","balance":"137.35","held":"149.84","limit":"28.00"},{"account":2,"name":"n10","balance":"239.93","held":"173.86","limit":"6.25"},{"account":3,"name":"n3","balance":"265.38","held":"136.70","limit":"8.21"},{"account":4,"name":"n9","balance":"133.53","held":"98.56","limit":"4.22"},{"account":6,"name":"n8","balance":"250.68","held":"127.51","limit":"19.13"},{"account":7,"name":"n7","balance":"60.49","held":"82.15","limit":"22.00"},{"account":8,"name":"n4","balance":"152.91","held":"44.25","limit":"7.15"},{"account":9,"name":"n1","balance":"5.74","held":"19.36","limit":"29.82"},{"account":10,"name":"n6","balance":"32.12","held":"10.11","limit":"2.24"},{"account":11,"name":"n2","balance":"0.00","held":"0.00","limit":"30.70"}]}
+{"ok":true}
+{"ok":true,"hold":84,"available":"96.53"}
+{"ok":true,"balance":"160.27"}
+{"ok":true,"balance":"175.96"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"283.96"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["more than held"]}
+{"ok":false,"errors":["more than held"]}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"222.80"}
+{"ok":true,"balance":"178.56"}
+{"ok":true,"history":[{"other":7,"amount":"13.11","balance":"239.93","note":"x"},{"amount":"24.13","balance":"226.82"},{"amount":"-3.76","balance":"202.69"},{"amount":"29.31","balance":"206.45"}]}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"hold":85,"available":"114.82"}
+{"ok":true,"balance":"169.42"}
+{"ok":true,"history":[{"amount":"2.40","balance":"60.49"},{"other":2,"amount":"-13.11","balance":"58.09","note":"x"}]}
+{"ok":true,"account":12}
+{"ok":false,"errors":["name in use"]}
+{"ok":true,"history":[{"other":6,"amount":"27.88","balance":"311.84","note":"x"},{"amount":"18.58","balance":"283.96"},{"amount":"7.53","balance":"265.38"},{"amount":"-5.75","balance":"257.85"},{"other":1,"amount":"-1.61","balance":"263.60"}]}
+{"ok":false,"errors":["more than held"]}
+{"ok":false,"errors":["name in use"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"history":[{"amount":"2.40","balance":"60.49"},{"other":2,"amount":"-13.11","balance":"58.09","note":"x"},{"other":4,"amount":"-6.07","balance":"71.20","note":"x"},{"amount":"-28.50","balance":"77.27"}]}
+{"ok":true,"balance":"253.17"}
+{"ok":true,"history":[{"other":6,"amount":"27.88","balance":"311.84","note":"x"},{"amount":"18.58","balance":"283.96"},{"amount":"7.53","balance":"265.38"}]}
+{"ok":true,"balance":"139.62"}
+{"ok":true,"balance":"250.21"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"156.68"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"hold":86,"available":"29.88"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"hold":87,"available":"108.39"}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":true,"balance":"134.14"}
+{"ok":true,"balance":"168.64"}
+{"ok":true,"hold":88,"available":"38.16"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"balance":"172.40"}
+{"ok":true,"balance":"270.97"}
+{"ok":true}
+{"ok":true,"hold":89,"available":"-29.80"}
+{"ok":true,"balance":"168.06"}
+{"ok":true,"hold":90,"available":"92.28"}
+{"ok":false,"errors":["not empty"]}
+{"ok":true,"balance":"244.97"}
+{"ok":true,"balance":"144.84"}
+{"ok":true,"balance":"142.71"}
+{"ok":false,"errors":["no such account"]}

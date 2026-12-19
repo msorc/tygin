@@ -1,0 +1,43 @@
+{
+  "task": "kvserver",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:11:09Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 13,
+  "tool_calls": {
+    "Bash": 10,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 5,
+  "check_errors": [
+    "this temporary text would be leaked; bind it with 'let' first",
+    "array index may be out of bounds",
+    "a TCP port must be in 1..65535"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 26,
+    "cache_read": 494109,
+    "cache_write": 43777,
+    "output": 5297
+  },
+  "cost_usd": 0.2775409,
+  "wall_seconds": 44.633483578
+}

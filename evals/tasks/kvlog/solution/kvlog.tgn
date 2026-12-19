@@ -1,0 +1,239 @@
+// A key-value store in one file: a log of puts and deletes, each with a
+// checksum, so that what a crash left half written is seen and dropped.
+import "std/bytes"
+import "std/files"
+import "std/map"
+import "std/text"
+
+const HEADER = "TGNKV01\n"
+const HEADER_LEN = 8
+const RECORD_HEAD = 11
+const MAX_FILE = 100_000_000
+const MAX_KEY = 1000
+const MAX_VALUE = 1_000_000
+
+pub enum store_error { NotOpened, NotAStore }
+
+pub type store {
+  log: file,
+  path: text,
+  entries: map[text, text],
+}
+
+// The FNV-1a hash of t[from..to).
+fn checksum(t: &text(n), from: int, to: int) -> u32
+  requires 0 <= from && from <= to && to <= n
+{
+  var h: u64 = 0x811c_9dc5;
+  for i in from..to invariant h <= 0xffff_ffff {
+    h = wrap_u64((h ^ to_u64(t[i])) * 0x0100_0193) & 0xffff_ffff;
+  }
+  to_u32(to_int(h))
+}
+
+fn append_int(out: text(n), x: int, bytes: int) -> text(n + bytes)
+  requires 0 <= x && 0 <= bytes
+{
+  var r = out;
+  var y = x;
+  for i in 0..bytes invariant len(r) == n + i && 0 <= y {
+    r = append_byte(r, y % 256);
+    y = y / 256;
+  }
+  r
+}
+
+// A record: the checksum of the rest, the kind (1 put, 2 delete), the
+// lengths, and the bytes.
+fn record(kind: int, key: &text(k), value: &text(v)) -> text
+  requires 1 <= kind && kind <= 2 && k <= MAX_KEY && v <= MAX_VALUE
+{
+  let body = append_text(append_text(append_int(append_int(append_int(text_of(""), kind, 1), k, 2), v, 4), key), value);
+  let out = append_text(append_int(text_of(""), checksum(body, 0, len(body)), 4), body);
+  free(body);
+  out
+}
+
+// Applies the records of t from the header on, up to the first that is not
+// whole and right. Gives where that is.
+fn replay(t: &text(n), from: int) -> (end: int, m: map[text, text])
+  requires 0 <= from && from <= n && n <= MAX_FILE
+  ensures from <= end && end <= n
+{
+  var m = map_empty[K = text, V = text]();
+  var p = from;
+  var going = true;
+  while going && p + RECORD_HEAD <= n
+    invariant from <= p && p <= n
+    decreases n - p, if going { 1 } else { 0 }
+  {
+    let sum = text_u32le(t, p);
+    let kind = t[p + 4];
+    let k = text_u16le(t, p + 5);
+    let v = text_u32le(t, p + 7);
+    let at = p + RECORD_HEAD;
+    let end = at + k + v;
+    if end > n || k < 1 || k > MAX_KEY || v > MAX_VALUE || !(kind == 1 || kind == 2 && v == 0) || checksum(t, p + 4, end) != sum {
+      going = false;
+    } else {
+      let key = slice(t, at, at + k);
+      if kind == 1 {
+        let (old, m2) = map_put(m, key, slice(t, at + k, end));
+        free(old);
+        m = m2;
+      } else {
+        m = map_remove(m, key);
+        free(key);
+      }
+      p = end;
+    }
+  }
+  (p, m)
+}
+
+// Writes x over the whole file.
+fn rewrite(path: &text, x: &text) -> bool {
+  match open_write(path) {
+    OpenFailed(_) => false,
+    Opened(f) => {
+      let ok = write_text(f, x);
+      close_file(f) && ok
+    }
+  }
+}
+
+impl store {
+  // Opens the file for appending.
+  fn start(path: &text, entries: map[text, text]) -> result[store, store_error] {
+    match open_append(path) {
+      OpenFailed(_) => {
+        free(entries);
+        Err(NotOpened)
+      }
+      Opened(f) => Ok(store { log: f, path: slice(path, 0, len(path)), entries: entries }),
+    }
+  }
+
+  // Reads the whole file, and cuts off what is not a right record.
+  pub fn store_open(path: &text) -> result[store, store_error] {
+    if file_exists(path) {
+      match read_file(path, MAX_FILE) {
+        Err(_) => Err(NotOpened),
+        Ok(t) => {
+          defer free(t);
+          let head = text_of(HEADER);
+          defer free(head);
+          if text_starts_with(t, head) && len(t) >= HEADER_LEN {
+            let (end, m) = replay(t, HEADER_LEN);
+            let kept = slice(t, 0, end);
+            let ok = end == len(t) || rewrite(path, kept);
+            free(kept);
+            if ok {
+              start(path, m)
+            } else {
+              free(m);
+              Err(NotOpened)
+            }
+          } else if text_starts_with(head, t) {
+            if rewrite(path, head) {
+              start(path, map_empty[K = text, V = text]())
+            } else {
+              Err(NotOpened)
+            }
+          } else {
+            Err(NotAStore)
+          }
+        }
+      }
+    } else {
+      let head = text_of(HEADER);
+      let ok = rewrite(path, head);
+      free(head);
+      if ok {
+        start(path, map_empty[K = text, V = text]())
+      } else {
+        Err(NotOpened)
+      }
+    }
+  }
+
+  // Sets the value of a key. The record is in the file before this returns.
+  pub fn store_put(s: store, key: &text, value: &text) -> (bool, store) {
+    if len(key) < 1 || len(key) > MAX_KEY || len(value) > MAX_VALUE {
+      (false, s)
+    } else {
+      let store { log: f, path, entries: m } = s;
+      let r = record(1, key, value);
+      let ok = write_text(f, r) && flush(f);
+      free(r);
+      if ok {
+        let (old, m2) = map_put(m, slice(key, 0, len(key)), slice(value, 0, len(value)));
+        free(old);
+        (true, store { log: f, path: path, entries: m2 })
+      } else {
+        (false, store { log: f, path: path, entries: m })
+      }
+    }
+  }
+
+  // Removes a key; false if it is not there.
+  pub fn store_delete(s: store, key: &text) -> (bool, store) {
+    if map_has(s.entries, key) && len(key) <= MAX_KEY {
+      let store { log: f, path, entries: m } = s;
+      let none = text_of("");
+      let r = record(2, key, none);
+      free(none);
+      let ok = write_text(f, r) && flush(f);
+      free(r);
+      (ok, store { log: f, path: path, entries: if ok {
+        map_remove(m, key)
+      } else {
+        m
+      } })
+    } else {
+      (false, s)
+    }
+  }
+
+  // Writes the file again with one record for each key, in their order.
+  pub fn store_compact(s: store) -> result[store, store_error] {
+    let store { log: f, path, entries: m } = s;
+    defer free(path);
+    var out = text_of(HEADER);
+    for i in 0..map_size(m) {
+      if len(m.keys[i]) <= MAX_KEY && len(m.vals[i]) <= MAX_VALUE {
+        let r = record(1, m.keys[i], m.vals[i]);
+        out = append_text(out, r);
+        free(r);
+      }
+    }
+    close_file(f);
+    let ok = rewrite(path, out);
+    free(out);
+    if ok {
+      start(path, m)
+    } else {
+      free(m);
+      Err(NotOpened)
+    }
+  }
+
+  pub fn store_close(s: store) -> bool {
+    let store { log: f, path, entries: m } = s;
+    free(path);
+    free(m);
+    close_file(f)
+  }
+}
+
+// A copy of the value of a key.
+pub fn store_get(s: &store, key: &text) -> option[text] {
+  let i = map_index(s.entries, key);
+  if i < 0 {
+    None
+  } else {
+    Some(slice(s.entries.vals[i], 0, len(s.entries.vals[i])))
+  }
+}
+
+pub fn store_size(s: &store) -> int = map_size(s.entries)

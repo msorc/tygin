@@ -1,0 +1,42 @@
+{
+  "task": "parsum",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:11:55Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 11,
+  "tool_calls": {
+    "Bash": 8,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 4,
+  "check_errors": [
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 22,
+    "cache_read": 393180,
+    "cache_write": 43019,
+    "output": 4102
+  },
+  "cost_usd": 0.25245799999999996,
+  "wall_seconds": 42.276617667
+}

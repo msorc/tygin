@@ -1,0 +1,47 @@
+{
+  "task": "config",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:06:49Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 16,
+  "tool_calls": {
+    "Bash": 13,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 9,
+  "check_errors": [
+    "unknown function 'json_get_text'",
+    "a type argument of 'result' is a plain int, nat, bool, str, float, enum, record, text, arr(T) or function type, without indices",
+    "len(...) in a static expression needs an array or a counted channel endpoint",
+    "unknown name 'n' in static expression",
+    "variant 'Err' is matched twice",
+    "this '+' may overflow int64"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 32,
+    "cache_read": 633439,
+    "cache_write": 44694,
+    "output": 5323
+  },
+  "cost_usd": 0.2954139,
+  "wall_seconds": 65.008213782
+}

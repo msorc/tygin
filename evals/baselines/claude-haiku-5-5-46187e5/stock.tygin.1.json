@@ -1,0 +1,49 @@
+{
+  "task": "stock",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:23:02Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {
+      "behaviour": "error: expected an array, found (int, arr(int, _))",
+      "contract": "error: expected an array, found (int, arr(int, _))"
+    },
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 20,
+  "tool_calls": {
+    "Bash": 7,
+    "Edit": 1,
+    "Grep": 6,
+    "Read": 2,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 4,
+  "check_errors": [
+    "an array type needs a length here: arr(T, n)"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 32,
+    "cache_read": 735544,
+    "cache_write": 50362,
+    "output": 10936
+  },
+  "cost_usd": 0.02289904,
+  "wall_seconds": 58.920375521
+}

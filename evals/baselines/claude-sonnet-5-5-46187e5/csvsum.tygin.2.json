@@ -1,0 +1,42 @@
+{
+  "task": "csvsum",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:10:10Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 8,
+  "tool_calls": {
+    "Bash": 5,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 8,
+  "check_errors": [
+    "a byte must be in 0..255",
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 16,
+    "cache_read": 250957,
+    "cache_write": 43124,
+    "output": 6497
+  },
+  "cost_usd": 0.2625937,
+  "wall_seconds": 56.480354465
+}

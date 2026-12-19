@@ -1,0 +1,14 @@
+{"op": "open", "name": "a", "limit": "1.00"}
+{"op": "open", "name": "b"}
+{"op": "hold", "account": 1, "amount": "1.00"}
+{"op": "close", "account": 1}
+{"op": "release", "hold": 1}
+{"op": "close", "account": 1}
+{"op": "release", "hold": 1}
+{"op": "open", "name": "full"}
+{"op": "deposit", "account": 3, "amount": "9999999999.99"}
+{"op": "open", "name": "x", "limit": "9.00"}
+{"op": "hold", "account": 4, "amount": "5.00"}
+{"op": "capture", "hold": 2, "to": 3}
+{"op": "capture", "hold": 2, "to": 3, "amount": "0.01"}
+{"op": "accounts"}

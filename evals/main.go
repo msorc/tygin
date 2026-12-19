@@ -30,6 +30,8 @@ func main() {
 		err = selftest(dir, args[1:])
 	case len(args) > 0 && args[0] == "report":
 		err = reportCommand(args[1:])
+	case len(args) > 0 && args[0] == "rescan":
+		err = rescan(args[1:])
 	default:
 		err = runCommand(dir, args)
 	}
@@ -46,6 +48,7 @@ func main() {
 type record struct {
 	Task    string  `json:"task"`
 	Lang    string  `json:"lang"`
+	Tier    string  `json:"tier"` // not in records from before there were tiers: easy
 	HeldOut bool    `json:"held_out"`
 	Run     int     `json:"run"`
 	Commit  string  `json:"commit"` // of tygin, with "-dirty" for local changes
@@ -65,7 +68,7 @@ func runCommand(dir string, args []string) error {
 	model := fs.String("model", "", "model for claude --model (default: the CLI's)")
 	outDir := fs.String("out", "", "results directory; runs already in it are kept (default evals/results/TIME-COMMIT, with -go for the control)")
 	control := fs.String("std-control", "", "'go': run the Go control instead, on the tasks that have one")
-	timeout := fs.Duration("timeout", 20*time.Minute, "limit for one session")
+	timeout := fs.Duration("timeout", 0, "limit for one session (default 20m, for hard tasks 45m)")
 	claude := fs.String("claude", "claude", "the Claude Code command")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -81,7 +84,14 @@ func runCommand(dir string, args []string) error {
 	default:
 		return fmt.Errorf("-std-control %s: only 'go' exists", *control)
 	}
-	tasks, err := loadTasks(filepath.Join(dir, "tasks"), fs.Args())
+	names := fs.Args()
+	if len(names) == 0 {
+		names = []string{"@hard"}
+		if lang == "go" {
+			names = nil // the tasks that have a control are easy ones
+		}
+	}
+	tasks, err := loadTasks(filepath.Join(dir, "tasks"), names)
 	if err != nil {
 		return err
 	}
@@ -141,9 +151,16 @@ func runCommand(dir string, args []string) error {
 		if lang == "go" && !t.Go {
 			continue
 		}
-		r := &record{Task: t.Name, Lang: lang, HeldOut: t.HeldOut, Run: i/len(tasks) + 1, Commit: commit}
+		r := &record{Task: t.Name, Lang: lang, Tier: t.Tier, HeldOut: t.HeldOut, Run: i/len(tasks) + 1, Commit: commit}
 		if old, err := readRecord(filepath.Join(*outDir, r.name()+".json")); err == nil && old.Status == "ok" {
 			continue
+		}
+		limit := *timeout
+		if limit == 0 {
+			limit = 20 * time.Minute
+			if t.Tier == "hard" {
+				limit = 45 * time.Minute
+			}
 		}
 		slots <- struct{}{}
 		if ctx.Err() != nil {
@@ -152,7 +169,7 @@ func runCommand(dir string, args []string) error {
 		wg.Add(1)
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			err := runOne(ctx, r, t, g, *claude, *model, filepath.Join(dir, "..", ".claude", "skills", "tygin"), hidden, *timeout, *outDir)
+			err := runOne(ctx, r, t, g, *claude, *model, filepath.Join(dir, "..", ".claude", "skills", "tygin"), hidden, limit, *outDir)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -198,13 +215,14 @@ func runOne(ctx context.Context, r *record, t *task, g *grader, claude, model, s
 	if ctx.Err() != nil {
 		return nil // interrupted: no record
 	}
-	file := t.file(r.Lang)
-	saved := base + "." + file
-	if r.Lang == "go" {
-		saved += ".txt" // not a package of this module
-	}
-	if err := copyFile(filepath.Join(w.work(), file), saved); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, file := range append([]string{t.file(r.Lang)}, t.Files...) {
+		saved := base + "." + file
+		if r.Lang == "go" {
+			saved += ".txt" // not a package of this module
+		}
+		if err := copyFile(filepath.Join(w.work(), file), saved); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	if r.Status == "ok" {
 		gr, err := g.grade(t, r.Lang, w.work())
@@ -213,11 +231,47 @@ func runOne(ctx context.Context, r *record, t *task, g *grader, claude, model, s
 		}
 		r.Grades = &gr
 	}
+	return r.write(base + ".json")
+}
+
+func (r *record) write(file string) error {
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(base+".json", append(b, '\n'), 0o644)
+	return os.WriteFile(file, append(b, '\n'), 0o644)
+}
+
+// rescan reads the transcripts of a results directory again and updates
+// what the records have from them, for records written before a measure
+// was added. The grades stay.
+func rescan(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: run.sh rescan DIR")
+	}
+	files, err := filepath.Glob(filepath.Join(args[0], "*.json"))
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		r, err := readRecord(f)
+		if err != nil {
+			return err
+		}
+		transcript, err := os.Open(strings.TrimSuffix(f, ".json") + ".jsonl")
+		if err != nil {
+			return err
+		}
+		s := parseSession(transcript)
+		transcript.Close()
+		s.Status, s.Error, s.WallSeconds = r.Status, r.Error, r.WallSeconds
+		r.session = s
+		if err := r.write(f); err != nil {
+			return err
+		}
+	}
+	fmt.Println(len(files), "records updated")
+	return nil
 }
 
 func gitCommit(repo string) (string, error) {
@@ -314,7 +368,22 @@ func (g *grader) selftestTask(t *task) (problems []string) {
 	if _, err := t.prompt("tygin"); err != nil {
 		problems = append(problems, err.Error())
 	}
-	for part, why := range gradeDir(t.path("solution")).Failed {
+	// The solution is laid over the starter files, and wrong/ over both.
+	over, err := os.MkdirTemp("", "ws")
+	if err != nil {
+		return append(problems, err.Error())
+	}
+	defer os.RemoveAll(over)
+	overlay := func(src string) {
+		if err := copySources(src, over, ".tgn"); err != nil {
+			problems = append(problems, err.Error())
+		}
+	}
+	if t.hasFile("start") {
+		overlay(t.path("start"))
+	}
+	overlay(t.path("solution"))
+	for part, why := range gradeDir(over).Failed {
 		problems = append(problems, fmt.Sprintf("solution/ fails %s: %s", part, why))
 	}
 	if t.hasFile("start") && gradeDir(t.path("start")).pass() {
@@ -326,15 +395,18 @@ func (g *grader) selftestTask(t *task) (problems []string) {
 			return append(problems, err.Error())
 		}
 		defer os.RemoveAll(dir)
-		if err := os.WriteFile(filepath.Join(dir, t.File), []byte("fn main() {}\n"), 0o644); err != nil {
-			return append(problems, err.Error())
+		for _, f := range append([]string{t.File}, t.Files...) {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte("fn main() {}\n"), 0o644); err != nil {
+				return append(problems, err.Error())
+			}
 		}
 		if gradeDir(dir).Failed["behaviour"] == "" {
 			problems = append(problems, "an empty program passes the cases")
 		}
 	}
 	if t.hasFile("grade", "contract.tgn") {
-		r := gradeDir(t.path("wrong"))
+		overlay(t.path("wrong"))
+		r := gradeDir(over)
 		if why := r.Failed["check"]; why != "" {
 			problems = append(problems, "wrong/ must verify: "+why)
 		}

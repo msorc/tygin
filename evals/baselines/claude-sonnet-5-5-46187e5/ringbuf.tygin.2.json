@@ -1,0 +1,43 @@
+{
+  "task": "ringbuf",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:12:11Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 9,
+  "tool_calls": {
+    "Bash": 5,
+    "Read": 1,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 4,
+  "check_errors": [
+    "cannot infer the index of this ring"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 18,
+    "cache_read": 292154,
+    "cache_write": 39677,
+    "output": 3251
+  },
+  "cost_usd": 0.22046940000000004,
+  "wall_seconds": 30.636569259
+}

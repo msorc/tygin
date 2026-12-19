@@ -1,0 +1,49 @@
+{
+  "task": "packed",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "8698486",
+  "started": "2026-12-18T21:13:01Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.353",
+  "turns": 18,
+  "tool_calls": {
+    "Bash": 15,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 14,
+  "check_errors": [
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "cannot infer the index of this packed",
+    "this packed breaks the type's invariant",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "cannot infer static parameter(s) n of 'make'",
+    "postcondition may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 36,
+    "cache_read": 942072,
+    "cache_write": 65994,
+    "output": 20478
+  },
+  "cost_usd": 0.5630352000000001,
+  "wall_seconds": 194.541545146
+}

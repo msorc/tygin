@@ -1,0 +1,15 @@
+{"op": "open", "name": "rich", "limit": "9999999999.99"}
+{"op": "open", "name": "poor"}
+{"op": "deposit", "account": 1, "amount": "9999999999.99"}
+{"op": "deposit", "account": 1, "amount": "0.01"}
+{"op": "deposit", "account": 1, "amount": "0.01"}
+{"op": "deposit", "account": 2, "amount": "0.01"}
+{"op": "transfer", "from": 2, "to": 1, "amount": "0.01"}
+{"op": "transfer", "from": 2, "to": 1, "amount": "0.02"}
+{"op": "withdraw", "account": 1, "amount": "9999999999.99"}
+{"op": "withdraw", "account": 1, "amount": "9999999999.99"}
+{"op": "withdraw", "account": 1, "amount": "0.02"}
+{"op": "withdraw", "account": 1, "amount": "0.01"}
+{"op": "accounts"}
+{"op": "deposit", "account": 2, "amount": "0000000007.05"}
+{"op": "history", "account": 1, "last": 3}

@@ -1,0 +1,43 @@
+{
+  "task": "kvserver",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:35:41Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 17,
+  "tool_calls": {
+    "Bash": 12,
+    "Edit": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": [
+    "this '+' may overflow int64"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 32,
+    "cache_read": 938091,
+    "cache_write": 79427,
+    "output": 29725
+  },
+  "cost_usd": 0.040132009999999996,
+  "wall_seconds": 145.171858986
+}

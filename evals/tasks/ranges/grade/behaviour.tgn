@@ -1,0 +1,90 @@
+import "ranges"
+
+// Whether r has the same ints as the array, in as few ranges as possible.
+checked fn same(r: &ranges, in_set: &arr(bool, m)) -> bool {
+  var ok = true;
+  var count = 0;
+  for i in 0..m {
+    if in_set[i] && (i == 0 || !in_set[i - 1]) {
+      count += 1;
+    }
+    if ranges_has(r, i) != in_set[i] {
+      ok = false;
+    }
+    var next = i;
+    while next < m && in_set[next] decreases m - next {
+      next += 1;
+    }
+    if ranges_free(r, i) != next {
+      ok = false;
+    }
+  }
+  ok && len(r.lo) == count
+}
+
+checked fn many_steps() {
+  let in_set = arr_new(40, false);
+  var r = ranges_new();
+  var s = 12345;
+  for i in 0..3000 {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    let a = s / 64 % 39;
+    let b = a + 1
+      + s / 4096 % (if i % 3 == 0 { 39 - a } else { min3(4, 39 - a) });
+    let add = s / 1048576 % 2 == 0;
+    for k in a..b {
+      in_set[k] = add;
+    }
+    r = if add { ranges_add(r, a, b) } else { ranges_remove(r, a, b) };
+    expect(same(r, in_set));
+  }
+  free(r);
+  free(in_set);
+}
+
+fn min3(a: int, b: int) -> int = if a < b { a } else { b }
+
+test fn like_an_array() {
+  many_steps();
+}
+
+checked fn edge_cases() {
+  let top = 9223372036854775807;
+  let low = -top - 1;
+  var r = ranges_new();
+  expect(!ranges_has(r, 0));
+  expect_eq(ranges_free(r, top), top);
+  r = ranges_add(r, low, top);
+  expect(ranges_has(r, low));
+  expect(!ranges_has(r, top));
+  expect_eq(ranges_free(r, low), top);
+  r = ranges_remove(r, 0, 1);
+  expect_eq(len(r.lo), 2);
+  expect_eq(ranges_free(r, -5), 0);
+  r = ranges_remove(r, low, top);
+  expect_eq(len(r.lo), 0);
+  r = ranges_add(r, 0, 5);
+  r = ranges_add(r, 5, 9);
+  expect_eq(len(r.lo), 1);
+  expect_eq(r.hi[0], 9);
+  free(r);
+}
+
+test fn edges() {
+  edge_cases();
+}
+
+test fn fast() {
+  var r = ranges_new();
+  for i in 0..10_000 {
+    r = ranges_add(r, 3 * i, 3 * i + 2);
+  }
+  var found = 0;
+  for i in 0..20_000_000 invariant 0 <= found && found <= i {
+    if ranges_has(r, i % 30_000) {
+      found += 1;
+    }
+  }
+  expect_eq(found, 13_333_334);
+  free(r);
+}

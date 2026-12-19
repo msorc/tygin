@@ -1,0 +1,33 @@
+
+{
+[1]
+"x"
+{}
+{"op": 1}
+{"op": "Open"}
+{"op": "open"}
+{"op": "open", "name": "", "limit": 5, "x": 1, "y": 2}
+{"op": "open", "name": "aaaaaaaaaaaaaaaaaaaaa"}
+{"op": "open", "name": "aaaaaaaaaaaaaaaaaaaa", "limit": "1.5"}
+{"op": "deposit"}
+{"op": "deposit", "account": "1", "amount": 1}
+{"op": "deposit", "account": 1.5, "amount": "0.00"}
+{"op": "deposit", "account": true, "amount": "-1.00"}
+{"op": "deposit", "account": 1, "amount": "1,00"}
+{"op": "deposit", "account": 1, "amount": "12345678901.00"}
+{"op": "deposit", "account": 1, "amount": ".50"}
+{"op": "deposit", "account": 1, "amount": "1.0x"}
+{"op": "deposit", "account": 1, "amount": "1.000"}
+{"op": "deposit", "account": 1, "amount": " 1.00"}
+{"op": "transfer", "note": 3}
+{"op": "transfer", "from": 1, "to": 2, "amount": "1.00", "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "why": "?"}
+{"op": "history", "account": 1, "last": 0}
+{"op": "history", "last": 1001, "account": null}
+{"op": "history", "account": 1, "last": "2"}
+{"op": "close"}
+{"op": "close", "account": 1, "force": true}
+{"op": "accounts", "all": true}
+{"op": "accounts"}
+{"op": "deposit", "account": 0, "amount": "1.00"}
+{"op": "deposit", "account": 2, "amount": "1.00"}
+{"amount": "x", "zip": 1, "op": "withdraw", "account": -1, "bad": [1, {"a": 2}]}

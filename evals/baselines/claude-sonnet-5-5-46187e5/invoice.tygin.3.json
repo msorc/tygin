@@ -1,0 +1,42 @@
+{
+  "task": "invoice",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:14:26Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 12,
+  "tool_calls": {
+    "Bash": 9,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 4,
+  "check_errors": [
+    "precondition of 'walk' may not hold",
+    "a '_' arm would drop this json without freeing it"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 24,
+    "cache_read": 446387,
+    "cache_write": 45428,
+    "output": 5302
+  },
+  "cost_usd": 0.2794187,
+  "wall_seconds": 59.929246963
+}

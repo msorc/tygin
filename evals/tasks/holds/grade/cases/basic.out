@@ -1,0 +1,11 @@
+{"ok":true,"account":1}
+{"ok":true,"account":2}
+{"ok":true,"balance":"10.00"}
+{"ok":true,"balance":"-30.50"}
+{"ok":true,"balance":"40.45"}
+{"ok":true,"accounts":[{"account":1,"name":"alice","balance":"-30.50","held":"0.00","limit":"50.00"},{"account":2,"name":"bob","balance":"40.45","held":"0.00","limit":"0.00"}]}
+{"ok":true,"history":[{"amount":"-0.05","balance":"40.45"},{"other":1,"amount":"30.50","balance":"40.50","note":"rent"},{"amount":"10.00","balance":"10.00"}]}
+{"ok":true,"history":[{"other":2,"amount":"-30.50","balance":"-30.50","note":"rent"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"-50.00"}
+{"ok":true,"history":[{"amount":"-0.05","balance":"40.45"},{"other":1,"amount":"30.50","balance":"40.50","note":"rent"}]}

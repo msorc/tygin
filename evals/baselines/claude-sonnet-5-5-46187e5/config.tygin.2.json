@@ -1,0 +1,47 @@
+{
+  "task": "config",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:09:51Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 16,
+  "tool_calls": {
+    "Bash": 13,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 10,
+  "check_errors": [
+    "unknown name 'h' in static expression",
+    "unknown function 'json_get_str'",
+    "unknown function 'json_get_text'",
+    "a '_' arm would drop this json without freeing it",
+    "cannot tell which 'option' this 'None' is",
+    "variant 'Err' is matched twice"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 32,
+    "cache_read": 621966,
+    "cache_write": 41869,
+    "output": 5479
+  },
+  "cost_usd": 0.2845266000000001,
+  "wall_seconds": 54.446694719999996
+}

@@ -17,10 +17,15 @@ import (
 //	grade/      behaviour.tgn, contract.tgn, cases/X.{args,in,out}, files/ (each optional)
 //	solution/   a reference solution, which must pass every grader
 //	wrong/      a solution that verifies but must fail contract.tgn
+//
+// solution/ leaves out the files of start/ that it does not change, and
+// wrong/ those of the solution.
 type task struct {
 	Name    string   `json:"-"`
-	Kind    string   `json:"kind"`                        // text, cli, json, collections, files, tasks, tcp, repair, proof
-	File    string   `json:"file"`                        // the file the agent writes
+	Tier    string   `json:"tier"`                        // easy or hard
+	Kind    string   `json:"kind"`                        // text, cli, json, collections, files, tasks, tcp, repair, proof, program
+	File    string   `json:"file"`                        // the file the agent writes: the main one, if there are more
+	Files   []string `json:"files,omitempty"`             // the other files that must be there, checked and audited like it
 	HeldOut bool     `json:"held_out,omitempty"`          // not to be used for tuning
 	Go      bool     `json:"go,omitempty"`                // graded by cases only, so the Go control can run it
 	Allow   []string `json:"allow,omitempty"`             // kinds in audit.go that the task permits
@@ -33,14 +38,15 @@ func (t *task) path(elem ...string) string {
 }
 
 // loadTasks reads the named tasks of dir, or all of them. The names
-// @tuning and @heldout stand for the two parts of the suite.
+// @easy and @hard stand for the tiers, @tuning and @heldout for the two
+// parts of the suite.
 func loadTasks(dir string, names []string) ([]*task, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*", "task.json"))
 	if err != nil {
 		return nil, err
 	}
 	var tasks []*task
-	known := map[string]bool{"@tuning": true, "@heldout": true}
+	known := map[string]bool{"@easy": true, "@hard": true, "@tuning": true, "@heldout": true}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -51,12 +57,15 @@ func loadTasks(dir string, names []string) ([]*task, error) {
 		if err := json.Unmarshal(b, t); err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
+		if t.Tier != "easy" && t.Tier != "hard" {
+			return nil, fmt.Errorf("%s: the tier must be easy or hard", f)
+		}
 		known[t.Name] = true
 		part := "@tuning"
 		if t.HeldOut {
 			part = "@heldout"
 		}
-		if len(names) == 0 || slices.Contains(names, t.Name) || slices.Contains(names, part) {
+		if len(names) == 0 || slices.Contains(names, t.Name) || slices.Contains(names, part) || slices.Contains(names, "@"+t.Tier) {
 			tasks = append(tasks, t)
 		}
 	}
@@ -83,6 +92,9 @@ func (t *task) prompt(lang string) (string, error) {
 	}
 	if lang == "go" {
 		return strings.NewReplacer("Tygin", "Go", t.File, t.file(lang)).Replace(string(b)), nil
+	}
+	if len(t.Files) > 0 {
+		return string(b) + strings.Replace(rules, "The file", "Every file", 1), nil
 	}
 	return string(b) + rules, nil
 }

@@ -1,0 +1,13 @@
+{"ok":true,"account":1}
+{"ok":true,"account":2}
+{"ok":true,"account":3}
+{"ok":true,"balance":"5.00"}
+{"ok":true,"balance":"4.00"}
+{"ok":true,"balance":"3.00"}
+{"ok":true,"balance":"2.00"}
+{"ok":false,"errors":["note: too long"]}
+{"ok":true,"history":[{"other":3,"amount":"-1.00","balance":"2.00","note":"éééééééééééééééééééééééééééééééééééééééééééééééééé"},{"other":3,"amount":"-1.00","balance":"3.00"},{"other":2,"amount":"-1.00","balance":"4.00","note":"a \"quoted\"\nnote"},{"amount":"5.00","balance":"5.00"}]}
+{"ok":true,"history":[{"other":1,"amount":"1.00","balance":"2.00","note":"éééééééééééééééééééééééééééééééééééééééééééééééééé"},{"other":1,"amount":"1.00","balance":"1.00"}]}
+{"ok":true,"accounts":[{"account":1,"name":"Zoë \"Z\" \\ /","balance":"2.00","held":"0.00","limit":"0.00"},{"account":2,"name":"tab\there\n","balance":"1.00","held":"0.00","limit":"0.00"},{"account":3,"name":"é€","balance":"2.00","held":"0.00","limit":"0.00"}]}
+{"ok":true,"accounts":[{"account":1,"name":"Zoë \"Z\" \\ /","balance":"2.00","held":"0.00","limit":"0.00"},{"account":2,"name":"tab\there\n","balance":"1.00","held":"0.00","limit":"0.00"},{"account":3,"name":"é€","balance":"2.00","held":"0.00","limit":"0.00"}]}
+{"ok":false,"errors":["not JSON"]}

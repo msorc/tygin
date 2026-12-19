@@ -1,0 +1,13 @@
+{"op": "open", "name": "Zoë \"Z\" \\ /"}
+{"op":"open","name":"tab\there\n"}
+{"op":"open","name":"\u00e9\u20ac"}
+{"op": "deposit", "account": 1, "amount": "5.00"}
+{"op": "transfer", "from": 1, "to": 2, "amount": "1.00", "note": "a \"quoted\"\nnote"}
+{"op": "transfer", "from": 1, "to": 3, "amount": "1.00", "note": ""}
+{"op": "transfer", "from": 1, "to": 3, "amount": "1.00", "note": "éééééééééééééééééééééééééééééééééééééééééééééééééé"}
+{"op": "transfer", "from": 1, "to": 3, "amount": "1.00", "note": "ééééééééééééééééééééééééééééééééééééééééééééééééééé"}
+{"op": "history", "account": 1}
+{"op": "history", "account": 3}
+{"op": "accounts"}
+ { "op" : "accounts" } 
+{"op":"accounts"} x

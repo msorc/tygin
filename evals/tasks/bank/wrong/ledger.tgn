@@ -1,0 +1,69 @@
+// The balances of the accounts, in cents. Account i of the ledger may go down
+// to -limit[i], and no account holds more than MAX_BALANCE.
+
+pub const MAX_LIMIT = 999_999_999_999
+pub const MAX_BALANCE = 1_000_000_000_000
+
+pub type ledger(n)
+  requires forall i :: 0 <= i && i < n ==> 0 <= limit[i] && limit[i] <= MAX_LIMIT && -limit[i] <= balance[i] && balance[i] <= MAX_BALANCE
+{
+  pub balance: arr(int, n),
+  pub limit: arr(int, n),
+}
+
+pub enum outcome { Done, TooLow, TooHigh }
+
+impl ledger {
+  pub fn ledger_new() -> ledger(0) =
+    ledger { balance: arr_empty[T = int](8), limit: arr_empty[T = int](8) }
+
+  // Adds an account, which gets the number n and is empty.
+  pub fn ledger_open(l: ledger(n), limit: int) -> (r: ledger(n + 1))
+    requires 0 <= limit && limit <= MAX_LIMIT
+    ensures r.balance[n] == 0 && r.limit[n] == limit
+    ensures forall i :: 0 <= i && i < n ==> r.balance[i] == l.balance[i] && r.limit[i] == l.limit[i]
+  {
+    let ledger { balance: b, limit: m } = l;
+    ledger { balance: arr_push(b, 0), limit: arr_push(m, limit) }
+  }
+}
+
+// Adds cents to account i (takes them, if negative), or says why not.
+pub fn ledger_change(l: &ledger(n), i: int, cents: int) -> (r: outcome)
+  requires 0 <= i && i < n && -MAX_LIMIT <= cents && cents <= MAX_LIMIT
+  ensures (r == TooLow) == (old(l.balance)[i] + cents < -l.limit[i])
+  ensures (r == TooHigh) == (old(l.balance)[i] + cents > MAX_BALANCE)
+  ensures r == Done ==> l.balance == old(l.balance)[i := old(l.balance)[i] + cents]
+  ensures r != Done ==> l.balance == old(l.balance)
+  ensures l.limit == old(l.limit)
+{
+  let b = l.balance[i] + cents;
+  if b < -l.limit[i] {
+    TooLow
+  } else if b > MAX_BALANCE {
+    TooHigh
+  } else {
+    l.balance[i] = b;
+    Done
+  }
+}
+
+// Moves cents from one account to another, or changes nothing and says why.
+pub fn ledger_transfer(l: &ledger(n), from: int, to: int, cents: int) -> (r: outcome)
+  requires 0 <= from && from < n && 0 <= to && to < n && from != to
+  requires 0 <= cents && cents <= MAX_LIMIT
+  ensures (r == TooLow) == (old(l.balance)[from] - cents < -l.limit[from])
+  ensures (r == TooHigh) == (r != TooLow && old(l.balance)[to] + cents > MAX_BALANCE)
+  ensures r == Done ==> l.balance == old(l.balance)[from := old(l.balance)[from] - cents][to := old(l.balance)[to] + cents]
+  ensures l.limit == old(l.limit)
+{
+  if l.balance[from] - cents < -l.limit[from] {
+    TooLow
+  } else if l.balance[to] + cents > MAX_BALANCE {
+    TooHigh
+  } else {
+    l.balance[from] = l.balance[from] - cents;
+    l.balance[to] = l.balance[to] + cents;
+    Done
+  }
+}

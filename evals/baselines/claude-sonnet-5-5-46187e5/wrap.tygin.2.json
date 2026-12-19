@@ -1,0 +1,41 @@
+{
+  "task": "wrap",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:13:01Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 9,
+  "tool_calls": {
+    "Bash": 6,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "unknown function 'min'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 18,
+    "cache_read": 295194,
+    "cache_write": 41531,
+    "output": 4079
+  },
+  "cost_usd": 0.23646940000000002,
+  "wall_seconds": 42.10472191
+}

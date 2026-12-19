@@ -1,0 +1,33 @@
+{"ok":true,"account":1}
+{"ok":true,"account":2}
+{"ok":true,"account":3}
+{"ok":true,"balance":"10.00"}
+{"ok":true,"hold":1,"available":"-2.00"}
+{"ok":true,"accounts":[{"account":1,"name":"a","balance":"10.00","held":"12.00","limit":"5.00"},{"account":2,"name":"b","balance":"0.00","held":"0.00","limit":"0.00"},{"account":3,"name":"c","balance":"0.00","held":"0.00","limit":"0.00"}]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"hold":2,"available":"-5.00"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true,"balance":"2.50"}
+{"ok":true,"accounts":[{"account":1,"name":"a","balance":"2.50","held":"3.00","limit":"5.00"},{"account":2,"name":"b","balance":"7.50","held":"0.00","limit":"0.00"},{"account":3,"name":"c","balance":"0.00","held":"0.00","limit":"0.00"}]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["same account"]}
+{"ok":false,"errors":["no such account"]}
+{"ok":false,"errors":["more than held"]}
+{"ok":true,"balance":"-0.50"}
+{"ok":true,"history":[{"other":3,"amount":"-3.00","balance":"-0.50"},{"other":2,"amount":"-7.50","balance":"2.50"},{"amount":"10.00","balance":"10.00"}]}
+{"ok":true,"history":[{"other":1,"amount":"7.50","balance":"7.50"}]}
+{"ok":true,"hold":3,"available":"0.00"}
+{"ok":false,"errors":["insufficient funds"]}
+{"ok":true}
+{"ok":true,"balance":"0.00"}
+{"ok":true}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"hold":4,"available":"2.50"}
+{"ok":false,"errors":["no such account"]}
+{"ok":true,"accounts":[{"account":1,"name":"a","balance":"-0.50","held":"0.00","limit":"5.00"},{"account":3,"name":"c","balance":"3.00","held":"0.50","limit":"0.00"}]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such hold"]}
+{"ok":false,"errors":["no such hold"]}

@@ -1,0 +1,43 @@
+{
+  "task": "upperserver",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:23:34Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 1
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 14,
+  "tool_calls": {
+    "Bash": 10,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "this '+' may overflow int64",
+    "'l' is used up in the 'then' branch but not in the 'else' branch"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 26,
+    "cache_read": 597792,
+    "cache_write": 51729,
+    "output": 8687
+  },
+  "cost_usd": 0.020669820000000002,
+  "wall_seconds": 51.200055553
+}

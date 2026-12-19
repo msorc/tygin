@@ -1,0 +1,46 @@
+{
+  "task": "ringbuf",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:39:01Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 20,
+  "tool_calls": {
+    "Bash": 16,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 12,
+  "check_errors": [
+    "old(...) is only allowed in 'ensures', on a borrowed array parameter",
+    "postcondition may not hold",
+    "expected an expression, found '\u0026'",
+    "assertion may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 38,
+    "cache_read": 1063446,
+    "cache_write": 67812,
+    "output": 23921
+  },
+  "cost_usd": 0.03616116,
+  "wall_seconds": 120.825860179
+}

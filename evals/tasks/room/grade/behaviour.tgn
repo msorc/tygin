@@ -1,0 +1,254 @@
+import "room"
+import "std/text"
+
+fn say(c: &conn, s: str) {
+  write_text(c, s);
+}
+
+// Whether the next line from the server is want.
+fn gets(c: &conn, want: str) -> bool {
+  match read_line_from(c) {
+    Eof => {
+      println(f"no more lines, want {want}");
+      false
+    }
+    Line(t) => {
+      let r = text_is(t, want);
+      if !r {
+        println(f"got {t}, want {want}");
+      }
+      free(t);
+      r
+    }
+  }
+}
+
+fn ended(c: &conn) -> bool {
+  match read_line_from(c) {
+    Eof => true,
+    Line(t) => {
+      println(f"got {t}, want the end");
+      free(t);
+      false
+    }
+  }
+}
+
+fn connect(port: int) -> conn requires 1 <= port && port <= 65535 {
+  match connect_tcp("127.0.0.1", port) {
+    Connected(c) => c,
+    ConnectFailed(_) => {
+      expect(false);
+      abort("no connection");
+      connect(port)
+    }
+  }
+}
+
+fn talk(port: int) requires 1 <= port && port <= 65535 {
+  let a = connect(port);
+  let b = connect(port);
+  let c = connect(port);
+  say(a, "WHO\n");
+  expect(gets(a, "NAME FIRST"));
+  say(a, "NAME \nNAME a-b\nNAME abcdefghijklmnopq\nhello\n");
+  expect(gets(a, "BAD") && gets(a, "BAD") && gets(a, "BAD") && gets(a, "NAME FIRST"));
+  say(a, "NAME zoe\n");
+  expect(gets(a, "OK"));
+  say(b, "NAME zoe\n");
+  expect(gets(b, "TAKEN"));
+  say(b, "NAME Zoe\n");
+  expect(gets(b, "OK"));
+  expect(gets(a, "Zoe joined"));
+  say(a, "NAME other\nNAME Zoe\nNAME zoe\n");
+  expect(gets(a, "BAD") && gets(a, "TAKEN") && gets(a, "BAD"));
+  // A line in pieces, while others are served.
+  say(c, "NA");
+  say(a, "SAY one  two \n");
+  expect(gets(a, "OK") && gets(b, "zoe: one  two "));
+  say(c, "ME abcdefghijklmnop");
+  say(b, "SAY SAY\nSAY \nSAY\nsay x\nWHO x\n");
+  expect(gets(b, "OK") && gets(b, "BAD") && gets(b, "BAD") && gets(b, "BAD") && gets(b, "BAD"));
+  expect(gets(a, "Zoe: SAY"));
+  say(c, "\nWHO\nSAY hi\n");
+  expect(gets(c, "OK") && gets(c, "Zoe abcdefghijklmnop zoe") && gets(c, "OK"));
+  expect(gets(a, "abcdefghijklmnop joined") && gets(a, "abcdefghijklmnop: hi"));
+  expect(gets(b, "abcdefghijklmnop joined") && gets(b, "abcdefghijklmnop: hi"));
+  // One leaves with QUIT, one by closing.
+  say(a, "QUIT\n");
+  expect(gets(a, "BYE") && ended(a));
+  expect(gets(b, "zoe left") && gets(c, "zoe left"));
+  close_conn(c);
+  expect(gets(b, "abcdefghijklmnop left"));
+  let d = connect(port);
+  say(d, "NAME zoe\n");
+  expect(gets(d, "OK") && gets(b, "zoe joined"));
+  let e = connect(port);
+  say(e, "HI\n");
+  expect(gets(e, "NAME FIRST"));
+  say(b, "STOP\n");
+  expect(gets(b, "STOPPED") && ended(b));
+  expect(gets(d, "STOPPED") && ended(d));
+  expect(gets(e, "STOPPED") && ended(e));
+  close_conn(a);
+  close_conn(b);
+  close_conn(d);
+  close_conn(e);
+}
+
+test fn a_conversation() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(_) => expect(false),
+    Listening(l) => {
+      let port = local_port(l);
+      let server = spawn serve_room(l, 100, 1_000_000);
+      if port >= 1 {
+        talk(port);
+        expect_eq(join(server), 5);
+        match connect_tcp("127.0.0.1", port) {
+          ConnectFailed(_) => {}
+          Connected(c) => {
+            expect(false);
+            close_conn(c);
+          }
+        }
+      } else {
+        join(server);
+      }
+    }
+  }
+}
+
+fn crowd(port: int) requires 1 <= port && port <= 65535 {
+  let a = connect(port);
+  say(a, "NAME a\n");
+  expect(gets(a, "OK"));
+  let b = connect(port);
+  say(b, "NAME b\n");
+  expect(gets(b, "OK") && gets(a, "b joined"));
+  for i in 0..3 {
+    let c = connect(port);
+    expect(gets(c, "FULL") && ended(c));
+    close_conn(c);
+  }
+  say(b, "QUIT\n");
+  expect(gets(b, "BYE") && ended(b) && gets(a, "b left"));
+  close_conn(b);
+  sleep_ms(300);
+  let d = connect(port);
+  say(d, "NAME b\n");
+  expect(gets(d, "OK") && gets(a, "b joined"));
+  close_conn(d);
+  expect(gets(a, "b left"));
+  say(a, "STOP\n");
+  expect(gets(a, "STOPPED") && ended(a));
+  close_conn(a);
+}
+
+test fn full() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(_) => expect(false),
+    Listening(l) => {
+      let port = local_port(l);
+      let server = spawn serve_room(l, 2, 1_000_000);
+      if port >= 1 {
+        crowd(port);
+      }
+      expect_eq(join(server), 3);
+    }
+  }
+}
+
+fn line_of(n: int) -> text {
+  var t = text_of("SAY ");
+  while len(t) < n decreases n - len(t) {
+    t = append_byte(t, 120);
+  }
+  t
+}
+
+fn lengths(port: int) requires 1 <= port && port <= 65535 {
+  let a = connect(port);
+  say(a, "NAME a\n");
+  expect(gets(a, "OK"));
+  let b = connect(port);
+  say(b, "NAME b\n");
+  expect(gets(b, "OK") && gets(a, "b joined"));
+  let longest = line_of(200);
+  write_text(b, longest);
+  say(b, "\n");
+  expect(gets(b, "OK"));
+  match read_line_from(a) {
+    Eof => expect(false),
+    Line(t) => {
+      expect_eq(len(t), 199);
+      free(t);
+    }
+  }
+  write_text(b, longest);
+  say(b, "y");
+  expect(gets(b, "TOO LONG") && ended(b) && gets(a, "b left"));
+  close_conn(b);
+  let c = connect(port);
+  write_text(c, f"HI\n{longest}z\n");
+  expect(gets(c, "NAME FIRST") && gets(c, "TOO LONG") && ended(c));
+  close_conn(c);
+  free(longest);
+  say(a, "WHO\nSTOP\n");
+  expect(gets(a, "a") && gets(a, "STOPPED") && ended(a));
+  close_conn(a);
+}
+
+test fn long_lines() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(_) => expect(false),
+    Listening(l) => {
+      let port = local_port(l);
+      let server = spawn serve_room(l, 10, 1_000_000);
+      if port >= 1 {
+        lengths(port);
+      }
+      expect_eq(join(server), 3);
+    }
+  }
+}
+
+fn slow(port: int) requires 1 <= port && port <= 65535 {
+  let a = connect(port);
+  say(a, "NAME a\n");
+  expect(gets(a, "OK"));
+  // b sends bytes all the time, but never a whole line.
+  let b = connect(port);
+  let start = now_ms();
+  for i in 0..8 {
+    say(b, "x");
+    sleep_ms(100);
+    say(a, "WHO\n");
+    expect(gets(a, "a"));
+  }
+  expect(gets(b, "TIMEOUT") && ended(b));
+  let took = now_ms() - start;
+  expect(took >= 990);
+  close_conn(b);
+  expect(gets(a, "TIMEOUT") && ended(a));
+  expect(now_ms() - start >= 1700);
+  close_conn(a);
+  let c = connect(port);
+  say(c, "STOP\n");
+  expect(gets(c, "STOPPED") && ended(c));
+  close_conn(c);
+}
+
+test fn timeouts() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(_) => expect(false),
+    Listening(l) => {
+      let port = local_port(l);
+      let server = spawn serve_room(l, 10, 1000);
+      if port >= 1 {
+        slow(port);
+      }
+      expect_eq(join(server), 3);
+    }
+  }
+}

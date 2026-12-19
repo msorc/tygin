@@ -1,0 +1,45 @@
+{
+  "task": "parsum",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:38:10Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 14,
+  "tool_calls": {
+    "Bash": 7,
+    "Edit": 2,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 5,
+  "check_errors": [
+    "expected 'fn', 'lemma', 'axiom', 'spec fn', 'extern fn' or 'const' at top level, found 'requires'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 24,
+    "cache_read": 566031,
+    "cache_write": 55431,
+    "output": 14617
+  },
+  "cost_usd": 0.02405741,
+  "wall_seconds": 74.164488041
+}

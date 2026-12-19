@@ -1,0 +1,45 @@
+{
+  "task": "wrap",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 3,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:41:03Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 9,
+    "Edit": 5,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "this '+' may overflow int64",
+    "in a static expression, '.1' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 36,
+    "cache_read": 1214229,
+    "cache_write": 78535,
+    "output": 32485
+  },
+  "cost_usd": 0.04409538999999999,
+  "wall_seconds": 166.999519476
+}

@@ -1,0 +1,26 @@
+import "stable"
+
+// The first key is not greater than any, at x.
+fn smallest(key: &arr(int, n), x: int)
+  requires 0 <= x && x < n && n <= 1_000_000_000
+{
+  let (p, r) = stable_order(key);
+  let place = r[x];
+  assert p[place] == x;
+  assert key[p[0]] <= key[x];
+  free(p);
+  free(r);
+}
+
+fn facts(key: &arr(int, n), i: int, j: int)
+  requires n <= 1_000_000_000 && 0 <= i && i < j && j < n
+{
+  let (p, r) = stable_order(key);
+  assert 0 <= p[i] && p[i] < n && 0 <= r[i] && r[i] < n;
+  assert r[p[j]] == j;
+  assert p[r[j]] == j;
+  assert key[p[i]] < key[p[j]] || key[p[i]] == key[p[j]] && p[i] < p[j];
+  assert r[i] != r[j];
+  free(p);
+  free(r);
+}

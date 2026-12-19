@@ -1,0 +1,48 @@
+{
+  "task": "holds",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "8698486",
+  "started": "2026-12-18T21:13:01Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.353",
+  "turns": 23,
+  "tool_calls": {
+    "Bash": 20,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 15,
+  "check_errors": [
+    "writing 'l.balance' may break the invariant of 'l' (ledger)",
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "a 'spec fn' body cannot call itself",
+    "type 'book' takes 2 index argument(s), got 1",
+    "this 'match' does not cover 'Hold'",
+    "'held' is private to book.tgn",
+    "this '+' may overflow int64"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 44,
+    "cache_read": 1438089,
+    "cache_write": 87133,
+    "output": 31323
+  },
+  "cost_usd": 0.8056589000000001,
+  "wall_seconds": 258.205214529
+}

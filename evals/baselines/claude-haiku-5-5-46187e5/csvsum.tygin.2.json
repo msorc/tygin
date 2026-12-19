@@ -1,0 +1,43 @@
+{
+  "task": "csvsum",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:24:26Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 2
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 13,
+  "tool_calls": {
+    "Bash": 9,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 13,
+  "check_errors": [
+    "this '+' may overflow int64",
+    "this '+' may overflow int64"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 24,
+    "cache_read": 665475,
+    "cache_write": 72139,
+    "output": 31047
+  },
+  "cost_usd": 0.03660845,
+  "wall_seconds": 156.101799593
+}

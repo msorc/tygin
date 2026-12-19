@@ -1,0 +1,51 @@
+import "ranges"
+
+spec fn inside(lo: arr(int), hi: arr(int), n: int, x: int) -> bool =
+  exists k :: 0 <= k && k < n && lo[k] <= x && x < hi[k]
+
+fn shape(r: &ranges(n), j: int, k: int) requires 0 <= j && j < k && k < n {
+  assert r.lo[j] < r.hi[j] && r.hi[j] < r.lo[k];
+}
+
+fn empty() {
+  let r = ranges_new();
+  let y = ranges_has(r, 7);
+  assert !y;
+  free(r);
+}
+
+fn add(r: ranges(n), a: int, b: int, x: int) requires a < b {
+  let before = ranges_has(r, x);
+  let q = ranges_add(r, a, b);
+  let after = ranges_has(q, x);
+  assert after == (before || a <= x && x < b);
+  free(q);
+}
+
+fn add_spec(r: ranges(n), a: int, b: int) requires a < b {
+  let q = ranges_add(r, a, b);
+  assert forall x :: inside(q.lo, q.hi, q.n, x) == (inside(r.lo, r.hi, n, x) || a <= x && x < b);
+  free(q);
+}
+
+fn remove(r: ranges(n), a: int, b: int, x: int) requires a < b {
+  let before = ranges_has(r, x);
+  let q = ranges_remove(r, a, b);
+  let after = ranges_has(q, x);
+  assert after == (before && !(a <= x && x < b));
+  free(q);
+}
+
+fn remove_spec(r: ranges(n), a: int, b: int) requires a < b {
+  let q = ranges_remove(r, a, b);
+  assert forall x :: inside(q.lo, q.hi, q.n, x) == (inside(r.lo, r.hi, n, x) && !(a <= x && x < b));
+  free(q);
+}
+
+fn next(r: &ranges(n), x: int) -> (y: int) {
+  let y = ranges_free(r, x);
+  let there = ranges_has(r, y);
+  assert x <= y && !there;
+  assert forall z :: x <= z && z < y ==> inside(r.lo, r.hi, n, z);
+  y
+}

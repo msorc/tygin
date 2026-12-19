@@ -1,0 +1,43 @@
+// Amounts of money: ints in cents inside the program, texts such as "12.50"
+// outside it.
+
+pub const MAX_AMOUNT = 999_999_999_999
+
+fn digit(b: int) -> bool(48 <= b && b <= 57) = 48 <= b && b <= 57
+
+// Reads 1 to 10 digits, a point and 2 digits.
+pub fn parse_amount(t: &text(n)) -> (r: option[int])
+  ensures r == Some ==> 0 <= r.value && r.value <= MAX_AMOUNT
+{
+  if n < 4 || n > 13 || t[n - 3] != 46 {
+    None
+  } else {
+    var ok = true;
+    var v = 0;
+    for i in 0..n
+      invariant 0 <= v
+      invariant v <= MAX_AMOUNT
+    {
+      let b = byte_at(t, i);
+      if i != n - 3 {
+        if digit(b) && v <= 99_999_999_999 {
+          v = v * 10 + b - 48;
+        } else {
+          ok = false;
+        }
+      }
+    }
+    if ok { Some(v) } else { None }
+  }
+}
+
+// cents as a text with a point: -5 is "-0.05".
+pub fn show_amount(cents: int) -> text
+  requires -10_000_000_000_000 <= cents && cents <= 10_000_000_000_000
+{
+  let x = if cents < 0 { -cents } else { cents };
+  let sign = if cents < 0 { "-" } else { "" };
+  let low = x % 100;
+  let zero = if low < 10 { "0" } else { "" };
+  f"{sign}{x / 100}.{zero}{low}"
+}

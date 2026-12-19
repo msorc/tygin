@@ -1,0 +1,41 @@
+{
+  "task": "fix_leaks",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:10:45Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 7,
+  "tool_calls": {
+    "Bash": 4,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": [
+    "cannot move borrowed text 'line'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 12,
+    "cache_read": 154426,
+    "cache_write": 37886,
+    "output": 2257
+  },
+  "cost_usd": 0.18958060000000002,
+  "wall_seconds": 22.695946753
+}

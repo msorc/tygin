@@ -1,0 +1,168 @@
+// Sets of ints as sorted ranges that do not touch: the k-th is lo[k]..hi[k],
+// with hi[k] left out.
+
+// x is in one of the first n ranges.
+pub spec fn covers(lo: arr(int), hi: arr(int), n: int, x: int) -> bool =
+  exists k :: 0 <= k && k < n && lo[k] <= x && x < hi[k]
+
+pub type ranges(n)
+  requires 0 <= n && (forall i :: 0 <= i && i < n ==> lo[i] < hi[i]) && (forall i, j :: 0 <= i && i < j && j < n ==> hi[i] < lo[j])
+{
+  pub lo: arr(int, n),
+  pub hi: arr(int, n),
+}
+
+impl ranges {
+  pub fn ranges_new() -> ranges(0) =
+    ranges { lo: arr_empty[T = int](4), hi: arr_empty[T = int](4) }
+
+  // All ints of r and a..b. The ranges before a..b stay, those that touch it
+  // become one with it, and the others follow.
+  pub fn ranges_add(r: ranges(n), a: int, b: int) -> (q: ranges(m))
+    requires a < b
+    ensures forall x :: covers(q.lo, q.hi, m, x) == (covers(r.lo, r.hi, n, x) || a <= x && x < b)
+  {
+    let ranges { lo: rl, hi: rh } = r;
+    var ql = arr_empty[T = int](4);
+    var qh = arr_empty[T = int](4);
+    var i = 0;
+    while i < len(rl) && rh[i] < a
+      invariant 0 <= i && i <= n && len(ql) == i && len(qh) == i
+      invariant forall k :: 0 <= k && k < i ==> ql[k] == rl[k] && qh[k] == rh[k] && rh[k] < a
+      decreases n - i
+    {
+      ql = arr_push(ql, rl[i]);
+      qh = arr_push(qh, rh[i]);
+      i += 1;
+    }
+    let p = i;
+    var l = a;
+    var h = b;
+    while i < len(rl) && rl[i] <= h
+      invariant p <= i && i <= n && l <= a && b <= h
+      invariant l == a || p < i && l == rl[p]
+      invariant h == b || p < i && h == rh[i - 1]
+      invariant forall k :: p <= k && k < i ==> l <= rl[k] && rh[k] <= h
+      invariant forall x :: l <= x && x < h ==> a <= x && x < b || (exists k :: p <= k && k < i && rl[k] <= x && x < rh[k])
+      decreases n - i
+    {
+      if rl[i] < l {
+        l = rl[i];
+      }
+      if rh[i] > h {
+        h = rh[i];
+      }
+      i += 1;
+    }
+    let s = i;
+    ql = arr_push(ql, l);
+    qh = arr_push(qh, h);
+    while i < len(rl)
+      invariant s <= i && i <= n && len(ql) == p + 1 + i - s && len(qh) == p + 1 + i - s
+      invariant forall k :: 0 <= k && k < p ==> ql[k] == rl[k] && qh[k] == rh[k]
+      invariant ql[p] == l && qh[p] == h
+      invariant forall k :: s <= k && k < i ==> ql[k - s + p + 1] == rl[k] && qh[k - s + p + 1] == rh[k]
+      invariant forall k :: p < k && k < len(ql) ==> ql[k] == rl[k - p - 1 + s] && qh[k] == rh[k - p - 1 + s]
+      decreases n - i
+    {
+      ql = arr_push(ql, rl[i]);
+      qh = arr_push(qh, rh[i]);
+      i += 1;
+    }
+    free(rl);
+    free(rh);
+    ranges { lo: ql, hi: qh }
+  }
+
+  // All ints of r that are not in a..b. A range that a..b cuts leaves what
+  // is before a and what is from b on.
+  pub fn ranges_remove(r: ranges(n), a: int, b: int) -> (q: ranges(m))
+    requires a < b
+    ensures forall x :: covers(q.lo, q.hi, m, x) == (covers(r.lo, r.hi, n, x) && !(a <= x && x < b))
+  {
+    let ranges { lo: rl, hi: rh } = r;
+    var ql = arr_empty[T = int](4);
+    var qh = arr_empty[T = int](4);
+    // Range k of q is a part of range from[k] of r; what range j of r leaves
+    // before a is range left[j] of q, and what it leaves from b on right[j].
+    ghost var from = rl;
+    ghost var left = rl;
+    ghost var right = rl;
+    for i in 0..len(rl)
+      invariant len(ql) == len(qh)
+      invariant forall k :: 0 <= k && k < len(ql) ==> ql[k] < qh[k] && (qh[k] <= a || b <= ql[k])
+      invariant forall j, k :: 0 <= j && j < k && k < len(ql) ==> qh[j] < ql[k]
+      invariant forall k, j :: 0 <= k && k < len(ql) && i <= j && j < n ==> qh[k] < rl[j]
+      invariant forall k :: 0 <= k && k < len(ql) ==> 0 <= from[k] && from[k] < i && rl[from[k]] <= ql[k] && qh[k] <= rh[from[k]]
+      invariant forall j {left[j]} :: 0 <= j && j < i && rl[j] < a ==> 0 <= left[j] && left[j] < len(ql)
+      invariant forall j {left[j]} :: 0 <= j && j < i && rl[j] < a ==> ql[left[j]] == rl[j]
+      invariant forall j {left[j]} :: 0 <= j && j < i && rl[j] < a ==> qh[left[j]] >= (if rh[j] < a { rh[j] } else { a })
+      invariant forall j {right[j]} :: 0 <= j && j < i && b < rh[j] ==> 0 <= right[j] && right[j] < len(ql)
+      invariant forall j {right[j]} :: 0 <= j && j < i && b < rh[j] ==> ql[right[j]] <= (if rl[j] > b { rl[j] } else { b })
+      invariant forall j {right[j]} :: 0 <= j && j < i && b < rh[j] ==> qh[right[j]] == rh[j]
+    {
+      let l = rl[i];
+      let h = rh[i];
+      if l < a {
+        ghost from = from[len(ql) := i];
+        ghost left = left[i := len(ql)];
+        ql = arr_push(ql, l);
+        qh = arr_push(qh, if h < a { h } else { a });
+      }
+      if b < h {
+        ghost from = from[len(ql) := i];
+        ghost right = right[i := len(ql)];
+        ql = arr_push(ql, if l > b { l } else { b });
+        qh = arr_push(qh, h);
+      }
+    }
+    free(rl);
+    free(rh);
+    ranges { lo: ql, hi: qh }
+  }
+}
+
+// The place of the first range that ends after x, or n.
+fn place(r: &ranges(n), x: int) -> (i: int)
+  ensures 0 <= i && i <= n
+  ensures forall k :: 0 <= k && k < i ==> r.hi[k] <= x
+  ensures forall k :: i <= k && k < n ==> x < r.hi[k]
+{
+  var i = 0;
+  var j = len(r.lo);
+  while i < j
+    invariant 0 <= i && i <= j && j <= n
+    invariant forall k :: 0 <= k && k < i ==> r.hi[k] <= x
+    invariant forall k :: j <= k && k < n ==> x < r.hi[k]
+    decreases j - i
+  {
+    let m = i + (j - i) / 2;
+    if r.hi[m] <= x {
+      i = m + 1;
+    } else {
+      j = m;
+    }
+  }
+  i
+}
+
+pub fn ranges_has(r: &ranges(n), x: int) -> (y: bool)
+  ensures y == covers(r.lo, r.hi, n, x)
+{
+  let i = place(r, x);
+  i < len(r.lo) && r.lo[i] <= x
+}
+
+// The first int from x on that is not in r: ranges do not touch, so the end
+// of one is never in another.
+pub fn ranges_free(r: &ranges(n), x: int) -> (y: int)
+  ensures x <= y
+  ensures forall z :: x <= z && z < y ==> covers(r.lo, r.hi, n, z)
+{
+  let i = place(r, x);
+  if i < len(r.lo) && r.lo[i] <= x {
+    r.hi[i]
+  } else {
+    x
+  }
+}

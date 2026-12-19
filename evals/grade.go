@@ -3,8 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +25,8 @@ type grader struct {
 type grades struct {
 	Parts  []string          `json:"parts"`
 	Failed map[string]string `json:"failed"`
+	// The check or the contract passed only after a retry: see verify.
+	Slow bool `json:"slow,omitempty"`
 	auditResult
 }
 
@@ -46,11 +48,15 @@ func (g *grader) grade(t *task, lang, src string) (grades, error) {
 		}
 	}
 	file := t.file(lang)
-	if err := copyFile(filepath.Join(src, file), filepath.Join(dir, file)); errors.Is(err, os.ErrNotExist) {
-		part("check", "no file "+file)
-		return r, nil
-	} else if err != nil {
+	if err := copySources(src, dir, filepath.Ext(file)); err != nil {
 		return r, err
+	}
+	files := append([]string{file}, t.Files...)
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			part("check", "no file "+f)
+			return r, nil
+		}
 	}
 
 	if lang == "go" {
@@ -60,22 +66,32 @@ func (g *grader) grade(t *task, lang, src string) (grades, error) {
 		return r, nil
 	}
 
-	out := g.run(dir, nil, "", g.tygin, "check", "--no-color", file)
-	part("check", out.failure())
+	failure := ""
+	for _, f := range files {
+		if failure == "" {
+			failure = r.verify(g, dir, f)
+		}
+	}
+	part("check", failure)
 	if t.hasFile("grade", "cases") {
 		built := g.run(dir, nil, "", g.tygin, "build", "--no-color", "-o", "prog", file)
 		part("behaviour", g.cases(t, dir, built.code == 0))
 	}
-	for _, p := range []struct{ name, command string }{{"behaviour", "test"}, {"contract", "check"}} {
-		if !t.hasFile("grade", p.name+".tgn") {
+	for _, name := range []string{"behaviour", "contract"} {
+		f := name + ".tgn"
+		if !t.hasFile("grade", f) {
 			continue
 		}
-		if err := copyFile(t.path("grade", p.name+".tgn"), filepath.Join(dir, p.name+".tgn")); err != nil {
+		if err := copyFile(t.path("grade", f), filepath.Join(dir, f)); err != nil {
 			return r, err
 		}
-		part(p.name, g.run(dir, nil, "", g.tygin, p.command, "--no-color", p.name+".tgn").failure())
+		if name == "contract" {
+			part(name, r.verify(g, dir, f))
+		} else {
+			part(name, g.run(dir, nil, "", g.tygin, "test", "--no-color", f).failure())
+		}
 	}
-	r.auditResult, err = g.audit(dir, file)
+	r.auditResult, err = g.audit(dir, files...)
 	var bad []string
 	for _, e := range r.Escapes {
 		if kind, _, _ := strings.Cut(e, ":"); !slices.Contains(t.Allow, kind) {
@@ -90,6 +106,20 @@ func (g *grader) grade(t *task, lang, src string) (grades, error) {
 	}
 	part("audit", strings.Join(bad, ", "))
 	return r, nil
+}
+
+// verify runs 'tygin check' and gives the first error, or "". Whether a proof
+// that needs most of the solver's 5 seconds passes depends on how busy the
+// machine is, and the agent saw it pass: after a timeout it gets two more
+// tries. What was proved is in the cache, so they go on from there.
+func (r *grades) verify(g *grader, dir, file string) string {
+	for try := 1; ; try++ {
+		out := g.run(dir, nil, "", g.tygin, "check", "--no-color", file)
+		if out.code == 0 || try == 3 || !strings.Contains(out.all(), "the solver ran out of time") {
+			r.Slow = r.Slow || out.code == 0 && try > 1
+			return out.failure()
+		}
+	}
 }
 
 // cases runs the built program once per grade/cases/X.out: X.in is its
@@ -206,6 +236,33 @@ func (g *grader) run(dir string, env []string, stdin, name string, args ...strin
 		}
 	}
 	return o
+}
+
+// copySources copies the regular files of src with the given extension, and
+// the directories they are in, over those of dst. Names with a dot in front
+// (the agent's .claude) are left out, and so are links.
+func copySources(src, dst, ext string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		switch {
+		case rel == ".":
+			return nil
+		case d.IsDir() && strings.HasPrefix(d.Name(), "."):
+			return filepath.SkipDir
+		case !d.Type().IsRegular() || filepath.Ext(p) != ext:
+			return nil
+		}
+		if err := os.MkdirAll(filepath.Join(dst, filepath.Dir(rel)), 0o755); err != nil {
+			return err
+		}
+		return copyFile(p, filepath.Join(dst, rel))
+	})
 }
 
 func copyFile(src, dst string) error {

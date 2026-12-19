@@ -1,0 +1,132 @@
+// A pool of n cells from which blocks of neighbouring cells are taken and
+// given back. The cells are in groups of 8; a group that is not busy has no
+// used cell, so the search passes over it in one step.
+
+pub type pool(n)
+  requires 0 <= n && n <= 1_000_000_000 && (forall i :: 0 <= i && i < n && used[i] ==> busy[i / 8])
+{
+  pub used: arr(bool, n),
+  busy: arr(bool, n / 8 + 1),
+}
+
+// The cells s..s + k of b are used, and the others are as in a.
+pub spec fn taken(a: arr(bool), b: arr(bool), n: int, s: int, k: int) -> bool =
+  forall i :: 0 <= i && i < n ==> b[i] == (if s <= i && i < s + k {
+    true
+  } else {
+    a[i]
+  })
+
+// The cells a..b are free, and there is no free cell next to them.
+pub spec fn stretch(used: arr(bool), n: int, a: int, b: int) -> bool =
+  0 <= a && a < b && b <= n && (forall i :: a <= i && i < b ==> !used[i])
+    && (a == 0 || used[a - 1]) && (b == n || used[b])
+
+// The first used cell from i on, or the end of the pool.
+fn stretch_end(p: &pool(n), i: int) -> (e: int)
+  requires 0 <= i && i <= n
+  ensures i <= e && e <= n && (e == n || p.used[e]) && (forall j :: i <= j && j < e ==> !p.used[j])
+{
+  let n0 = len(p.used);
+  var e = i;
+  while e < n0 && !p.used[e]
+    invariant i <= e && e <= n && (forall j :: i <= j && j < e ==> !p.used[j])
+    decreases n - e
+  {
+    if e % 8 == 0 && e + 8 <= n0 && !p.busy[e / 8] {
+      e += 8;
+    } else {
+      e += 1;
+    }
+  }
+  e
+}
+
+// Whether a cell of from..to is used.
+fn any_used(used: &arr(bool, n), from: int, to: int) -> (r: bool)
+  requires 0 <= from && to <= n
+  ensures !r ==> (forall i :: from <= i && i < to ==> !used[i])
+{
+  var r = false;
+  for i in from..to
+    invariant !r ==> (forall j :: from <= j && j < i ==> !used[j])
+  {
+    if used[i] {
+      r = true;
+    }
+  }
+  r
+}
+
+impl pool {
+  // A pool of n free cells.
+  pub fn pool_new(n: int) -> (p: pool(n))
+    requires 0 <= n && n <= 1_000_000_000
+    ensures forall i :: 0 <= i && i < n ==> !p.used[i]
+  {
+    pool { used: arr_new(n, false), busy: arr_new(n / 8 + 1, false) }
+  }
+
+  // Takes k neighbouring cells and gives the first of them, or -1 if there is
+  // no such place. They are the start of the shortest stretch of free cells
+  // that is long enough; the first one, if several are.
+  pub fn pool_take(p: &pool(n), k: int) -> (s: int)
+    requires 1 <= k && k <= 1_000_000_000
+    ensures -1 <= s
+    ensures s >= 0 ==> s + k <= n && (forall i :: s <= i && i < s + k ==> !old(p.used)[i]) && taken(old(p.used), p.used, n, s, k)
+    ensures s >= 0 ==> s == 0 || old(p.used)[s - 1]
+    ensures s >= 0 ==> (forall e, a, b :: stretch(old(p.used), n, s, e) && stretch(old(p.used), n, a, b) && b - a >= k ==> e - s < b - a || e - s == b - a && s <= a)
+    ensures s == -1 ==> (forall i :: 0 <= i && i < n ==> p.used[i] == old(p.used)[i])
+  {
+    let n0 = len(p.used);
+    var best = -1;
+    var size = n0 + 1;  // the length of the stretch at best
+    var i = 0;          // a stretch can start here
+    while i < n0
+      invariant 0 <= i && i <= n + 1 && -1 <= best && best <= i
+      invariant i == 0 || i == n + 1 || p.used[i - 1]
+      invariant best < 0 ==> size == n + 1
+      invariant best >= 0 ==> size >= k && stretch(p.used, n, best, best + size)
+      invariant forall a, b :: stretch(p.used, n, a, b) && a < i && b - a >= k ==> best >= 0 && (size < b - a || size == b - a && best <= a)
+      decreases n - i
+    {
+      let e = stretch_end(p, i);
+      if e - i >= k && e - i < size {
+        best = i;
+        size = e - i;
+      }
+      i = e + 1;
+    }
+    if best < 0 {
+      -1
+    } else {
+      for j in best..best + k
+        invariant forall x :: 0 <= x && x < n ==> p.used[x] == (if best <= x && x < j { true } else { old(p.used)[x] })
+      {
+        p.busy[j / 8] = true;
+        p.used[j] = true;
+      }
+      best
+    }
+  }
+
+  // Gives the cells s..s + k back.
+  pub fn pool_give(p: &pool(n), s: int, k: int)
+    requires 0 <= s && 1 <= k && s + k <= n
+    ensures forall i :: 0 <= i && i < n ==> p.used[i] == (old(p.used)[i] && !(s <= i && i < s + k))
+  {
+    for j in s..s + k
+      invariant forall x :: 0 <= x && x < n ==> p.used[x] == (old(p.used)[x] && !(s <= x && x < j))
+    {
+      p.used[j] = false;
+    }
+    let n0 = len(p.used);
+    for g in s / 8..(s + k - 1) / 8 + 1
+      invariant forall x :: 0 <= x && x < n ==> p.used[x] == (old(p.used)[x] && !(s <= x && x < s + k))
+    {
+      // The cells of a group that are not of this block may be used still.
+      let end = if g * 8 + 8 <= n0 { g * 8 + 8 } else { n0 };
+      p.busy[g] = any_used(p.used, g * 8, end);
+    }
+  }
+}

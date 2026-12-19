@@ -1,0 +1,98 @@
+// A pool of n cells from which blocks of neighbouring cells are taken and
+// given back. The cells are in groups of 8; a group that is not busy has no
+// used cell, so the search passes over it in one step.
+
+pub type pool(n)
+  requires 0 <= n && n <= 1_000_000_000
+{
+  pub used: arr(bool, n),
+  busy: arr(bool, n / 8 + 1),
+}
+
+// The first used cell from i on, or the end of the pool.
+fn stretch_end(p: &pool(n), i: int) -> (e: int)
+  requires 0 <= i && i <= n
+  ensures i <= e && e <= n
+{
+  let n0 = len(p.used);
+  var e = i;
+  while e < n0 && !p.used[e] invariant i <= e && e <= n decreases n - e {
+    if e % 8 == 0 && e + 8 <= n0 && !p.busy[e / 8] {
+      e += 8;
+    } else {
+      e += 1;
+    }
+  }
+  e
+}
+
+// Whether a cell of from..to is used.
+fn any_used(used: &arr(bool, n), from: int, to: int) -> bool
+  requires 0 <= from && to <= n
+{
+  var r = false;
+  for i in from..to {
+    if used[i] {
+      r = true;
+    }
+  }
+  r
+}
+
+impl pool {
+  // A pool of n free cells.
+  pub fn pool_new(n: int) -> pool(n) requires 0 <= n && n <= 1_000_000_000 {
+    pool { used: arr_new(n, false), busy: arr_new(n / 8 + 1, false) }
+  }
+
+  // Takes k neighbouring cells and gives the first of them, or -1 if there is
+  // no such place. They are the start of the shortest stretch of free cells
+  // that is long enough; the first one, if several are.
+  pub fn pool_take(p: &pool(n), k: int) -> (s: int)
+    requires 1 <= k && k <= 1_000_000_000
+    ensures -1 <= s
+    ensures s >= 0 ==> s + k <= n
+  {
+    let n0 = len(p.used);
+    var best = -1;
+    var size = n0;     // the length of the stretch at best
+    var i = 0;         // a stretch can start here
+    while i + k <= n0  // a block from i on would not fit any more
+      invariant 0 <= i && i <= n + 1 && -1 <= best
+      invariant best >= 0 ==> best + k <= n
+      decreases n - i
+    {
+      let e = stretch_end(p, i);
+      if e - i >= k && e - i <= size {
+        best = i;
+        size = e - i;
+      }
+      i = e + 1;
+    }
+    if best < 0 {
+      -1
+    } else {
+      for j in best..best + k {
+        p.busy[j / 8] = true;
+        p.used[j] = true;
+      }
+      best
+    }
+  }
+
+  // Gives the cells s..s + k back.
+  pub fn pool_give(p: &pool(n), s: int, k: int)
+    requires 0 <= s && 1 <= k && s + k <= n
+  {
+    for j in s..s + k {
+      p.used[j] = false;
+    }
+    let n0 = len(p.used);
+    for g in s / 8..(s + k - 1) / 8 + 1 {
+      // This block is free now: its groups are busy if a cell after it is used.
+      let from = if g * 8 < s + k { s + k } else { g * 8 };
+      let end = if g * 8 + 8 <= n0 { g * 8 + 8 } else { n0 };
+      p.busy[g] = any_used(p.used, from, end);
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "task": "numberlines",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:21:07Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 1
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 8,
+    "Edit": 1,
+    "Grep": 3,
+    "Read": 3,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "'checked' applies only to 'fn', found 'pub'",
+    "this temporary text would be leaked; bind it with 'let' first",
+    "only arrays, records and linear enums can be borrowed with '\u0026'; ints, bools and other enums are copied"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 30,
+    "cache_read": 771145,
+    "cache_write": 57954,
+    "output": 11086
+  },
+  "cost_usd": 0.024848250000000006,
+  "wall_seconds": 58.913777699
+}

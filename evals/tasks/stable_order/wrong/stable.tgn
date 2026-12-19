@@ -1,0 +1,93 @@
+// A stable sort of positions: a top-down merge sort. Every run of positions
+// is sorted by key and then by position, which is a strict order, so the
+// positions of the left half (all smaller) win ties against the right half.
+// Where each position goes is written down while merging: that shows that
+// none is lost.
+
+spec fn before(key: arr(int), x: int, y: int) -> bool =
+  key[x] < key[y] || key[x] == key[y] && x < y
+
+// p[lo..hi) holds the positions lo..hi in order, and x is at p[r[x]].
+spec fn run(key: arr(int), p: arr(int), r: arr(int), lo: int, hi: int) -> bool =
+  (forall i :: lo <= i && i < hi ==> lo <= p[i] && p[i] < hi)
+    && (forall i, j :: lo <= i && i < j && j < hi ==> before(key, p[i], p[j]))
+    && (forall x :: lo <= x && x < hi ==> lo <= r[x] && r[x] < hi && p[r[x]] == x)
+
+spec fn same_outside(a: arr(int), b: arr(int), n: int, lo: int, hi: int) -> bool =
+  forall k :: 0 <= k && k < n && (k < lo || hi <= k) ==> a[k] == b[k]
+
+// Merges the runs lo..mid and mid..hi of p, by way of t.
+fn merge(key: &arr(int, n), p: &arr(int, n), r: &arr(int, n), t: &arr(int, n), lo: int, mid: int, hi: int)
+  requires 0 <= lo && lo <= mid && mid <= hi && hi <= n && n <= 1_000_000_000
+  requires run(key, p, r, lo, mid) && run(key, p, r, mid, hi)
+  ensures run(key, p, r, lo, hi)
+  ensures same_outside(p, old(p), n, lo, hi) && same_outside(r, old(r), n, lo, hi)
+{
+  var i = lo;
+  var j = mid;
+  for k in lo..hi
+    invariant lo <= i && i <= mid && mid <= j && j <= hi && i - lo + (j - mid) == k - lo
+    invariant forall x :: lo <= x && x < k ==> lo <= t[x] && t[x] < hi
+    invariant forall x, y :: lo <= x && x < y && y < k ==> before(key, t[x], t[y])
+    invariant forall x, y :: lo <= x && x < k && i <= y && y < mid ==> before(key, t[x], p[y])
+    invariant forall x, y :: lo <= x && x < k && j <= y && y < hi ==> before(key, t[x], p[y])
+    invariant forall y :: lo <= y && y < i || mid <= y && y < j ==> lo <= r[p[y]] && r[p[y]] < k && t[r[p[y]]] == p[y]
+    invariant same_outside(r, old(r), n, lo, hi)
+  {
+    if i < mid && (j == hi || key[p[i]] <= key[p[j]]) {
+      t[k] = p[i];
+      r[p[i]] = k;
+      i += 1;
+    } else {
+      t[k] = p[j];
+      r[p[j]] = k;
+      j += 1;
+    }
+  }
+  assert forall x :: lo <= x && x < mid ==> p[old(r)[x]] == x && t[r[x]] == x;
+  assert forall x :: mid <= x && x < hi ==> p[old(r)[x]] == x && t[r[x]] == x;
+  for k in lo..hi
+    invariant forall x :: lo <= x && x < k ==> p[x] == t[x]
+    invariant same_outside(p, old(p), n, lo, hi)
+  {
+    p[k] = t[k];
+  }
+}
+
+// Sorts the positions lo..hi, which p holds in their own places.
+fn sort_range(key: &arr(int, n), p: &arr(int, n), r: &arr(int, n), t: &arr(int, n), lo: int, hi: int)
+  requires 0 <= lo && lo <= hi && hi <= n && n <= 1_000_000_000
+  requires forall k :: lo <= k && k < hi ==> p[k] == k && r[k] == k
+  ensures run(key, p, r, lo, hi)
+  ensures same_outside(p, old(p), n, lo, hi) && same_outside(r, old(r), n, lo, hi)
+  decreases hi - lo
+{
+  if hi - lo > 1 {
+    let mid = lo + (hi - lo) / 2;
+    sort_range(key, p, r, t, lo, mid);
+    sort_range(key, p, r, t, mid, hi);
+    merge(key, p, r, t, lo, mid, hi);
+  }
+}
+
+// The positions 0..n in the order of their keys (equal keys keep their
+// order), and the place of each position among them.
+pub fn stable_order(key: &arr(int, n)) -> (p: arr(int, n), r: arr(int, n))
+  requires n <= 1_000_000
+  ensures forall i :: 0 <= i && i < n ==> 0 <= p[i] && p[i] < n && r[p[i]] == i
+  ensures forall x :: 0 <= x && x < n ==> 0 <= r[x] && r[x] < n && p[r[x]] == x
+  ensures forall i, j :: 0 <= i && i < j && j < n ==> key[p[i]] < key[p[j]] || key[p[i]] == key[p[j]] && p[i] < p[j]
+{
+  let p = arr_new(n, 0);
+  let r = arr_new(n, 0);
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> p[k] == k && r[k] == k
+  {
+    p[i] = i;
+    r[i] = i;
+  }
+  let t = arr_new(n, 0);
+  sort_range(key, p, r, t, 0, n);
+  free(t);
+  (p, r)
+}

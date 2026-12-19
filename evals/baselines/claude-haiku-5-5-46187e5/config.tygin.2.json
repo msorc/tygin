@@ -1,0 +1,49 @@
+{
+  "task": "config",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": true,
+  "run": 2,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:24:06Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-haiku-5-5",
+  "cli": "2.1.352",
+  "turns": 24,
+  "tool_calls": {
+    "Bash": 16,
+    "Edit": 2,
+    "Grep": 1,
+    "Read": 1,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "expected an expression, found '\u0026'",
+    "'other' is not a variant of json",
+    "a '_' arm would drop this json without freeing it",
+    "text 'src' is never freed"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 44,
+    "cache_read": 1187180,
+    "cache_write": 62693,
+    "output": 18495
+  },
+  "cost_usd": 0.033662300000000006,
+  "wall_seconds": 100.447802348
+}

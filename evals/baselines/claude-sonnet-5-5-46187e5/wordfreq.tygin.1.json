@@ -1,0 +1,42 @@
+{
+  "task": "wordfreq",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:09:47Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 10,
+  "tool_calls": {
+    "Bash": 7,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "a byte must be in 0..255",
+    "precondition of 'lower' may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 20,
+    "cache_read": 337350,
+    "cache_write": 39932,
+    "output": 2995
+  },
+  "cost_usd": 0.22345299999999998,
+  "wall_seconds": 27.88624406
+}

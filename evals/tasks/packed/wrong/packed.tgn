@@ -1,0 +1,200 @@
+// A column of ints from 0 to 10^18 in as few bytes as each needs (LEB128: 7 bits a
+// byte, the low ones first, 128 added to every byte but the last), with the
+// place where each starts.
+
+// The value of the k bytes of b from p on, for k from 1 to 9. It is opaque:
+// what is needed of it are the lemmas below.
+pub opaque spec fn value(b: arr(int), p: int, k: int) -> int =
+  b[p] % 128
+    + 128 * (if k < 2 {
+      0
+    } else {
+      b[p + 1] % 128
+        + 128 * (if k < 3 {
+          0
+        } else {
+          b[p + 2] % 128
+            + 128 * (if k < 4 {
+              0
+            } else {
+              b[p + 3] % 128
+                + 128 * (if k < 5 {
+                  0
+                } else {
+                  b[p + 4] % 128
+                    + 128 * (if k < 6 {
+                      0
+                    } else {
+                      b[p + 5] % 128
+                        + 128 * (if k < 7 {
+                          0
+                        } else {
+                          b[p + 6] % 128
+                            + 128 * (if k < 8 {
+                              0
+                            } else {
+                              b[p + 7] % 128
+                                + 128 * (if k < 9 { 0 } else { b[p + 8] % 128 })
+                            })
+                        })
+                    })
+                })
+            })
+        })
+    })
+
+lemma value_last(b: arr(int), p: int)
+  ensures value(b, p, 1) == b[p] % 128
+{
+  reveal value;
+}
+
+// The lowest byte, and the value of the others.
+lemma value_step(b: arr(int), p: int, k: int)
+  requires 2 <= k && k <= 9
+  ensures value(b, p, k) == b[p] % 128 + 128 * value(b, p + 1, k - 1)
+{
+  reveal value;
+}
+
+lemma value_same(a: arr(int), b: arr(int), p: int, k: int)
+  requires 1 <= k && k <= 9
+  requires forall i :: p <= i && i < p + k ==> a[i] == b[i]
+  ensures value(a, p, k) == value(b, p, k)
+  decreases k
+{
+  if k == 1 {
+    value_last(a, p);
+    value_last(b, p);
+  } else {
+    value_step(a, p, k);
+    value_step(b, p, k);
+    value_same(a, b, p + 1, k - 1);
+  }
+}
+
+// 128 to the k, for k up to 8.
+spec fn power(k: int) -> int =
+  if k <= 0 {
+    1
+  } else if k == 1 {
+    0x80
+  } else if k == 2 {
+    0x4000
+  } else if k == 3 {
+    0x200000
+  } else if k == 4 {
+    0x10000000
+  } else if k == 5 {
+    0x800000000
+  } else if k == 6 {
+    0x40000000000
+  } else if k == 7 {
+    0x2000000000000
+  } else if k == 8 {
+    0x100000000000000
+  } else {
+    0x8000_0000_0000_0000
+  }
+
+// The bytes that x needs.
+spec fn size(x: int) -> int =
+  if x < 0x80 {
+    1
+  } else if x < 0x4000 {
+    2
+  } else if x < 0x200000 {
+    3
+  } else if x < 0x10000000 {
+    4
+  } else if x < 0x800000000 {
+    5
+  } else if x < 0x40000000000 {
+    6
+  } else if x < 0x2000000000000 {
+    7
+  } else if x < 0x100000000000000 {
+    8
+  } else {
+    9
+  }
+
+// The n ints start at at[0] .. at[n - 1], and end at at[n].
+pub type packed(n, m)
+  requires 0 <= n && n <= 1_000_000_000_000 && at[0] == 0 && at[n] == m && m <= 9 * n && (forall i :: 0 <= i && i < n ==> 0 <= at[i] && at[i] < at[i + 1] && at[i + 1] <= at[i] + 9 && at[i + 1] <= m)
+{
+  pub data: arr(u8, m),
+  pub at: arr(int, n + 1),
+}
+
+// Appends x to b.
+fn put(b: arr(u8, m), x: int) -> (r: arr(u8, q))
+  requires 0 <= x && x <= 1_000_000_000_000_000_000
+  ensures q == m + size(x) && value(r, m, q - m) == x
+  ensures forall k :: 0 <= k && k < m ==> r[k] == b[k]
+  decreases x
+{
+  if x < 128 {
+    let r = arr_push(b, x);
+    value_last(r, m);
+    r
+  } else {
+    let r = put(arr_push(b, 128 + x % 128), x / 128);
+    value_step(r, m, size(x));
+    r
+  }
+}
+
+// What follows the first i values changes none of them.
+lemma still(a: arr(int), b: arr(int), at: arr(int), n: int, i: int)
+  requires 0 <= i && i <= n
+  requires forall j :: 0 <= j && j < n ==> 0 <= at[j] && at[j] < at[j + 1] && at[j + 1] <= at[j] + 9 && at[j + 1] <= at[n]
+  requires forall k :: 0 <= k && k < at[n] ==> a[k] == b[k]
+  ensures forall j :: 0 <= j && j < i ==> value(a, at[j], at[j + 1] - at[j]) == value(b, at[j], at[j + 1] - at[j])
+  decreases i
+{
+  if i > 0 {
+    still(a, b, at, n, i - 1);
+    value_same(a, b, at[i - 1], at[i] - at[i - 1]);
+  }
+}
+
+impl packed {
+  pub fn pack(a: &arr(int, n)) -> (p: packed(n, m))
+    requires n <= 1_000_000_000_000
+    requires forall i :: 0 <= i && i < n ==> 0 <= a[i] && a[i] <= 1_000_000_000_000_000_000
+    ensures forall i :: 0 <= i && i < n ==> value(p.data, p.at[i], p.at[i + 1] - p.at[i]) == a[i]
+  {
+    var b = arr_empty[T = u8](8);
+    let at = arr_new(n + 1, 0);
+    for i in 0..n
+      invariant at[0] == 0 && at[i] == len(b) && len(b) <= 9 * i
+      invariant forall j :: 0 <= j && j < i ==> 0 <= at[j] && at[j] < at[j + 1] && at[j + 1] <= at[j] + 9 && at[j + 1] <= len(b)
+      invariant forall j :: 0 <= j && j < i ==> value(b, at[j], at[j + 1] - at[j]) == a[j]
+      invariant (forall j :: 0 <= j && j < n ==> a[j] < 128) ==> len(b) == i
+    {
+      ghost let before = b;
+      b = put(b, a[i]);
+      at[i + 1] = len(b);
+      still(before, b, at, i, i);
+    }
+    packed[n = n] { data: b, at: at }
+  }
+}
+
+pub fn packed_get(p: &packed(n, m), i: int) -> (x: int)
+  requires 0 <= i && i < n
+  ensures x == value(p.data, p.at[i], p.at[i + 1] - p.at[i])
+{
+  let from = p.at[i];
+  let to = p.at[i + 1];
+  var x = p.data[to - 1] % 128;
+  value_last(p.data, to - 1);
+  for j in from..to - 1 rev
+    invariant 0 <= x && x < power(to - 1 - j) && x == value(p.data, j + 1, to - 1 - j)
+  {
+    value_step(p.data, j, to - j);
+    x = p.data[j] % 128 + 128 * x;
+  }
+  x
+}

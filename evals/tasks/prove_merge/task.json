@@ -1,4 +1,5 @@
 {
+  "tier": "easy",
   "kind": "proof",
   "file": "merge.tgn",
   "held_out": true,

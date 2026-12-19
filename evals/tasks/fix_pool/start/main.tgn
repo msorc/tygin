@@ -1,0 +1,74 @@
+// Takes and gives back named blocks of cells. The first line of the input is
+// the number of cells, and each other line a command:
+//   take NAME SIZE   prints "NAME at CELL", "no room" or "name in use"
+//   give NAME        prints "ok" or "no such block"
+//   show             prints the cells, '#' for a used one and '.' for a free one
+// Anything else prints "bad command".
+import "blocks"
+import "std/text"
+import "std/vec"
+
+const MAX_CELLS = 1_000_000
+
+fn number(t: &text) -> int = match parse_int(t) { IsInt(v) => v, NotInt => -1 }
+
+fn run(b: blocks(n), line: &text) -> blocks(n) {
+  let w = text_words(line);
+  defer free(w);
+  let k = vec_len(w);
+  if k == 3 && text_is(w.data[0], "take") {
+    let size = number(w.data[2]);
+    if size < 1 || size > MAX_CELLS {
+      println("bad command");
+      b
+    } else {
+      let (a, b2) = blocks_take(b, slice(w.data[1], 0, len(w.data[1])), size);
+      match a {
+        At(cell) => println(f"{w.data[1]} at {cell}"),
+        InUse => println("name in use"),
+        _ => println("no room"),
+      }
+      b2
+    }
+  } else if k == 2 && text_is(w.data[0], "give") {
+    let (a, b2) = blocks_give(b, w.data[1]);
+    println(if a == Given { "ok" } else { "no such block" });
+    b2
+  } else {
+    if k == 1 && text_is(w.data[0], "show") {
+      println(blocks_show(b));
+    } else {
+      println("bad command");
+    }
+    b
+  }
+}
+
+fn main() {
+  let n = match read_line() {
+    Eof => -1,
+    Line(t) => {
+      let v = number(t);
+      free(t);
+      v
+    }
+  };
+  if n < 0 || n > MAX_CELLS {
+    println("bad number of cells");
+  } else {
+    var b = blocks_new(n);
+    var going = true;
+    while going {
+      match read_line() {
+        Eof => {
+          going = false;
+        }
+        Line(t) => {
+          b = run(b, t);
+          free(t);
+        }
+      }
+    }
+    free(b);
+  }
+}

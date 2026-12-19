@@ -1,0 +1,324 @@
+import "kvlog"
+import "std/files"
+import "std/text"
+
+fn path_of(name: str) -> text = f"store_{name}_{process_id()}"
+
+fn hash(t: &text(n), from: int) -> (r: int)
+  requires 0 <= from && from <= n
+  ensures 0 <= r && r <= 0xffff_ffff
+{
+  var h: u64 = 2166136261;
+  for i in from..n invariant h <= 0xffff_ffff {
+    h = wrap_u64((h ^ to_u64(t[i])) * 16777619) & 0xffff_ffff;
+  }
+  to_int(h)
+}
+
+// x, lowest byte first, as many bytes as asked for.
+fn add_int(out: text, x: int, count: int) -> text requires 0 <= x {
+  var r = out;
+  var y = x;
+  for i in 0..count invariant 0 <= y {
+    r = append_byte(r, y % 256);
+    y = y / 256;
+  }
+  r
+}
+
+// Appends a record; off is added to its checksum.
+fn add_record(out: text, kind: int, key: str, value: str, off: int) -> text
+  requires 1 <= kind && kind <= 255 && 0 <= off && off <= 1
+{
+  let k = text_of(key);
+  let v = text_of(value);
+  let body = append_text(append_text(add_int(add_int(add_int(text_of(""), kind, 1), len(k), 2), len(v), 4), k), v);
+  let r = append_text(add_int(out, (hash(body, 0) + off) % 0x1_0000_0000, 4), body);
+  free(body);
+  free(k);
+  free(v);
+  r
+}
+
+fn write_all(path: &text, x: &text) {
+  match open_write(path) {
+    OpenFailed(_) => expect(false),
+    Opened(f) => {
+      expect(write_text(f, x));
+      close_file(f);
+    }
+  }
+}
+
+// Whether the file has exactly these bytes.
+fn file_is(path: &text, x: &text) -> bool {
+  match read_file(path, 10_000_000) {
+    Err(_) => false,
+    Ok(t) => {
+      let r = t == x;
+      free(t);
+      r
+    }
+  }
+}
+
+fn got(s: &store, key: str, want: str) -> bool {
+  let k = text_of(key);
+  let r = match store_get(s, k) {
+    None => false,
+    Some(v) => {
+      let same = text_is(v, want);
+      free(v);
+      same
+    }
+  };
+  free(k);
+  r
+}
+
+fn missing(s: &store, key: str) -> bool {
+  let k = text_of(key);
+  let r = match store_get(s, k) {
+    None => true,
+    Some(v) => {
+      free(v);
+      false
+    }
+  };
+  free(k);
+  r
+}
+
+fn put(s: store, key: str, value: str) -> store {
+  let k = text_of(key);
+  let v = text_of(value);
+  let (ok, r) = store_put(s, k, v);
+  expect(ok);
+  free(k);
+  free(v);
+  r
+}
+
+fn del(s: store, key: str, want: bool) -> store {
+  let k = text_of(key);
+  let (ok, r) = store_delete(s, k);
+  expect_eq(ok, want);
+  free(k);
+  r
+}
+
+fn open(path: &text) -> store {
+  match store_open(path) {
+    Ok(s) => s,
+    Err(_) => {
+      expect(false);
+      abort("not opened");
+      open(path)
+    }
+  }
+}
+
+fn close_it(s: store) {
+  expect(store_close(s));
+}
+
+test fn uses_and_opens_again() {
+  let p = path_of("use");
+  var s = open(p);
+  expect_eq(store_size(s), 0);
+  s = put(s, "b", "two words");
+  s = put(s, "a", "1");
+  s = put(s, "b", "");
+  s = put(s, "c", "x\ny");
+  s = del(s, "a", true);
+  s = del(s, "a", false);
+  expect(got(s, "b", "") && missing(s, "a") && got(s, "c", "x\ny"));
+  expect_eq(store_size(s), 2);
+  // The file has it all before the store is closed.
+  var want = text_of("TGNKV01\n");
+  want = add_record(want, 1, "b", "two words", 0);
+  want = add_record(want, 1, "a", "1", 0);
+  want = add_record(want, 1, "b", "", 0);
+  want = add_record(want, 1, "c", "x\ny", 0);
+  want = add_record(want, 2, "a", "", 0);
+  expect(file_is(p, want));
+  close_it(s);
+  var r = open(p);
+  expect(got(r, "b", "") && missing(r, "a") && got(r, "c", "x\ny"));
+  expect_eq(store_size(r), 2);
+  r = put(r, "d", "4");
+  want = add_record(want, 1, "d", "4", 0);
+  close_it(r);
+  expect(file_is(p, want));
+  remove_file(p);
+  free(want);
+  free(p);
+}
+
+// What open makes of a file with two good records and then the bytes of bad:
+// it keeps the two, and works on from there.
+fn recovers(name: str, bad: text) {
+  let p = path_of(name);
+  let good = add_record(add_record(text_of("TGNKV01\n"), 1, "k", "v1", 0), 1, "l", "w", 0);
+  let all = concat(good, bad);
+  write_all(p, all);
+  var s = open(p);
+  expect(got(s, "k", "v1") && got(s, "l", "w"));
+  expect_eq(store_size(s), 2);
+  expect(file_is(p, good));
+  s = put(s, "m", "3");
+  close_it(s);
+  let after = add_record(good, 1, "m", "3", 0);
+  expect(file_is(p, after));
+  let r = open(p);
+  expect_eq(store_size(r), 3);
+  close_it(r);
+  remove_file(p);
+  free(after);
+  free(all);
+  free(bad);
+  free(p);
+}
+
+test fn torn_at_each_byte() {
+  let whole = add_record(text_of(""), 1, "key", "a value", 0);
+  for i in 1..len(whole) {
+    recovers("torn", slice(whole, 0, i));
+  }
+  free(whole);
+}
+
+test fn bad_records() {
+  // A wrong checksum, and a good record after it.
+  recovers("sum", add_record(add_record(text_of(""), 1, "k", "new", 1), 1, "z", "9", 0));
+  recovers("kind", add_record(add_record(text_of(""), 3, "k", "new", 0), 1, "z", "9", 0));
+  recovers("no_key", add_record(text_of(""), 1, "", "new", 0));
+  recovers("value_of_delete", add_record(text_of(""), 2, "k", "new", 0));
+  recovers("zeros", add_int(text_of(""), 0, 40));
+  var huge = text_of("");
+  for i in 0..60 {
+    huge = append_byte(huge, 255);
+  }
+  recovers("huge", huge);
+}
+
+test fn files_that_are_no_store() {
+  let p = path_of("other");
+  let head = text_of("TGNKV01\n");
+  for i in 0..8 {
+    let part = slice(head, 0, i);
+    write_all(p, part);
+    free(part);
+    let s = open(p);
+    expect_eq(store_size(s), 0);
+    expect(file_is(p, head));
+    close_it(s);
+  }
+  let wrong = text_of("TGNKV02\nand more");
+  write_all(p, wrong);
+  match store_open(p) {
+    Ok(s) => {
+      expect(false);
+      close_it(s);
+    }
+    Err(e) => expect(e == NotAStore),
+  }
+  expect(file_is(p, wrong));
+  free(wrong);
+  let short = text_of("hi");
+  write_all(p, short);
+  match store_open(p) {
+    Ok(s) => {
+      expect(false);
+      close_it(s);
+    }
+    Err(e) => expect(e == NotAStore),
+  }
+  expect(file_is(p, short));
+  free(short);
+  remove_file(p);
+  let nowhere = text_of("no/such/place/file");
+  match store_open(nowhere) {
+    Ok(s) => {
+      expect(false);
+      close_it(s);
+    }
+    Err(e) => expect(e == NotOpened),
+  }
+  free(nowhere);
+  free(head);
+  free(p);
+}
+
+fn filled(n: int) -> text {
+  var t = text_of("");
+  for i in 0..n {
+    t = append_byte(t, 97);
+  }
+  t
+}
+
+// Puts a key and a value of these lengths; says whether that was done.
+fn put_sizes(s: store, k: int, v: int) -> (bool, store) {
+  let key = filled(k);
+  let value = filled(v);
+  let (ok, r) = store_put(s, key, value);
+  free(key);
+  free(value);
+  (ok, r)
+}
+
+test fn limits() {
+  let p = path_of("limits");
+  let s = open(p);
+  let (a, s1) = put_sizes(s, 0, 1);
+  let (b, s2) = put_sizes(s1, 1001, 1);
+  let (c, s3) = put_sizes(s2, 1, 1_000_001);
+  expect(!a && !b && !c);
+  expect_eq(store_size(s3), 0);
+  let head = text_of("TGNKV01\n");
+  expect(file_is(p, head));
+  free(head);
+  let (d, s4) = put_sizes(s3, 1000, 0);
+  let (e, s5) = put_sizes(s4, 1, 1_000_000);
+  expect(d && e);
+  close_it(s5);
+  let r = open(p);
+  expect_eq(store_size(r), 2);
+  close_it(r);
+  remove_file(p);
+  free(p);
+}
+
+test fn compacts() {
+  let p = path_of("compact");
+  var s = open(p);
+  for i in 0..20 {
+    s = put(s, "b", "old");
+    s = put(s, "gone", "x");
+  }
+  s = put(s, "c", "3");
+  s = put(s, "b", "2");
+  s = put(s, "B", "1");
+  s = put(s, "bb", "");
+  s = del(s, "gone", true);
+  match store_compact(s) {
+    Err(_) => expect(false),
+    Ok(t) => {
+      var want = add_record(text_of("TGNKV01\n"), 1, "B", "1", 0);
+      want = add_record(want, 1, "b", "2", 0);
+      want = add_record(want, 1, "bb", "", 0);
+      want = add_record(want, 1, "c", "3", 0);
+      expect(file_is(p, want));
+      expect_eq(store_size(t), 4);
+      let u = del(t, "c", true);
+      want = add_record(want, 2, "c", "", 0);
+      expect(file_is(p, want));
+      expect(got(u, "b", "2") && missing(u, "c"));
+      close_it(u);
+      free(want);
+    }
+  }
+  remove_file(p);
+  free(p);
+}

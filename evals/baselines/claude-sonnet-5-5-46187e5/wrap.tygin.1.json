@@ -1,0 +1,43 @@
+{
+  "task": "wrap",
+  "lang": "tygin",
+  "tier": "",
+  "held_out": false,
+  "run": 1,
+  "commit": "46187e5",
+  "started": "2026-12-18T20:09:48Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.352",
+  "turns": 10,
+  "tool_calls": {
+    "Bash": 7,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 15,
+  "check_errors": [
+    "assigning to 'cur' would leak the text it holds",
+    "assigning to 'cur' would leak the text it holds",
+    "'word' is used up in the 'else' branch but not in the 'then' branch"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 20,
+    "cache_read": 342885,
+    "cache_write": 43476,
+    "output": 4867
+  },
+  "cost_usd": 0.2569025,
+  "wall_seconds": 43.007012881
+}

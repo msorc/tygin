@@ -1,0 +1,6 @@
+{
+  "tier": "hard",
+  "kind": "collections",
+  "file": "ranges.tgn",
+  "no_runtime_checks": true
+}
