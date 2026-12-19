@@ -1,0 +1,4 @@
+// expect: 'derive' is written in the file that declares the type
+import "std/json"
+
+derive Json for json_error;

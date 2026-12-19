@@ -17,7 +17,7 @@ impl config {
   = config { host: host, port: port, workers: workers }
 }
 
-fn from_json(v: &json) -> result[config, config_error] {
+fn config_of_json(v: &json) -> result[config, config_error] {
   let workers = if json_has(v, "workers") {
     json_get_int(v, "workers")
   } else {
@@ -46,7 +46,7 @@ pub fn parse_config(src: &text) -> result[config, config_error] {
   match json_parse(src) {
     Err(_) => Err(NotJson),
     Ok(v) => {
-      let r = from_json(v);
+      let r = config_of_json(v);
       json_free(v);
       r
     }

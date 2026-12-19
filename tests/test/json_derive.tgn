@@ -1,0 +1,381 @@
+// 'derive Json': the limits of every type, and values that nest. The Go test
+// TestDeriveASan (cmd/tygin) runs this file under the address sanitizer.
+import "std/json"
+import "std/map"
+import "std/vec"
+
+type all {
+  a: u8,
+  b: i8,
+  c: u16,
+  d: i16,
+  e: u32,
+  f: i32,
+  g: nat,
+  h: int,
+  i: u64,
+  j: f32,
+  k: float,
+  l: bool,
+}
+
+derive Json for all { strict }
+
+type bytes_of {
+  x: option[u8],
+}
+
+derive Json for bytes_of;
+
+type limit_i8 {
+  x: i8,
+}
+
+derive Json for limit_i8;
+
+type limit_u16 {
+  x: u16,
+}
+
+derive Json for limit_u16;
+
+type limit_i16 {
+  x: i16,
+}
+
+derive Json for limit_i16;
+
+type limit_u32 {
+  x: u32,
+}
+
+derive Json for limit_u32;
+
+type limit_i32 {
+  x: i32,
+}
+
+derive Json for limit_i32;
+
+type limit_nat {
+  x: nat,
+}
+
+derive Json for limit_nat;
+
+type limit_int {
+  x: int,
+}
+
+derive Json for limit_int;
+
+type limit_u64 {
+  x: u64,
+}
+
+derive Json for limit_u64;
+
+type limit_f32 {
+  x: f32,
+}
+
+derive Json for limit_f32;
+
+type limit_float {
+  x: float,
+}
+
+derive Json for limit_float;
+
+fn again[T: Json](src: &text) -> text =
+  match json_decode[T = T](src) {
+    Ok(x) => {
+      let out = json_encode(x);
+      free(x);
+      out
+    }
+    Err(e) => {
+      let msg = decode_error_text(e);
+      free(e);
+      msg
+    }
+  }
+
+fn gives[T: Json](src: str, want: str) {
+  let got = again[T = T](src);
+  if !text_eq(got, want) {
+    println(got);
+  }
+  expect(text_eq(got, want));
+  free(got);
+}
+
+fn same[T: Json](src: str) {
+  gives[T = T](src, src);
+}
+
+test fn lowest_and_highest() {
+  same[T = all]("""{"a":0,"b":-128,"c":0,"d":-32768,"e":0,"f":-2147483648,"g":0,"h":-9223372036854775808,"i":0,"j":0.5,"k":-0.25,"l":false}""");
+  same[T = all]("""{"a":255,"b":127,"c":65535,"d":32767,"e":4294967295,"f":2147483647,"g":9223372036854775807,"h":9223372036854775807,"i":18446744073709551615,"j":0.5,"k":0.25,"l":true}""");
+}
+
+test fn one_past_the_limits() {
+  gives[T = bytes_of]("""{"x":-1}""", ".x: must be in 0..255");
+  gives[T = bytes_of]("""{"x":256}""", ".x: must be in 0..255");
+  gives[T = limit_i8]("""{"x":-129}""", ".x: must be in -128..127");
+  gives[T = limit_i8]("""{"x":128}""", ".x: must be in -128..127");
+  gives[T = limit_u16]("""{"x":-1}""", ".x: must be in 0..65535");
+  gives[T = limit_u16]("""{"x":65536}""", ".x: must be in 0..65535");
+  gives[T = limit_i16]("""{"x":-32769}""", ".x: must be in -32768..32767");
+  gives[T = limit_i16]("""{"x":32768}""", ".x: must be in -32768..32767");
+  gives[T = limit_u32]("""{"x":-1}""", ".x: must be in 0..4294967295");
+  gives[T = limit_u32]("""{"x":4294967296}""", ".x: must be in 0..4294967295");
+  gives[T = limit_i32]("""{"x":-2147483649}""", ".x: must be in -2147483648..2147483647");
+  gives[T = limit_i32]("""{"x":2147483648}""", ".x: must be in -2147483648..2147483647");
+  gives[T = limit_nat]("""{"x":-1}""", ".x: must be in 0..2^63 - 1");
+  gives[T = limit_nat]("""{"x":9223372036854775808}""", ".x: must be in -2^63..2^63 - 1");
+  gives[T = limit_int]("""{"x":-9223372036854775809}""", ".x: must be in -2^63..2^63 - 1");
+  gives[T = limit_int]("""{"x":9223372036854775808}""", ".x: must be in -2^63..2^63 - 1");
+  gives[T = limit_u64]("""{"x":-1}""", ".x: must be in 0..2^64 - 1");
+  gives[T = limit_u64]("""{"x":18446744073709551616}""", ".x: must be in 0..2^64 - 1");
+  gives[T = limit_u64]("""{"x":-9223372036854775809}""", ".x: must be in 0..2^64 - 1");
+}
+
+test fn numbers_of_the_wrong_kind() {
+  gives[T = limit_int]("""{"x":1.0}""", ".x: expected an integer");
+  gives[T = limit_int]("""{"x":1e2}""", ".x: expected an integer");
+  gives[T = limit_int]("""{"x":"1"}""", ".x: expected an integer");
+  gives[T = limit_u64]("""{"x":true}""", ".x: expected an integer");
+  gives[T = limit_float]("""{"x":null}""", ".x: expected a number");
+  gives[T = limit_float]("""{"x":3}""", """{"x":3.0}""");
+  gives[T = limit_float]("""{"x":18446744073709551616}""", """{"x":1.8446744073709552e+19}""");
+  gives[T = limit_f32]("""{"x":1e300}""", ".x: must be in the range of an f32");
+  gives[T = bytes_of]("{}", """{"x":null}""");
+  gives[T = bytes_of]("""{"x":1,"y":2,"x":3}""", ".x: given twice");
+}
+
+// Values inside values, each of them on the heap.
+enum node {
+  Empty,
+  Many(name: text, kids: arr(node)),
+  Pair(both: (node, text)),
+  Named(by: map[text, node]),
+  Maybe(x: option[vec[node]]),
+}
+
+derive Json for node { Empty as "" }
+
+type deep(n)
+  requires n > 0 && (forall k :: 0 <= k && k + 1 < n ==> xs[k] < xs[k + 1])
+{
+  name: text,
+  xs: arr(int, n),
+  one: node,
+  ys: arr(int, n),
+  pairs: vec[(text, u8)],
+  by: map[text, arr(text)],
+  last: text,
+}
+
+derive Json for deep { strict }
+
+const DEEP = """{"name":"a","xs":[1,2,9223372036854775807],"one":{"Many":{"name":"m","kids":["",{"Pair":{"both":["","q"]}},{"Named":{"by":{"k":"","l":{"Maybe":{"x":[""]}}}}},{"Maybe":{"x":null}}]}},"ys":[0,0,0],"pairs":[["p",1],["q",2]],"by":{"a":["b","c"],"d":[]},"last":"z"}"""
+
+test fn nested() {
+  same[T = deep](DEEP);
+  gives[T = deep]("""{"name":"a","xs":[1,1],"one":"","ys":[0,0],"pairs":[],"by":{},"last":"z"}""", "(top level): must satisfy len(xs) > 0 && (forall k :: 0 <= k && k + 1 < len(xs) ==> xs[k] < xs[k + 1])");
+  gives[T = deep]("""{"name":"a","xs":[1],"one":"","ys":[0],"pairs":[["a",1],["b",300]],"by":{},"last":"z"}""", ".pairs[1][1]: must be in 0..255");
+  gives[T = deep]("""{"name":"a","xs":[1],"one":"","ys":[0],"pairs":[],"by":{"a":[],"a":[]},"last":"z"}""", ".by.a: given twice");
+}
+
+// v with null in place of one value: the k-th, counted from the front. k is
+// used up while values are passed.
+fn spoil(v: &json(s), k: int) -> (out: json, left: int)
+  requires k >= 0
+  ensures left >= -1 && left <= k
+  decreases s
+{
+  if k == 0 {
+    (JNull, -1)
+  } else {
+    match v {
+      JArr(l) => {
+        let (l, left) = spoil_list(l, k - 1);
+        (JArr(l), left)
+      }
+      JObj(f) => {
+        let (f, left) = spoil_fields(f, k - 1);
+        (JObj(f), left)
+      }
+      _ => (json_clone(v), k - 1),
+    }
+  }
+}
+
+fn spoil_list(l: &jlist(s), k: int) -> (out: jlist, left: int)
+  requires k >= -1
+  ensures left >= -1 && left <= k
+  decreases s
+{
+  match l {
+    JNil => (JNil, k),
+    JCons(h, t) => {
+      let (h, left) = if k < 0 { (json_clone(h), k) } else { spoil(h, k) };
+      let (t, left) = spoil_list(t, left);
+      (JCons(h, t), left)
+    }
+  }
+}
+
+fn spoil_fields(f: &jfields(s), k: int) -> (out: jfields, left: int)
+  requires k >= -1
+  ensures left >= -1 && left <= k
+  decreases s
+{
+  match f {
+    JFNil => (JFNil, k),
+    JFCons(key, h, t) => {
+      let (h, left) = if k < 0 { (json_clone(h), k) } else { spoil(h, k) };
+      let (t, left) = spoil_fields(t, left);
+      (JFCons(text_copy_of(key), h, t), left)
+    }
+  }
+}
+
+fn text_copy_of(t: &text) -> text = slice(t, 0, len(t))
+
+// A decode that fails at each value in turn frees what it has.
+test fn a_wrong_value_at_every_place() {
+  match json_parse(DEEP) {
+    Err(_) => expect(false),
+    Ok(v) => {
+      var failed = 0;
+      var k = 0;
+      while k < 1000 invariant k >= 0 decreases 1000 - k {
+        let (bad, left) = spoil(v, k);
+        k += 1;
+        match from_json[Self = deep](bad) {
+          Ok(x) => free(x),
+          Err(e) => {
+            free(e);
+            failed = if failed < 1000 { failed + 1 } else { failed };
+          }
+        }
+        free(bad);
+        if left >= 0 {
+          break;
+        }
+      }
+      // Two values may be null: an option, and the vec in one.
+      expect_eq(k, 45);
+      expect_eq(failed, 42);
+      free(v);
+    }
+  }
+}
+
+// ---- Rules ----
+
+// Sums and products are tested in more bits than an int has.
+spec fn both(a: int, b: int) -> bool = a >= 0 && b >= 0
+spec fn sum3(a: int, b: int, c: int) -> int = a + b + c
+enum mode { Off, On }
+type ruled(n, s: mode)
+  requires lo + w <= hi
+  requires a * b <= 1000
+  requires -lo <= 5 && lo / 2 < 1000 && lo % 3 != 1
+  requires u <= 18446744073709551000
+  requires flag ==> x > 0.5 && !is_nan(x)
+  requires both(a, b) && sum3(a, b, c) > 2
+  requires (if flag { a } else { b }) <= 500
+  requires s == On ==> n > 0
+  requires forall k :: 0 <= k && k + 1 < n ==> xs[k] <= xs[k + 1]
+  requires forall k :: 0 <= k && k < len(xs) && xs[k] > 3 ==> ys[k] != 0
+  requires !(a == 7 || b == 7)
+  requires b8 + 1 <= 255
+  requires len(nm) <= 10
+{
+  lo: int,
+  w: int,
+  hi: int,
+  a: int,
+  b: int,
+  c: int,
+  u: u64,
+  flag: bool,
+  x: float,
+  m: mode(s),
+  xs: arr(int, n),
+  ys: arr(int, n),
+  b8: u8,
+  nm: text,
+}
+derive Json for mode;
+derive Json for ruled;
+
+test fn rules() {
+  same[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":254,"nm":"ab"}""");
+  gives[T = ruled]("""{"lo":3,"w":9223372036854775807,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":254,"nm":"ab"}""", "(top level): must satisfy lo + w <= hi");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":9223372036854775807,"b":9223372036854775807,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":254,"nm":"ab"}""", "(top level): must satisfy a * b <= 1000");
+  gives[T = ruled]("""{"lo":-9223372036854775808,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":254,"nm":"ab"}""", "(top level): must satisfy -lo <= 5 && lo / 2 < 1000 && lo % 3 != 1");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551001,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":254,"nm":"ab"}""", "(top level): must satisfy u <= 18446744073709551000");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.5,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":254,"nm":"ab"}""", "(top level): must satisfy flag ==> x > 0.5 && !is_nan(x)");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":-1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":254,"nm":"ab"}""", "(top level): must satisfy both(a, b) && sum3(a, b, c) > 2");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[],"ys":[],"b8":254,"nm":"ab"}""", "(top level): must satisfy m == On ==> len(xs) > 0");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,0],"ys":[0,0,1],"b8":254,"nm":"ab"}""", "(top level): must satisfy forall k :: 0 <= k && k + 1 < len(xs) ==> xs[k] <= xs[k + 1]");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,0],"b8":254,"nm":"ab"}""", "(top level): must satisfy forall k :: 0 <= k && k < len(xs) && xs[k] > 3 ==> ys[k] != 0");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":255,"nm":"ab"}""", "(top level): must satisfy b8 + 1 <= 255");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0,1],"b8":254,"nm":"01234567890"}""", "(top level): must satisfy len(nm) <= 10");
+  gives[T = ruled]("""{"lo":3,"w":1,"hi":4,"a":1,"b":2,"c":3,"u":18446744073709551000,"flag":true,"x":0.75,"m":"On","xs":[1,2,9],"ys":[0,0],"b8":254,"nm":"ab"}""", "(top level): xs and ys must have the same length");
+}
+
+// ---- Nesting ----
+
+enum chain { End, Link(to: chain) }
+
+derive Json for chain;
+
+// One more level around a chain.
+type around {
+  c: chain,
+}
+
+derive Json for around;
+
+// n links are 2 n levels of objects.
+fn links(n: int) -> text {
+  var t = text_of("");
+  for i in 0..n {
+    t = append_text(t, """{"Link":{"to":""");
+  }
+  t = append_text(t, """"End"""");
+  for i in 0..n {
+    t = append_text(t, "}}");
+  }
+  t
+}
+
+// 512 levels.
+fn deepest() -> bool {
+  let t = links(256);
+  let got = again[T = chain](t);
+  let ok = text_eq(got, t);
+  free(got);
+  free(t);
+  ok
+}
+
+test fn as_deep_as_the_parser_goes() {
+  expect(deepest());
+  let t = links(256);
+  let more = f"""{{"c":{t}}}""";
+  free(t);
+  let got = again[T = around](more);
+  expect(text_eq(got, "(top level): nesting too deep at 3583"));
+  free(got);
+  free(more);
+}
+
+test fn in_a_task() {
+  expect(join(spawn deepest()));
+}

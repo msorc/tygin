@@ -218,17 +218,10 @@ right side of `&&` and `||`. Add a helper that puts context on an error.
 
 ### 3.3 Derived JSON encode and decode
 
-Design, waiting for approval: [JSON_DERIVE_DESIGN.md](JSON_DERIVE_DESIGN.md).
+Done: `derive Json for order;` ([JSON](docs/language/json.md#records-and-enums)).
 
 Generate `to_json` and `from_json` for a record or enum from its definition.
-Questions for the design:
-
-- spelling, field names, optional and unknown fields;
-- errors that carry the path to the bad field;
-- record invariants: a decoder must test them at run time and return an error,
-  never assume them.
-
-Make it one built-in derivation, as structural `==` and `print` are. General
+It is one built-in derivation, as structural `==` and `print` are. General
 compile-time reflection is a much larger language, with one known user.
 
 ### 3.4 Borrowed runtime slices

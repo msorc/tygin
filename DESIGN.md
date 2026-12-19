@@ -1309,6 +1309,55 @@ completed there; the call graph, built earlier, has an edge from every
 function with a `?` to every conversion, so a conversion that calls
 back into a recursive function cannot escape the termination check.
 
+## Derived JSON
+
+`derive Json for order;` is sugar for an `impl` that the compiler writes.
+General reflection or macros would be a second, larger language for one use,
+and `derives Json` on the type would have no place for names and bounds.
+
+*It adds no trust.* The impl is made as source, before anything is checked
+(`check/derive.go`), and goes through the same checks as source text: bounds,
+invariants, ownership, overflow, termination. A mistake of the generator is an
+error, never a hole; what stays unproved is meaning (two `int` fields swapped),
+which the round-trip tests cover. A decoder therefore *tests* each rule of the
+type and the checker proves the invariant from the tests. A rule without a
+runtime test is an error at the `derive`: a decoder must not assume a rule of
+its input, and leaving it out would fail in generated code.
+
+*The generated code must verify in every program*, so it is plain. It has one
+lookup per field (`json_field`, in `std/json`) and not one loop with an option
+per field, so it has no loop whose invariant would have to be written or found;
+the only loops are those of `forall` tests, with their invariants written out.
+Its cost is a walk per field, which is small for the objects people write.
+The functions over `json` take the function for an element as a value where the
+element's type cannot have an impl (a `u8`, a tuple, an `arr`). Calls through a
+value are no edges of the call graph, so each generated function says
+`decreases s, k`: `s` is the size of the JSON value and `k` orders the
+functions that pass the same value on.
+
+*Names.* Generated source has holes for everything of the user's (types,
+fields, variants, string literals) and is parsed before they are filled, so no
+name of the program can change its meaning; library functions are found by
+their merged name, whatever the file imports or declares, and a local takes
+another name when the program has a top-level one like it. Positions point at
+the field, the rule or the `derive`, and an error inside the generated code
+says so.
+
+*A rule as a test* (`check/exectest.go`) computes `+ - *` in i128, with the
+range of every part known, so the test itself cannot overflow; an expression
+that could pass 128 bits is refused. A `forall` is a function with a loop and
+`ensures ok ==> forall ..`.
+
+*The format.* `derive` is in the type's file, since it reads private fields.
+Missing fields and duplicates are errors and unknown fields are not (Go's
+choice, for servers that add fields), unless `strict`. A missing `option` is
+`None`, so there are no other defaults. `option[option[T]]` would give `null`
+two meanings and is refused. An integer outside int64 keeps its digits in
+`JBig`, because a u64 read as a float would come back changed. A decode error
+has a path that each level extends at the front, so a decode that succeeds
+builds none. Decoding borrows the tree: an error path has nothing of the input
+to free.
+
 ## Method calls
 
 `x.f(a, b)` is sugar for `f(x, a, b)`, rewritten before anything walks

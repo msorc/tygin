@@ -947,6 +947,8 @@ type FnDecl struct {
 	// AssocBounds are the bounds on associated types in the brackets
 	// ('[I: Iter, I.Item: Ord + Copy]'), each with Proj set.
 	AssocBounds []StaticParam
+	// Derived is set on a function that a 'derive' item stands for.
+	Derived *DeriveDecl
 }
 
 // AssocDecl is 'type Item;' or 'type Key: Ord + Copy;' in a trait: an
@@ -1069,6 +1071,9 @@ type Program struct {
 	Consts  []*ConstDecl
 	// Operators are the 'operator + = f' lines.
 	Operators []*OperatorDecl
+	// Derives are the 'derive Json for T;' items. The checker puts the
+	// impls they stand for into Decls (check/derive.go).
+	Derives []*DeriveDecl
 	// AssocBinds are the 'type Item = int;' lines of every trait impl.
 	AssocBinds []*AssocBind
 	// ConstScope gives the constants each file may name (its own and
@@ -1115,7 +1120,7 @@ type Import struct {
 }
 
 // Item is one top-level declaration; exactly one of Enum, Type, Fn,
-// Impl, Extern, Trait, Const and Operator is set. End is the position of its last token.
+// Impl, Extern, Trait, Const, Operator and Derive is set. End is the position of its last token.
 type Item struct {
 	Pos, End diag.Pos
 	Enum     *EnumDecl
@@ -1126,6 +1131,7 @@ type Item struct {
 	Trait    *TraitDecl
 	Const    *ConstDecl
 	Operator *OperatorDecl
+	Derive   *DeriveDecl
 }
 
 // ImplBlock is 'impl T { fns }' as written (each FnDecl also has

@@ -1,0 +1,8 @@
+// expect: a 'str' lives for the whole run
+import "std/json"
+
+type conf {
+  name: str,
+}
+
+derive Json for conf;

@@ -24,6 +24,7 @@ ordinary names):
 | `overflow` | `overflow off`, `overflow warn`, `overflow check` at the top of a file | the file's overflow mode ([Overflow](language/overflow.md#overflow-checking)) |
 | `link` | `link "m"`, `link "glue.c"` at the top of a file | add a C library or C file to the build ([Calling C](language/ffi.md#linking-link)) |
 | `operator` | `operator + = vec3_add` at the top level | an operator on extern structs ([Calling C](language/ffi.md#operators-on-extern-structs)) |
+| `derive`, `as`, `strict` | `derive Json for order { max_qty as "maxQty", strict }` at the top level | JSON for a record or an enum ([JSON](language/json.md#records-and-enums)) |
 | `const` | `const MAX = 64` at the top level | a name for a value known at compile time ([Basics](language/basics.md#constants)) |
 | `drop` | `extern type h drop "c_free"` | the C function `free(h)` calls ([Calling C](language/ffi.md)) |
 | `writes` | `extern fn fill(a: &arr(u8, n)) writes a` | the borrowed arrays a C function may change ([Calling C](language/ffi.md#c-that-fills-an-array-writes)) |
@@ -219,6 +220,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `impl Tr for R { fn m(..) .. }` | an impl, proved to refine the trait's contract | [Traits](language/traits.md) |
 | `impl[T: Hash] Hash for option[T] { .. }` | a generic impl, instantiated per covered type; impls may not overlap | [Traits](language/traits.md#generic-impls) |
 | `impl[A: Iter, B: Iter[Item = A.Item]] Iter for chained[A, B]` | an equality constraint on a generic impl: `B.Item` is `A.Item` in its own check, and a covered type has the trait only when the bindings agree (never chooses between impls) | [Traits](language/traits.md#fixing-an-associated-type) |
+| `derive Json for R;`, `derive Json for R { f as "name", strict }`, `derive[T: Json] Json for R[T];` | an impl of `Json` (`std/json`) written by the compiler and checked like any other; in the file of the type | [JSON](language/json.md#records-and-enums) |
 | `dyn Tr(x)` | packs `x` (its type has an impl of `Tr`) into a trait object; `m(d)` calls the packed type's impl; `free(d)` | [Traits](language/traits.md#trait-objects) |
 | `extern fn f(x: int) -> int requires P ensures Q = "c_name"` | a C function with a trusted contract | [Calling C](language/ffi.md) |
 | `extern fn f(a: &arr(u8, n)) writes a ensures Q` | C may change the contents of `a`: afterwards only `Q` is known of them; `old(a)` is the array before the call | [Calling C](language/ffi.md#c-that-fills-an-array-writes) |
@@ -563,7 +565,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | `std/utf8` | `utf8_decode` (`utf8_decoded`: `Char(cp)` / `Invalid`), `utf8_char`, `utf8_width_at`, `utf8_next`, `utf8_check`, `utf8_count`, `utf8_append`, `utf8_encode`, `utf8_is_scalar`; specs `utf8_scalar`, `utf8_size`, `utf8_width`, `utf8_cp`, `utf8_valid`, `utf8_length`; lemma `utf8_keep_valid` | [UTF-8](language/utf8.md) |
 | `std/bytes` | `put_T(b, at, x)`, `get_T(b, at)` (`arr(u8)`), `text_T(t, at)`, `next_T(t, p)` -> `(x, q)` (untrusted input; `q` is `-1` past the end) for `T` = `u16`, `u32`, `u64`, `i16`, `i32`, `i64` with `le`/`be`, and `f32le`, `f64le`; `next_u8`, `next_skip(t, p, k)`; specs `le16`, `le32`, `le64`, `be16`, `be32`, `be64`, `signed64`, `in_int64`, `skip_to` | [Texts and files](language/text-and-files.md#numbers-as-bytes-stdbytes) |
 | `std/files` | `read_file(path, max)`, `read_file_bytes(path, max)`, `read_rest(f, max)` -> `result[.., file_error]` (`FileNotOpened(code)`, `FileTooBig`, `FileNotRead(code)`), `read_full(f, b, i, j)` -> `(k, code)` | [Texts and files](language/text-and-files.md#whole-files-stdfiles) |
-| `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_object()`, `json_with(v, key, x)`, `json_free` | [JSON](language/json.md) |
+| `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_object()`, `json_with(v, key, x)`, `json_free`; for records and enums the trait `Json` (`to_json`, `from_json`), `json_encode(x)`, `json_decode[T = order](t)`, `decode_error { path, why }`, `decode_error_text(e)`, and for impls by hand `json_field[T = int](fs, "id")`, `json_item`, `json_count`, `json_arr`, `json_rule`, `json_wrong`, `json_outside`, ... | [JSON](language/json.md) |
 | `std/math`, `std/mathf` | `acos`, `asin`, `atan`, `hypot`, `cbrt`, `fmod`, `trunc`, `math_clamp` on floats, with ranges and NaN cases stated; `acosf`, ..., `math_clampf` on f32s | [Floats](language/floats.md#stdmath-acos-asin-atan-hypot-cbrt-fmod-trunc) |
 | `std/vec2`, `std/vec2f` | `vec2 { x, y }`, the same in 2D: `vec2_new`, ..., `vec2_near` as in `std/vec3`, with `vec2_cross` a number (twice the signed area), and `vec2_perp`, `vec2_rotate(v, angle)`, `vec2_angle(v)` | [Geometry](language/geometry.md#2d-vectors-and-projections) |
 | `std/vec3` | `vec3 { x, y, z }` (an extern struct of floats: copied, no `free`; [operators](language/geometry.md#operators) `a + b`, `a - b`, `-v`, `v * k`, `k * v`): `vec3_new`, `vec3_zero`, `vec3_add`, `vec3_sub`, `vec3_scale`, `vec3_scale_left`, `vec3_neg`, `vec3_dot`, `vec3_cross`, `vec3_length2`, `vec3_length`, `vec3_distance`, `vec3_normalize` (requires a positive finite squared length), `vec3_try_normalize`, `vec3_lerp`, `vec3_min`, `vec3_max`, `vec3_clamp`, `vec3_near`; each component stated | [Geometry](language/geometry.md) |
@@ -590,6 +592,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
 | `tygin build FILE.tgn [-o OUT]` | verify and build a binary |
 | `tygin emit-c FILE.tgn` | print the generated C |
+| `tygin emit-derive FILE.tgn` | print the impls that the file's `derive` lines stand for, as Tygin source ([JSON](language/json.md#records-and-enums)) |
 | `tygin test [-json] [FILE...] [-run RE] [-v] [-timeout D]` | run the `test fn`s of the files, or of the package, each in its own process |
 | `tygin bench FILE.tgn [-run RE] [-time D] [-v]` | time the `bench fn`s (ns/op), each in its own process; `make bench-check` times `tygin check` over the repository |
 | `tygin doc [MODULE] [NAME]` | std modules, or the pub declarations (signatures, contracts, doc comments) of `std/vec`, a `.tgn` file or a package path; `tygin doc NAME` finds a std declaration; `-search WORDS` searches all std; exit 1 with a suggestion on an unknown name ([Tooling](tooling.md#looking-up-the-library-tygin-doc)) |

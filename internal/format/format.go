@@ -122,6 +122,8 @@ func Program(prog *syntax.Program) string {
 			p.constDecl(it.Const)
 		case it.Operator != nil:
 			p.write("operator " + it.Operator.Op + " = " + it.Operator.Fn)
+		case it.Derive != nil:
+			p.derive(it.Derive, it.End)
 		}
 		p.lastLine = it.End.Line
 	}
@@ -661,6 +663,48 @@ func ImplHead(ib *syntax.ImplBlock) string {
 		return head + ib.Trait + " for " + newPrinter(nil, nil).typ(ib.For)
 	}
 	return "impl " + ib.Type
+}
+
+// DeriveHead is a derive item up to its ';' or braces.
+func DeriveHead(d *syntax.DeriveDecl) string {
+	head := "derive "
+	if len(d.TypeParams) > 0 {
+		head = "derive[" + staticParams(d.TypeParams) + "] "
+	}
+	return head + d.Trait + " for " + TypeString(d.For)
+}
+
+// derive prints the options on one line if they fit and hold no comment,
+// else one per line.
+func (p *printer) derive(d *syntax.DeriveDecl, end diag.Pos) {
+	head := DeriveHead(d)
+	opts := make([]string, len(d.Opts))
+	for i, o := range d.Opts {
+		if opts[i] = o.Name; o.As != nil {
+			opts[i] += " as " + quote(*o.As)
+		}
+	}
+	inside := p.hasComment(d.Pos, end)
+	if len(opts) == 0 && !inside {
+		p.write(head + ";")
+		return
+	}
+	if line := head + " { " + strings.Join(opts, ", ") + " }"; !inside && p.fits(line) {
+		p.write(line)
+		return
+	}
+	p.write(head + " {")
+	p.indent++
+	p.start = true
+	for i, o := range d.Opts {
+		p.item(o.Pos)
+		p.write(opts[i] + ",")
+		p.lastLine = o.Pos.Line
+	}
+	p.flush(end)
+	p.indent--
+	p.nl()
+	p.write("}")
 }
 
 // TraitHead is 'trait Name' with its supertraits, without the '{'.

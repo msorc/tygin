@@ -1,0 +1,9 @@
+// expect: the fields 'min' and 'max' have the same name in JSON, "max"
+import "std/json"
+
+type span {
+  min: int,
+  max: int,
+}
+
+derive Json for span { min as "max" }

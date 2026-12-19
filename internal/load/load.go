@@ -221,6 +221,18 @@ func (f *File) Name(n string) string {
 	return n
 }
 
+// Seen is how f writes a top-level name of the merged program, if it can
+// name it: with the 'as' of its import, or alone.
+func (f *File) Seen(spelled string) string {
+	last := spelled[strings.LastIndexByte(spelled, '.')+1:]
+	for alias, g := range f.Aliases {
+		if g.Prefix != "" && strings.HasPrefix(spelled, g.Prefix+".") {
+			return alias + "." + last
+		}
+	}
+	return last
+}
+
 // Exports tells whether f's top-level name n is visible to files that
 // import f: declared 'pub' in f or in a file f imports with 'pub import'.
 func (f *File) Exports(n string) bool { return len(f.exports[n]) > 0 }
@@ -291,6 +303,7 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 		merged.Traits = append(merged.Traits, f.Prog.Traits...)
 		merged.Consts = append(merged.Consts, f.Prog.Consts...)
 		merged.Operators = append(merged.Operators, f.Prog.Operators...)
+		merged.Derives = append(merged.Derives, f.Prog.Derives...)
 		merged.AssocBinds = append(merged.AssocBinds, f.Prog.AssocBinds...)
 		merged.Items = append(merged.Items, f.Prog.Items...)
 		for _, ln := range f.Prog.Links {

@@ -1,0 +1,8 @@
+// expect: no field gives its index 'n'
+import "std/json"
+
+type ph(n) {
+  x: int,
+}
+
+derive Json for ph;

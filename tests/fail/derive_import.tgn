@@ -1,0 +1,6 @@
+// expect: it is in the standard library: import "std/json"
+type span {
+  min: int,
+}
+
+derive Json for span;

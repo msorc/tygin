@@ -38,7 +38,7 @@ func Rename(prog *Program, h Hooks) {
 	r := &renamer{f: f, soft: soft, method: h.Method, over: h.Overloads, qual: h.Qualified, visible: h.Visible}
 	for _, ed := range prog.Enums {
 		params := staticNames(ed.Params)
-		r.locals, r.tparams = params, staticNames(ed.TypeParams)
+		r.locals, r.tparams = params, staticNames(ed.TypeParams, ed.Params)
 		ed.Name = f(ed.Name, ed.Pos)
 		r.bounds(ed.TypeParams)
 		r.statics(ed.Params)
@@ -54,7 +54,7 @@ func Rename(prog *Program, h Hooks) {
 	}
 	r.fields = nil
 	for _, td := range prog.Types {
-		r.locals, r.tparams = staticNames(td.Params), staticNames(td.TypeParams)
+		r.locals, r.tparams = staticNames(td.Params), staticNames(td.TypeParams, td.Params)
 		td.Name = f(td.Name, td.Pos)
 		r.bounds(td.TypeParams)
 		r.statics(td.Params)
@@ -106,6 +106,12 @@ func Rename(prog *Program, h Hooks) {
 	for _, od := range prog.Operators {
 		od.Fn = f(od.Fn, od.FnPos)
 	}
+	for _, dd := range prog.Derives {
+		r.locals, r.tparams = map[string]bool{}, staticNames(dd.TypeParams)
+		r.bounds(dd.TypeParams)
+		dd.Trait = f(dd.Trait, dd.TraitPos)
+		dd.For = r.ty(dd.For)
+	}
 	for _, it := range prog.Items {
 		if ib := it.Impl; ib != nil {
 			if ib.Type != "" {
@@ -147,7 +153,7 @@ func VisitTypes(d *FnDecl, visit func(TypeExpr)) {
 // decl renames inside a function declaration. A method of 'impl Tr for
 // T' keeps its name: it is matched with the trait's method by name.
 func (r *renamer) decl(d *FnDecl) {
-	r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams, d.ImplParams)
+	r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams, d.ImplParams, d.StaticParams)
 	r.implicit(d)
 	r.bounds(d.ImplParams)
 	if d.For == nil {
@@ -256,7 +262,7 @@ type renamer struct {
 	visit   func(TypeExpr)  // set by VisitTypes: called on every type
 	locals  map[string]bool // values: parameters, lets, bindings, indices
 	fields  map[string]bool // fields a record's or variant's clauses name as values (never called)
-	tparams map[string]bool // type parameters
+	tparams map[string]bool // type parameters; 'T: Ord' is still among the indices
 }
 
 func staticNames(lists ...[]StaticParam) map[string]bool {
@@ -455,8 +461,8 @@ func (r *renamer) value(n string, pos diag.Pos) string {
 	if tr, ok := DynTrait(n); ok { // 'dyn Shape(x)' names the trait
 		return DynName(r.f(tr, pos))
 	}
-	if r.locals[n] || r.fields[n] && r.inType == 0 {
-		return n
+	if r.locals[n] || r.tparams[n] || r.fields[n] && r.inType == 0 {
+		return n // 'arr_empty[T = T]': a type parameter is written like a value
 	}
 	if r.inType > 0 {
 		return r.soft(n, pos)

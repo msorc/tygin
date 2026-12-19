@@ -223,6 +223,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if expandConsts(prog, guard); len(errs) > 0 { // consts.go: literals in place of constants
 		return errs
 	}
+	if expandDerives(prog, guard); len(errs) > 0 { // derive.go: the impls that 'derive' stands for
+		return errs
+	}
 	desugarTry(prog)                                 // try.go: 'e?' becomes a match
 	errs = append(errs, c.registerConverts(prog)...) // convert.go
 	for _, ed := range prog.Enums {
@@ -1082,6 +1085,9 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 			}
 		}
 		errs = fs.errs
+		for i, e := range errs {
+			errs[i] = derivedErr(d, e) // derive.go
+		}
 		sort.SliceStable(errs, func(i, j int) bool {
 			a, b := errs[i].Pos, errs[j].Pos
 			return a.Line < b.Line || (a.Line == b.Line && a.Col < b.Col)

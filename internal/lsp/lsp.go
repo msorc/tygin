@@ -859,6 +859,29 @@ func localHover(info *check.Info, t target) string {
 	return text
 }
 
+// deriveAt is the 'derive' item whose first word is at t.
+func deriveAt(res *load.Result, t target) *syntax.DeriveDecl {
+	if t.name != "derive" || res.Root.Prog == nil {
+		return nil
+	}
+	for _, dd := range res.Root.Prog.Derives {
+		if dd.Pos.Line == t.at.Line && dd.Pos.Col == t.at.Col {
+			return dd
+		}
+	}
+	return nil
+}
+
+// deriveText is the impl that a 'derive' stands for, without the bodies
+// ('tygin emit-derive' prints those).
+func deriveText(dd *syntax.DeriveDecl) string {
+	q := dd.Trait[:strings.LastIndexByte(dd.Trait, '.')+1] // of 'import .. as j'
+	ty := format.TypeString(dd.For)
+	return "impl" + strings.TrimPrefix(format.DeriveHead(dd), "derive") + " {\n" +
+		"  fn to_json(x: &" + ty + ") -> " + q + "json\n" +
+		"  fn from_json(v: &" + q + "json) -> result[" + ty + ", " + q + "decode_error]\n}"
+}
+
 func (s *Server) hover(req request) {
 	var p textDocPos
 	json.Unmarshal(req.Params, &p)
@@ -876,6 +899,8 @@ func (s *Server) hover(req request) {
 	text := localHover(d.info, t)
 	if text != "" {
 		// the inferred type, from the checker
+	} else if dd := deriveAt(res, t); dd != nil {
+		text = "```tygin\n" + deriveText(dd) + "\n```"
 	} else if t.imp != nil {
 		text = "```tygin\nimport \"" + t.imp.Path + "\" as " + t.name + "\n```"
 	} else if ty, _, ok := param(res, d.info, t.name, t.at); ok {

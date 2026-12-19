@@ -36,7 +36,7 @@ free(space);
 
 `std/`, `examples/` and `apps/` have about 107 places that bind a literal this
 way and free it later, and about 25 that do the same with `slice` (counted
-with a pattern, not by the compiler). `word_end` in `std/json.tgn:565` does
+with a pattern, not by the compiler). `word_end` in `std/json.tgn:577` does
 both, two allocations to compare four bytes.
 
 The other way out is to pass bounds along: `last_slash(out, keep, w)` in

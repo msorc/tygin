@@ -1,0 +1,12 @@
+// expect: may need more than 128 bits
+import "std/json"
+
+type big
+  requires a * b * c < 5
+{
+  a: int,
+  b: int,
+  c: int,
+}
+
+derive Json for big;

@@ -339,7 +339,7 @@ module whose names you write.
 | `min`, `max`, `sort`, `clamp` | `order`; permutation proofs: `mset`, `perm` |
 | searching, splitting, joining texts | `text`, `utf8`, `path` |
 | command line | `args` (flags, usage text); plain: `arg_count()`, `arg(i)` |
-| data formats | `json`, `csv`, `hex`, `base64`, `bytes`, `url` |
+| data formats | `json` (a record or enum: write `derive Json for order;`, [references/std.md](references/std.md#parsing-and-printing-json)), `csv`, `hex`, `base64`, `bytes`, `url` |
 | services | `log`, `sha256` (HMAC), `time`, `tz`, `errors` (context on `?`), `files` |
 | HTTP services and clients | `http`, `http_server`, `http_client`: [references/http.md](references/http.md) |
 | a whole service over SQLite | copy `apps/stockroom/` of the Tygin repository: [references/http.md](references/http.md#a-whole-service) |

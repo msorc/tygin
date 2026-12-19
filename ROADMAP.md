@@ -10,8 +10,7 @@ the numbers are its sections.
 
 1. **Language.** Approved, being built: [borrowed
    slices](BORROWED_SLICES_DESIGN.md) (3.4; a `str` as a `&text` argument is
-   done, views are next), [derived
-   JSON](JSON_DERIVE_DESIGN.md) (3.3), [inferred loop
+   done, views are next) and [inferred loop
    bookkeeping](LOOP_INFERENCE_DESIGN.md) (3.1).
 2. **What the reference service ran into** (`apps/stockroom`), by how much it
    hurt. Needs a

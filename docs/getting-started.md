@@ -56,6 +56,7 @@ this compiler has it. Files that exist are kept
 | `tygin init [DIR]` | Start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and the skill for coding agents; `-skill` updates only the skill ([Starting a project](tooling.md#starting-a-project)) |
 | `tygin check [FILE...]` | Type-check and prove the files, or without one every file of the [package](packages.md); prints how many proof obligations went to the solver ([Checking](tooling.md#checking)) |
 | `tygin emit-c FILE.tgn` | Print the generated C |
+| `tygin emit-derive FILE.tgn` | Print the impls that `derive` lines stand for ([JSON](language/json.md#records-and-enums)) |
 | `tygin build FILE.tgn [-o OUT]` | Compile to a native binary |
 | `tygin run FILE.tgn [-- ARGS...]` | Build into a temporary directory and run; `ARGS` go to the program ([arguments](language/text-and-files.md#arguments-and-environment)) |
 | `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |

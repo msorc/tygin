@@ -1,0 +1,8 @@
+// expect: null would mean two values of 'option[option[int]]'
+import "std/json"
+
+type twice {
+  x: option[option[int]],
+}
+
+derive Json for twice;

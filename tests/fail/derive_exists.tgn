@@ -1,0 +1,10 @@
+// expect: a test that something exists is not derived
+import "std/json"
+
+type some(n)
+  requires exists k :: 0 <= k && k < n && xs[k] == 0
+{
+  xs: arr(int, n),
+}
+
+derive Json for some;

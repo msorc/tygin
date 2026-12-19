@@ -21,9 +21,14 @@ type Resolver func(p *TProj) TypeExpr
 // InstantiateWith is Instantiate, resolving with proj every projection
 // whose base mentions a substituted type parameter.
 func InstantiateWith(d *FnDecl, sub map[string]TypeExpr, proj Resolver) *FnDecl {
-	c := &cloner{sub: sub, proj: proj}
-	n := *d
+	n := (&cloner{sub: sub, proj: proj}).fn(d)
 	n.TypeParams, n.AssocBounds = nil, nil
+	return n
+}
+
+// fn copies a function with its type parameters.
+func (c *cloner) fn(d *FnDecl) *FnDecl {
+	n := *d
 	n.StaticParams = append([]StaticParam(nil), d.StaticParams...)
 	n.Params = make([]Param, len(d.Params))
 	for i, p := range d.Params {
@@ -640,7 +645,7 @@ func IndexAsType(ix *IndexE, tps map[string]TypeExpr) TypeExpr {
 			if _, ok := tps[x.Name]; ok {
 				found = true
 			}
-			arg = &TNamed{Pos: x.Pos, Name: x.Name}
+			arg = WordType(x)
 		case *IndexE:
 			arg = conv(x)
 		}
@@ -654,4 +659,20 @@ func IndexAsType(ix *IndexE, tps map[string]TypeExpr) TypeExpr {
 		return nil
 	}
 	return t
+}
+
+// WordType is the type that a name stands for where an expression was
+// parsed: 'u8' and the like are no keywords.
+func WordType(v *VarE) TypeExpr {
+	switch {
+	case IsFixed(v.Name):
+		return &TNat{Pos: v.Pos, Fixed: v.Name}
+	case v.Name == "u64":
+		return &TU64{Pos: v.Pos}
+	case v.Name == "i128":
+		return &TI128{Pos: v.Pos}
+	case v.Name == "f32":
+		return &TFloat{Pos: v.Pos, W32: true}
+	}
+	return &TNamed{Pos: v.Pos, Name: v.Name}
 }

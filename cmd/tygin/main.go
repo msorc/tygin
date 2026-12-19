@@ -30,6 +30,7 @@ usage:
   tygin check  [-json] [FILE...]  type-check and prove (no output); without
                                    FILE, the whole package (tygin.pkg)
   tygin emit-c FILE.tgn          print generated C
+  tygin emit-derive FILE.tgn     print the impls that the 'derive' items stand for
   tygin build  FILE.tgn [-o OUT] compile to a native binary
   tygin run    FILE.tgn [-- ARGS...]  build and run (ARGS go to the program)
   tygin test   [-json] [FILE...] [-run PATTERN] [-v]  run the 'test fn's of the files (or
@@ -80,6 +81,8 @@ func main() {
 			os.Exit(runAudit(os.Args[2:], os.Stdout, os.Stderr)) // audit.go
 		case "init":
 			os.Exit(runInit(os.Args[2:], os.Stdout, os.Stderr)) // init.go
+		case "emit-derive":
+			os.Exit(runEmitDerive(os.Args[2:], os.Stdout, os.Stderr)) // derive.go
 		case "pkg":
 			os.Exit(runPkg(os.Args[2:]))
 		case "doc":

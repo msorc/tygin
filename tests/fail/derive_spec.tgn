@@ -1,0 +1,12 @@
+// expect: the spec fn 'good' has no body
+import "std/json"
+
+spec fn good(x: int) -> bool
+
+type picky
+  requires good(x)
+{
+  x: int,
+}
+
+derive Json for picky;

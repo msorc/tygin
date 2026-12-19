@@ -1,0 +1,159 @@
+// 'derive Json for T;' writes both directions of JSON for a record or an
+// enum. json_decode gives a value whose rules hold, or the first error with
+// its place. 'tygin emit-derive examples/json_derive.tgn' prints what the
+// derives stand for.
+import "std/json"
+import "std/map"
+import "std/vec"
+
+enum State { Open, Paid }
+
+// Both arrays have the same length p, and the rules hold for every order: a
+// text that breaks one gives an error, never an order.
+type order(p)
+  requires 1 <= qty && qty <= max_qty
+  requires forall k :: 0 <= k && k < p ==> items[k] >= 0
+{
+  id: int,
+  qty: int,
+  max_qty: int,
+  state: State,
+  name: text,
+  note: option[text],
+  items: arr(int, p),
+  weights: arr(int, p),
+}
+
+derive Json for State { Open as "open", Paid as "paid" }
+
+derive Json for order { max_qty as "maxQty" }
+
+// A variant with a payload is an object with one member.
+enum tree { Leaf, Node(l: tree, v: int, r: tree) }
+
+derive Json for tree;
+
+// A generic type: its derive says what the type parameters have.
+type page[T: type] {
+  items: vec[T],
+  next: option[int],
+}
+
+derive[T: Json] Json for page[T];
+
+// Integers of a size, tuples and nested values. 'strict': a member that is
+// no field is an error.
+type mixed {
+  pair: (int, text),
+  bytes: arr(u8),
+  rows: arr(arr(float)),
+  by_name: map[text, State],
+  maybe: option[(int, int)],
+}
+
+derive Json for mixed { strict }
+
+// Each variant has a rule of its own for the size.
+enum shape(size) {
+  Circle(r: int(size)) where size > 0,
+  Path(points: arr(int, size)) where size <= 3,
+}
+
+derive Json for shape { Circle as "circle", Path as "path" }
+
+// again decodes src and gives the JSON of the value, or the error.
+fn again[T: Json](src: str) -> text =
+  match json_decode[T = T](src) {
+    Ok(x) => {
+      let out = json_encode(x);
+      free(x);
+      out
+    }
+    Err(e) => {
+      let msg = decode_error_text(e);
+      free(e);
+      msg
+    }
+  }
+
+fn show[T: Json](src: str) {
+  let t = again[T = T](src);
+  println(t);
+  free(t);
+}
+
+fn main() {
+  show[T = order]("""{"id": 7, "qty": 2, "maxQty": 5, "state": "paid", "name": "tea", "items": [1, 2], "weights": [3, 4]}""");
+  show[T = order]("""{"id": 7, "maxQty": 5}""");
+  show[T = order]("""{"id": 7, "qty": 9, "maxQty": 5, "state": "paid", "name": "tea", "items": [], "weights": []}""");
+  show[T = tree]("""{"Node": {"l": "Leaf", "v": 1, "r": {"Node": {"l": "Leaf", "v": 2, "r": "Leaf"}}}}""");
+  show[T = page[int]]("""{"items": [1, 2, 3]}""");
+}
+
+fn gives[T: Json](src: str, want: str) {
+  let got = again[T = T](src);
+  if !text_eq(got, want) {
+    println(got);
+  }
+  expect(text_eq(got, want));
+  free(got);
+}
+
+test fn an_order_survives_the_round_trip() {
+  gives[T = order]("""{"weights":[3],"id":1,"qty":2,"maxQty":2,"state":"open","name":"a\\"b","note":"n","items":[0],"more":[{}]}""", """{"id":1,"qty":2,"maxQty":2,"state":"open","name":"a\\"b","note":"n","items":[0],"weights":[3]}""");
+  gives[T = order]("""{"id":1,"qty":2,"maxQty":2,"state":"open","name":"","note":null,"items":[],"weights":[]}""", """{"id":1,"qty":2,"maxQty":2,"state":"open","name":"","note":null,"items":[],"weights":[]}""");
+}
+
+test fn an_error_says_where_and_what() {
+  gives[T = order]("""{"id":1,"maxQty":2}""", ".qty: missing");
+  gives[T = order]("""{"id":1,"id":1}""", ".id: given twice");
+  gives[T = order]("""{"id":1,"qty":2,"maxQty":2,"state":"closed"}""", """.state: expected one of "open", "paid"""");
+  gives[T = order]("""{"id":1,"qty":2,"maxQty":2,"state":"open","name":"x","items":[1,2,3,"4"]}""", ".items[3]: expected an integer");
+  gives[T = order]("""{"id":1,"qty":2,"maxQty":2,"state":"open","name":"x","items":[1],"weights":[]}""", "(top level): items and weights must have the same length");
+  gives[T = order]("""{"id":1,"qty":0,"maxQty":2,"state":"open","name":"x","items":[],"weights":[]}""", "(top level): must satisfy 1 <= qty && qty <= max_qty");
+  gives[T = order]("""{"id":1,"qty":1,"maxQty":2,"state":"open","name":"x","items":[1,-1],"weights":[1,1]}""", "(top level): must satisfy forall k :: 0 <= k && k < len(items) ==> items[k] >= 0");
+  gives[T = order]("[]", "(top level): expected an object");
+  gives[T = order]("{", "(top level): unexpected end of input at 1");
+}
+
+test fn a_tree_of_any_shape() {
+  gives[T = tree](""""Leaf"""", """"Leaf"""");
+  gives[T = tree]("""{"Node":{"l":"Leaf","v":1,"r":{"Node":{"l":"Leaf","v":2,"r":"Leaf"}}}}""", """{"Node":{"l":"Leaf","v":1,"r":{"Node":{"l":"Leaf","v":2,"r":"Leaf"}}}}""");
+  gives[T = tree]("""{"Node":{"l":"Leaf","v":1,"r":{"Node":{"l":"Leaf","v":2.0,"r":"Leaf"}}}}""", ".Node.r.Node.v: expected an integer");
+  gives[T = tree]("""{"Node":{},"Leaf":{}}""", """(top level): expected one of "Leaf", {"Node": {..}}""");
+}
+
+test fn a_generic_page() {
+  gives[T = page[order]]("""{"items":[{"id":1}],"next":3}""", ".items[0].qty: missing");
+  gives[T = page[text]]("""{"items":["a","b"],"next":3}""", """{"items":["a","b"],"next":3}""");
+}
+
+test fn nested_values() {
+  gives[T = mixed]("""{"pair":[1,"x"],"bytes":[0,255],"rows":[[],[0.5]],"by_name":{"b":"paid","a":"open"},"maybe":[1,2]}""", """{"pair":[1,"x"],"bytes":[0,255],"rows":[[],[0.5]],"by_name":{"a":"open","b":"paid"},"maybe":[1,2]}""");
+  gives[T = mixed]("""{"pair":[1]}""", ".pair: expected an array of 2 elements");
+  gives[T = mixed]("""{"pair":[1,"x"],"bytes":[0,256]}""", ".bytes[1]: must be in 0..255");
+  gives[T = mixed]("""{"pair":[1,"x"],"bites":[0,255]}""", ".bites: unknown field");
+}
+
+test fn rules_of_a_variant() {
+  gives[T = shape]("""{"circle":{"r":0}}""", ".circle: must satisfy r > 0");
+  gives[T = shape]("""{"path":{"points":[1,2,3,4]}}""", ".path: must satisfy len(points) <= 3");
+}
+
+// A rule holds for what json_decode gives, so the checker knows it.
+test fn a_decoded_order_keeps_its_rules() {
+  match json_decode[T = order]("""{"id":1,"qty":3,"maxQty":4,"state":"open","name":"","items":[5],"weights":[6]}""") {
+    Ok(o) => {
+      assert o.qty <= o.max_qty;
+      for k in 0..len(o.items) {
+        assert o.items[k] >= 0;
+        expect_eq(o.weights[k], 6);
+      }
+      free(o);
+    }
+    Err(e) => {
+      free(e);
+      expect(false);
+    }
+  }
+}

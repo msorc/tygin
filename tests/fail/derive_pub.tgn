@@ -1,0 +1,8 @@
+// expect: a 'derive' takes no 'pub'
+import "std/json"
+
+type span {
+  min: int,
+}
+
+pub derive Json for span;

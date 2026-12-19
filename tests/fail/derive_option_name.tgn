@@ -1,0 +1,8 @@
+// expect: 'span' has no field 'mni'
+import "std/json"
+
+type span {
+  min: int,
+}
+
+derive Json for span { mni as "min" }

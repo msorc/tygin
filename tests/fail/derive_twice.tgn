@@ -1,0 +1,10 @@
+// expect: trait 'Json' is implemented twice for 'span'
+import "std/json"
+
+type span {
+  min: int,
+}
+
+derive Json for span;
+
+derive Json for span;

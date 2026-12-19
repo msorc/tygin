@@ -15,6 +15,7 @@ or clang).
 | `tygin audit FILE...` | what the program relies on beyond proofs |
 | `tygin fmt [-check] FILE...` | format in place; `-check` lists files that would change |
 | `tygin emit-c FILE` | the generated C |
+| `tygin emit-derive FILE` | the impls that `derive Json` lines stand for |
 | `tygin pkg get\|tidy\|verify` | versioned packages: [modules.md](modules.md) |
 
 `--no-color` gives plain diagnostics. The overflow flags are in

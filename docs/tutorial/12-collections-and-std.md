@@ -290,6 +290,9 @@ unexpected character at 12
 - Values are built from the variants `JObj`, `JFCons`, `JInt`, `JBool`,
   `JStr`, `JArr`, ... and printed with `json_to_text` (compact) or
   `json_to_pretty`.
+- A record or an enum needs none of this: `derive Json for config;` gives
+  it `json_decode` and `json_encode`, with the place in each error and the
+  record's `requires` tested ([JSON reference](../language/json.md#records-and-enums)).
 
 To read a big document without copying, write a function over a
 borrowed `&json` and `match` it: see the

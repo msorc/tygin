@@ -78,6 +78,10 @@ func (e *Entry) String() string {
 	return e.Name + ": " + e.Type
 }
 
+// records tells whether the body being checked adds to Info: the functions
+// that a 'derive' stands for have no names at their positions.
+func (fs *fstate) records() bool { return fs.c.info != nil && fs.sig.Decl.Derived == nil }
+
 // CheckWithInfo is Check that also returns the position table. A
 // declaration with an error has entries up to the error.
 func CheckWithInfo(prog *syntax.Program, solver *static.Solver) ([]*diag.Error, *Info) {
@@ -149,7 +153,7 @@ func (in *Info) add(e *Entry) {
 // recordBind notes a local bound at pos. shown is the type as inferred
 // (int(n + 1)); bound is the type the binding got (int(x) with x == n + 1).
 func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
-	if fs.c.info == nil || name == "_" || strings.Contains(name, "?") || strings.HasPrefix(name, "index of ") {
+	if !fs.records() || name == "_" || strings.Contains(name, "?") || strings.HasPrefix(name, "index of ") {
 		return // 'index of x' is the hidden counter of 'for x in a'; '?' marks a name made by desugaring 'e?' (try.go)
 	}
 	skip := ""
@@ -171,7 +175,7 @@ func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
 
 // recordParam notes a parameter.
 func (fs *fstate) recordParam(b *binding) {
-	if fs.c.info == nil {
+	if !fs.records() {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: b.pos, Name: b.name, Type: fs.c.bindingType(b), Facts: fs.factsAbout("", b.ty),
@@ -180,7 +184,7 @@ func (fs *fstate) recordParam(b *binding) {
 
 // recordUse notes a use of a local.
 func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
-	if fs.c.info == nil || strings.Contains(e.Name, "?") || strings.HasPrefix(e.Name, "index of ") {
+	if !fs.records() || strings.Contains(e.Name, "?") || strings.HasPrefix(e.Name, "index of ") {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: fs.c.bindingType(b), Facts: fs.factsAbout("", b.ty),

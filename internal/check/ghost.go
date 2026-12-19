@@ -209,7 +209,7 @@ func (fs *fstate) ghostIn(e syntax.Expr) *syntax.VarE {
 // as a ghost's contents in 's[0] == old(a)[0]'), which conv reads
 // without fs.use.
 func (fs *fstate) recordUses(e syntax.Expr) {
-	if fs.c.info == nil {
+	if !fs.records() {
 		return
 	}
 	walkExpr(e, func(x syntax.Expr) {
@@ -223,7 +223,7 @@ func (fs *fstate) recordUses(e syntax.Expr) {
 
 // recordGhost notes a 'ghost let' for tools.
 func (fs *fstate) recordGhost(name string, shown, bound Ty, pos diag.Pos) {
-	if fs.c.info == nil {
+	if !fs.records() {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: fs.c.typeText(shown), Facts: fs.factsAbout("", shown, bound),

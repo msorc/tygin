@@ -1,0 +1,10 @@
+// expect: the 'forall' has two bound variables
+import "std/json"
+
+type unique(n)
+  requires forall i, j :: 0 <= i && i < j && j < n ==> xs[i] != xs[j]
+{
+  xs: arr(int, n),
+}
+
+derive Json for unique;

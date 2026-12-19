@@ -524,6 +524,19 @@ See [Collections](language/collections.md),
   out (`vec_get`, `vec_try_get`, `map_get` on a `vec[(int, bool)]`):
   read `v.data[i]` (known part by part) or state it with an invariant.
 - `std/json`'s pretty printer takes a nesting level up to 2^32.
+- **`derive`** ([JSON](language/json.md#records-and-enums)) knows the trait
+  `Json` only. There are no default values for missing fields, only the form
+  `{"Variant": {..}}` for a variant with fields, and only the first error is
+  reported. A field cannot be a generic type of yours at a fixed width, a
+  tuple or an array (`page[u8]`: use `page[int]`, or a record around it), and a
+  field of type `T` is required even where `T` is an option. An impl is for
+  named types, so `json_decode[T = arr(int)]` does not exist: decode a
+  `vec[int]` or a record. The encoder of a recursive type is not proved to
+  terminate.
+- `std/map` verifies for values that are tuples of ints, bools, floats and
+  simple enums, not for tuples with a fixed-width, text, record or other
+  linear part (`map[text, (int, u8)]`): its loops lose track of such a tuple.
+  Use a record.
 - **`std/time`**: dates cover years 1..9999 (Unix
   `-62135596800 <= t < 253402300800`); fixed UTC offsets are `-840..840`
   minutes. `std/tz` reads the system tz database (offsets up to ±18h;

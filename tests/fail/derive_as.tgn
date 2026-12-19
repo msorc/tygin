@@ -1,0 +1,8 @@
+// expect: expected 'as' after 'min'
+import "std/json"
+
+type span {
+  min: int,
+}
+
+derive Json for span { min = "low" }

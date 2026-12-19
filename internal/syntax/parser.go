@@ -34,20 +34,24 @@ func ParseFile(file, src string) (*Program, *diag.Error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &parser{toks: toks, lay: &Layout{
-		Ends:    map[any]diag.Pos{},
-		Parens:  map[Expr]bool{},
-		IntText: map[*IntE]string{},
-		StrText: map[Expr]string{},
-		EqBody:  map[*FnDecl]bool{},
-		Opens:   map[any]diag.Pos{},
-	}}
+	p := &parser{toks: toks, lay: newLayout()}
 	prog, err := p.program()
 	if prog != nil {
 		prog.Comments = comments
 		prog.Layout = p.lay
 	}
 	return prog, err
+}
+
+func newLayout() *Layout {
+	return &Layout{
+		Ends:    map[any]diag.Pos{},
+		Parens:  map[Expr]bool{},
+		IntText: map[*IntE]string{},
+		StrText: map[Expr]string{},
+		EqBody:  map[*FnDecl]bool{},
+		Opens:   map[any]diag.Pos{},
+	}
 }
 
 // last is the position of the last consumed token.
@@ -267,6 +271,10 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			od := p.operatorDecl()
 			prog.Operators = append(prog.Operators, od)
 			it.Operator = od
+		case p.isDerive():
+			dd := p.deriveDecl()
+			prog.Derives = append(prog.Derives, dd)
+			it.Derive = dd
 		case p.is("type"):
 			td := p.typeDecl()
 			prog.Types = append(prog.Types, td)
@@ -391,6 +399,9 @@ func (p *parser) markPub(t Token, it *Item) {
 	case it.Operator != nil:
 		panic(bail{diag.Errorf(t.Pos, "an 'operator' line takes no 'pub'").
 			Note("an operator applies wherever its types are visible; make the function it names 'pub' if other files call it by name")})
+	case it.Derive != nil:
+		panic(bail{diag.Errorf(t.Pos, "a 'derive' takes no 'pub'").
+			Note("what it writes is visible wherever the trait and the type are")})
 	}
 }
 
@@ -2075,8 +2086,8 @@ func (p *parser) isTupleTypeArg() bool {
 }
 
 // isGenericTypeStart reports whether a generic type with a built-in
-// first argument starts here, like pair[int, bool] in channel[T =
-// pair[int, bool]]: 'a[int' cannot start an expression.
+// first argument, or with several, starts here, like pair[int, bool] in
+// channel[T = pair[int, bool]]: 'a[int' cannot start an expression.
 func (p *parser) isGenericTypeStart() bool {
 	if p.peek().Kind != Ident || !(p.peekN(1).Kind == Punct && p.peekN(1).Text == "[") {
 		return false
@@ -2085,14 +2096,48 @@ func (p *parser) isGenericTypeStart() bool {
 	if t.Kind == Ident && t.Text == "unit" {
 		return true
 	}
-	if t.Kind != Keyword {
-		return false
+	if t.Kind == Keyword {
+		switch t.Text {
+		case "int", "bool", "str", "float", "unit", "nat", "arr":
+			return true
+		}
 	}
-	switch t.Text {
-	case "int", "bool", "str", "float", "unit", "nat", "arr":
-		return true
+	return p.hasTypeComma()
+}
+
+// hasTypeComma reports whether a comma between the brackets that start here
+// shows that they hold types, as in map[text, V] or option[(u8, text)]: an
+// index is one expression and no tuple. A comma in the arguments of a call,
+// or in static arguments ('f[A = int, B = int]'), shows nothing.
+func (p *parser) hasTypeComma() bool {
+	var types []bool // of the open brackets: may they be a type's?
+	for i := 1; ; i++ {
+		t, prev := p.peekN(i), p.peekN(i-1)
+		if t.Kind == EOF {
+			return false
+		}
+		if t.Kind != Punct {
+			continue
+		}
+		n := len(types)
+		switch t.Text {
+		case "[":
+			types = append(types, (n == 0 || types[n-1]) && prev.Kind == Ident && p.peekN(i+2).Text != "=")
+		case "(":
+			types = append(types, n > 0 && types[n-1] && prev.Kind == Punct && (prev.Text == "[" || prev.Text == "," || prev.Text == "("))
+		case "{":
+			types = append(types, false)
+		case ")", "]", "}":
+			if n <= 1 {
+				return false
+			}
+			types = types[:n-1]
+		case ",":
+			if n > 0 && types[n-1] {
+				return true
+			}
+		}
 	}
-	return false
 }
 
 // closure parses |params| body, |params| -> result clauses { body } or

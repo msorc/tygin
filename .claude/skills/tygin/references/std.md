@@ -77,8 +77,53 @@ at the end starts no further line; an empty needle is found at once.
 
 ## Parsing and printing JSON
 
+For a record or an enum, let the compiler write both directions. In the file
+of the type:
+
+```tygin
+import "std/json"
+
+enum State { Open, Paid }
+
+type order
+  requires qty >= 1
+{
+  id: int,
+  qty: int,
+  state: State,
+  note: option[text],
+}
+
+derive Json for State { Open as "open", Paid as "paid" }
+
+derive Json for order { qty as "quantity" }
+
+fn main() {
+  match json_decode[T = order]("""{"id": 1, "quantity": 0, "state": "paid"}""") {
+    Ok(o) => {
+      let out = json_encode(o);
+      println(out);
+      free(out);
+      free(o);
+    }
+    Err(e) => {
+      let msg = decode_error_text(e);
+      println(msg);  // (top level): must satisfy qty >= 1
+      free(msg);
+      free(e);
+    }
+  }
+}
+```
+
+A missing `option` is `None`; another missing field, a duplicate, a value
+outside its type or a broken `requires` is an error. `strict` in the braces
+rejects unknown members. Every type of yours inside needs its own `derive`;
+a generic one says `derive[T: Json] Json for page[T];`. No `str` fields.
+
+
 `std/json.tgn` has a linear `json` value
-(`JNull`, `JBool`, `JInt`, `JNum`, `JStr`, `JArr(jlist)`, `JObj(jfields)`),
+(`JNull`, `JBool`, `JInt`, `JBig` (digits past int64), `JNum`, `JStr`, `JArr(jlist)`, `JObj(jfields)`),
 `json_parse(&text) -> result[json, json_error]`, `json_to_text`,
 `json_to_pretty`, `json_get(v, "key")` (an `option[json]` **copy** to
 free), `json_get_int(v, "key")` and friends, `json_error_text(e)`. Free a

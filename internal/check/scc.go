@@ -156,7 +156,7 @@ func (g *recGroup) mismatchedMeasures() []*diag.Error {
 // others names the members of g other than d, for messages.
 func (g *recGroup) others(d *syntax.FnDecl) string {
 	var names []string
-	for _, m := range g.members {
+	for _, m := range hideDerived(g.members) {
 		if m != d {
 			names = append(names, "'"+m.Name+"'")
 		}

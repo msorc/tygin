@@ -1,0 +1,12 @@
+// expect: only the Json of std/json can be derived
+import "std/json"
+
+trait Area {
+  fn area(x: &Self) -> int
+}
+
+type square {
+  side: int,
+}
+
+derive Area for square;

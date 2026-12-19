@@ -188,19 +188,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if !ok {
 			errf(sa.Pos, "'%s' is a type parameter: give it a type, like %s = int", sa.Name, sa.Name)
 		}
-		t = &syntax.TNamed{Pos: v.Pos, Name: v.Name}
-		if syntax.IsFixed(v.Name) { // T = u8
-			t = &syntax.TNat{Pos: v.Pos, Fixed: v.Name}
-		}
-		if v.Name == "u64" {
-			t = &syntax.TU64{Pos: v.Pos}
-		}
-		if v.Name == "i128" {
-			t = &syntax.TI128{Pos: v.Pos}
-		}
-		if v.Name == "f32" {
-			t = &syntax.TFloat{Pos: v.Pos, W32: true}
-		}
+		t = syntax.WordType(v)
 	}
 	switch t := t.(type) {
 	case *syntax.TProj: // an associated type (assoc.go): what it names
@@ -221,8 +209,9 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		return a
 	case *syntax.TArr:
 		if t.Len == nil { // arr(int): an array of any length
+			t = c.resolveType(t).(*syntax.TArr) // first: the element may be an instance, arr(vec[int])
 			c.arrElemOf(t.Elem)
-			return c.resolveType(t)
+			return t
 		}
 	case *syntax.TTuple: // (int, text): each part a type argument
 		parts := make([]syntax.TypeExpr, len(t.Elems))
@@ -304,6 +293,24 @@ func (c *checker) annotArg(t syntax.TypeExpr) (out syntax.TypeExpr) {
 	return c.explicitTypeArg(syntax.StaticArg{Ty: a, Pos: t.TPos()})
 }
 
+// tupleFits reports whether te is the tuple type prev but for parts that are
+// an int in te and a nat or a fixed width in prev.
+func tupleFits(prev, te syntax.TypeExpr) bool {
+	p, ok := prev.(*syntax.TTuple)
+	t, ok2 := te.(*syntax.TTuple)
+	if !ok || !ok2 || len(p.Elems) != len(t.Elems) {
+		return false
+	}
+	for i := range p.Elems {
+		_, nat := p.Elems[i].(*syntax.TNat)
+		_, isInt := t.Elems[i].(*syntax.TInt)
+		if !(nat && isInt) && !tupleFits(p.Elems[i], t.Elems[i]) && syntax.TypeString(p.Elems[i]) != syntax.TypeString(t.Elems[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // wideType reports whether t is u64 or i128.
 func wideType(t syntax.TypeExpr) bool {
 	switch t.(type) {
@@ -338,6 +345,9 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 		}
 		if ok && isNat && syntax.TypeString(prev) == "int" {
 			out[name] = te
+			return
+		}
+		if ok && tupleFits(prev, te) { // the same for the parts of a tuple
 			return
 		}
 		if ok && syntax.TypeString(prev) != syntax.TypeString(te) {

@@ -6,7 +6,7 @@ import "github.com/msorc/tygin/internal/diag"
 // and 'checked' lines (parser.program).
 const declList = "a file holds 'fn', 'type', 'enum', 'trait', 'impl', 'const', 'test fn', 'bench fn', " +
 	"'checked fn', 'trusted fn', 'convert fn', 'spec fn', 'opaque spec fn', 'lemma', 'axiom', 'extern fn', " +
-	"'extern type', 'extern struct' and 'operator' declarations, after its 'import', 'link', 'overflow' and 'checked' lines"
+	"'extern type', 'extern struct', 'operator' and 'derive' declarations, after its 'import', 'link', 'overflow' and 'checked' lines"
 
 // otherWords are the words other languages start a declaration with:
 // what they declare, and the Tygin form ($ is the name written).

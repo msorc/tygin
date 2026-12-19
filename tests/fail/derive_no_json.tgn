@@ -1,0 +1,12 @@
+// expect: 'inner' has no Json
+import "std/json"
+
+type inner {
+  x: int,
+}
+
+type outer {
+  x: inner,
+}
+
+derive Json for outer;

@@ -149,7 +149,7 @@ test fn string_escapes() {
 
 test fn numbers() {
   let a = parse_print("[0, -0, 12, 1.5, 2e3, 1E-2, 9223372036854775808]");
-  expect(same(a, "[0,0,12,1.5,2000.0,0.01,9.223372036854776e+18]"));
+  expect(same(a, "[0,0,12,1.5,2000.0,0.01,9223372036854775808]"));
   free(a);
   let b = parse_print("-");
   expect(same(b, "malformed number at 1"));

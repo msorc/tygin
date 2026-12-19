@@ -475,7 +475,8 @@ fn f(a: &arr(int, n), k: nat) -> int requires k < n {
 - **Hover** on a function, lemma, type, enum or variant name shows its
   declaration (and the file it comes from), also for qualified names
   like `stock.take`; on an import name it shows the import; on a static
-  parameter of the enclosing function it shows its declared sort.
+  parameter of the enclosing function it shows its declared sort, and on
+  `derive` the signatures that the line stands for.
 - **Go to definition** for functions, types, enums, variants, parameters
   and locals (the binding the name refers to), across imported files,
   [packages](packages.md) included: their definitions open the read-only
@@ -516,7 +517,9 @@ fn f(a: &arr(int, n), k: nat) -> int requires k < n {
   with a declaration, or is captured by or captures a local of the same
   name, is an error and not a broken program. A shorthand pattern
   `let order { id, price } = o;` becomes `id: new` when the local is
-  renamed and `new: id` when the field is.
+  renamed and `new: id` when the field is. A field or variant whose type
+  has a `derive Json` without `id as "name"` changes its name in JSON too;
+  the server shows a warning that says what to write to keep it.
 - **Outline** (`textDocument/documentSymbol`: functions, impl and trait
   methods, enums with their variants, records with their fields, traits,
   extern types) and **workspace symbols** (`workspace/symbol`: a

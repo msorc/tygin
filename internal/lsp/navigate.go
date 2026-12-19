@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -393,7 +394,40 @@ func (s *Server) rename(req request) {
 	for _, fe := range all {
 		changes[ws.uri(fe.abs)] = fe.edits
 	}
+	if msg := ws.jsonRenamed(o, p.NewName); msg != "" {
+		s.notify("window/showMessage", map[string]any{"type": 2, "message": msg})
+	}
 	s.reply(req.ID, map[string]any{"changes": changes})
+}
+
+// jsonRenamed is a warning if a 'derive' writes the field or variant o into
+// JSON under its own name, which a rename then changes.
+func (ws *workspace) jsonRenamed(o *occ, to string) string {
+	for _, abs := range ws.order {
+		f := ws.files[abs].f
+		for _, dd := range f.Prog.Derives {
+			n, ok := dd.For.(*syntax.TNamed)
+			if !ok || slices.ContainsFunc(dd.Opts, func(op syntax.DeriveOpt) bool { return op.As != nil && op.Name == o.name }) {
+				continue
+			}
+			named := false
+			if o.key == "field|"+o.name {
+				for _, r := range ws.roots {
+					for ow := range r.fields[o.name] { // a record, or enum.variant
+						named = named || ow == n.Name || strings.HasPrefix(ow, n.Name+".")
+					}
+				}
+			}
+			for _, r := range ws.roots {
+				named = named || r.venum[o.key] != "" && r.venum[o.key] == topKey(abs, f.Written(n.Name))
+			}
+			if named {
+				return fmt.Sprintf("'derive %s for %s' takes the name in JSON from '%s', so the JSON changes too; keep the old name with '%s as \"%s\"'",
+					f.Written(dd.Trait), f.Written(n.Name), o.name, to, o.name)
+			}
+		}
+	}
+	return ""
 }
 
 func byteColToUTF16(src string, p diag.Pos) int {

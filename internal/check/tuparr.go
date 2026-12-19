@@ -151,9 +151,25 @@ func (c *checker) tupStructSort(el Elem) (static.Sort, bool) {
 	if !walk(el, "") || len(fields) == 0 {
 		return 0, false
 	}
-	s := static.StructSort(el.Name, fields)
+	s := static.StructSort(wideName(el), fields)
 	c.structSorts.Store(el.Name, s)
 	return s, true
+}
+
+// wideName is the name of the element type el with int for a fixed width: an
+// i32 and an int are one sort, and so are the tuples that hold them.
+func wideName(el Elem) string {
+	switch el.Kind {
+	case syntax.RInt:
+		return "int"
+	case syntax.RTup:
+		names := make([]string, 0, 2)
+		for _, p := range tupParts(el) {
+			names = append(names, wideName(p))
+		}
+		return "(" + strings.Join(names, ", ") + ")"
+	}
+	return elemName(el)
 }
 
 // tupFromStruct is the tuple whose parts are the fields of the struct

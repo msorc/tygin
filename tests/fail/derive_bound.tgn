@@ -1,0 +1,8 @@
+// expect: nothing says that 'T' has Json
+import "std/json"
+
+type box[T: type] {
+  x: T,
+}
+
+derive[T: type] Json for box[T];

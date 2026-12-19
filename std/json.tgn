@@ -7,11 +7,18 @@
 // printers, clone and the accessors provably terminate. The parser
 // terminates because every call moves the position forward
 // (decreases n - i).
+//
+// A number without fraction or exponent is a JInt, or a JBig with its digits
+// if an int cannot hold it; any other number is a JNum.
+
+import "map"
+import "vec"
 
 pub enum json(s: nat) {
   JNull where s == 0,
   JBool(b: bool) where s == 0,
   JInt(n: int) where s == 0,
+  JBig(digits: text) where s == 0,
   JNum(x: float) where s == 0,
   JStr(t: text) where s == 0,
   JArr(items: jlist(m)) where s == m + 1,
@@ -77,6 +84,7 @@ pub fn json_clone(v: &json(s)) -> json(s) decreases s =
     JNull => JNull,
     JBool(b) => JBool(b),
     JInt(n) => JInt(n),
+    JBig(t) => JBig(slice(t, 0, len(t))),
     JNum(x) => JNum(x),
     JStr(t) => JStr(slice(t, 0, len(t))),
     JArr(items) => JArr(jlist_clone(items)),
@@ -162,11 +170,23 @@ fn write_int(out: text, x: int) -> text {
   r
 }
 
+// is_integer: t is an integer as JSON writes it, so a JBig that a program
+// made of other bytes is printed as a string and not as broken JSON.
+fn is_integer(t: &text(n)) -> bool {
+  let i = if n > 0 && t[0] == 45 { 1 } else { 0 };
+  i < n && (t[i] != 48 || i == n - 1) && skip_digits(t, i) == n
+}
+
 fn write_scalar(out: text, v: &json(s)) -> text =
   match v {
     JNull => put(out, "null"),
     JBool(b) => if b { put(out, "true") } else { put(out, "false") },
     JInt(n) => write_int(out, n),
+    JBig(t) => if is_integer(t) {
+      append_text(out, t)
+    } else {
+      write_escaped(out, t)
+    },
     JNum(x) => write_float(out, x),
     JStr(t) => write_escaped(out, t),
     JArr(_) => out,
@@ -495,8 +515,8 @@ fn parse_string(t: &text(n), i: int) -> pstr(i, n) requires 0 <= i && i <= n {
 
 // parse_number reads a number that starts at i with '-' or a digit, by
 // the JSON grammar: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
-// A number with no fraction or exponent that fits an int is a JInt, any
-// other is a JNum.
+// A number with no fraction or exponent is a JInt or, if an int cannot hold
+// it, a JBig; any other is a JNum.
 fn parse_number(t: &text(n), i: int) -> pval(i, n) requires 0 <= i && i < n {
   var j = i;
   if byte_at(t, j) == 45 {
@@ -544,10 +564,7 @@ fn parse_number(t: &text(n), i: int) -> pval(i, n) requires 0 <= i && i < n {
       } else {
         match parse_int(lit) {
           IsInt(x) => POk(JInt(x), j),
-          NotInt => match parse_float(lit) {
-            IsFloat(x) => POk(JNum(x), j),
-            NotFloat => PFail(BadNumber(i)),
-          }
+          NotInt => POk(JBig(slice(lit, 0, len(lit))), j),
         }
       };
       free(lit);
@@ -845,11 +862,16 @@ pub fn json_as_int(v: &json) -> option[int] =
     _ => None,
   }
 
-// json_as_float reads a JNum, or a JInt converted.
+// json_as_float reads a JNum, or an integer converted: None for one that no
+// float can hold.
 pub fn json_as_float(v: &json) -> option[float] =
   match v {
     JNum(x) => Some(x),
     JInt(n) => Some(to_float(n)),
+    JBig(t) => match parse_float(t) {
+      IsFloat(x) => Some(x),
+      NotFloat => None,
+    }
     _ => None,
   }
 
@@ -981,6 +1003,10 @@ fn fields_of(v: json) -> jfields =
       free(t);
       JFNil
     }
+    JBig(t) => {
+      free(t);
+      JFNil
+    }
     JNull => JFNil,
     JBool(_) => JFNil,
     JInt(_) => JFNil,
@@ -993,3 +1019,583 @@ fn fields_with(f: jfields(n), key: text, x: json) -> jfields
   JFNil => JFCons(key, x, JFNil),
   JFCons(k, v, rest) => JFCons(k, v, fields_with(rest, key, x)),
 }
+
+// ---- Types as JSON ----
+//
+// 'derive Json for T;' writes the impl of Json for a record or an enum, and
+// json_encode and json_decode go from a value to a text and back. The impls
+// for int, u64, float, f32, bool, text, option[T], vec[T] and map[text, V] are
+// here.
+//
+// from_json only borrows the JSON value, so after an error the caller still
+// has it, and texts are copied out of it. Decoding ends because the values
+// shrink, so a from_json that decodes the parts of v by another from_json says
+// 'decreases s, 0' (s is the size in json(s)), and one that hands v itself to
+// another type's says 'decreases s, 1'.
+
+// Why a JSON value is not the value that was asked for.
+pub enum decode_why {
+  JSyntax(error: json_error),
+  JMissing,
+  JRepeated,
+  JUnknown,
+  JExpected(what: str),
+  JOutside(range: str),
+  JBroken(rule: str),
+}
+
+// The path says where, as in ".items[3].qty"; it is empty for the value
+// itself.
+pub type decode_error {
+  pub path: text,
+  pub why: decode_why,
+}
+
+impl decode_error {
+  // decode_fail is an error of the value itself. Whoever decodes what is
+  // around it puts the next part of the path in front (decode_within).
+  pub fn decode_fail(why: decode_why) -> decode_error =
+    decode_error { path: text_of(""), why: why }
+
+  // decode_within uses both up: decode_within(f".qty", e).
+  pub fn decode_within(part: text, e: decode_error) -> decode_error {
+    let decode_error { path, why } = e;
+    let longer = append_text(part, path);
+    free(path);
+    decode_error { path: longer, why: why }
+  }
+}
+
+// decode_error_text is a text such as ".items[3]: expected an integer".
+pub fn decode_error_text(e: &decode_error) -> text {
+  let why = match e.why {
+    JSyntax(error) => json_error_text(error),
+    JMissing => text_of("missing"),
+    JRepeated => text_of("given twice"),
+    JUnknown => text_of("unknown field"),
+    JExpected(what) => f"expected {what}",
+    JOutside(range) => f"must be in {range}",
+    JBroken(rule) => text_of(rule),
+  };
+  defer free(why);
+  if len(e.path) == 0 {
+    f"(top level): {why}"
+  } else {
+    f"{e.path}: {why}"
+  }
+}
+
+pub trait Json {
+  fn to_json(x: &Self) -> json
+  fn from_json(v: &json) -> result[Self, decode_error]
+}
+
+// json_encode is x as compact JSON.
+pub fn json_encode[T: Json](x: &T) -> text {
+  let v = to_json(x);
+  defer free(v);
+  json_to_text(v)
+}
+
+// json_decode reads a T from a JSON text: json_decode[T = order](t).
+pub fn json_decode[T: Json](t: &text) -> result[T, decode_error] =
+  match json_parse(t) {
+    Err(e) => Err(decode_fail(JSyntax(e))),
+    Ok(v) => {
+      defer free(v);
+      from_json[Self = T](v)
+    }
+  }
+
+// json_wrong and json_outside are the errors "expected an integer" and
+// "must be in 0..255" of a from_json.
+pub fn json_wrong[T: type](what: str) -> result[T, decode_error] =
+  Err(decode_fail(JExpected(what)))
+
+pub fn json_outside[T: type](range: str) -> result[T, decode_error] =
+  Err(decode_fail(JOutside(range)))
+
+// json_rule is an error unless ok is true: the test of an invariant.
+pub fn json_rule(ok: bool, rule: str) -> (r: result[unit, decode_error])
+  ensures (r == Ok) == ok
+{
+  if ok {
+    Ok(())
+  } else {
+    Err(decode_fail(JBroken(rule)))
+  }
+}
+
+impl Json for int {
+  fn to_json(x: int) -> json = JInt(x)
+  fn from_json(v: &json) -> result[int, decode_error] =
+    match v {
+      JInt(n) => Ok(n),
+      JBig(_) => json_outside("-2^63..2^63 - 1"),
+      _ => json_wrong("an integer"),
+    }
+}
+
+impl Json for u64 {
+  fn to_json(x: u64) -> json =
+    if x <= 0x7fff_ffff_ffff_ffff {
+      JInt(to_int(x))
+    } else {
+      JBig(u64_to_text(x))
+    }
+  fn from_json(v: &json) -> result[u64, decode_error] =
+    match v {
+      JInt(n) => if n >= 0 {
+        Ok(to_u64(n))
+      } else {
+        json_outside("0..2^64 - 1")
+      },
+      JBig(t) => match parse_u64(t) {
+        IsU64(x) => Ok(x),
+        NotU64 => json_outside("0..2^64 - 1"),
+      }
+      _ => json_wrong("an integer"),
+    }
+}
+
+// A NaN or an infinity is written as null, which is no number.
+impl Json for float {
+  fn to_json(x: float) -> json = JNum(x)
+  fn from_json(v: &json) -> result[float, decode_error] = json_float(v)
+}
+
+fn json_float(v: &json) -> result[float, decode_error] =
+  match json_as_float(v) {
+    Some(x) => Ok(x),
+    None => match v {
+      JBig(_) => json_outside("the range of a float"),
+      _ => json_wrong("a number"),
+    }
+  }
+
+impl Json for f32 {
+  fn to_json(x: f32) -> json = JNum(to_float(x))
+  fn from_json(v: &json) -> result[f32, decode_error] {
+    let x = json_float(v)?;
+    let y = to_f32(x);
+    if is_finite(y) || !is_finite(x) {
+      Ok(y)
+    } else {
+      json_outside("the range of an f32")
+    }
+  }
+}
+
+impl Json for bool {
+  fn to_json(x: bool) -> json = JBool(x)
+  fn from_json(v: &json) -> result[bool, decode_error] =
+    match v { JBool(b) => Ok(b), _ => json_wrong("true or false") }
+}
+
+impl Json for text {
+  fn to_json(x: &text) -> json = JStr(slice(x, 0, len(x)))
+  fn from_json(v: &json) -> result[text, decode_error] =
+    match v { JStr(t) => Ok(slice(t, 0, len(t))), _ => json_wrong("a string") }
+}
+
+// None is null.
+impl[T: Json] Json for option[T] {
+  fn to_json(x: &option[T]) -> json =
+    match x { None => JNull, Some(y) => to_json(y) }
+  fn from_json(v: &json(s)) -> result[option[T], decode_error] decreases s, 2 =
+    match v { JNull => Ok(None), _ => Ok(Some(from_json[Self = T](v)?)) }
+}
+
+impl[T: Json] Json for vec[T] {
+  fn to_json(x: &vec[T]) -> json = json_of_arr(x.data)
+  fn from_json(v: &json(s)) -> result[vec[T], decode_error] decreases s, 0 =
+    match v {
+      JArr(items) => {
+        var out = vec_empty[T = T]();
+        errdefer free(out);
+        var rest = items;
+        while rest != JNil invariant rest.n < s decreases rest.n {
+          match rest {
+            JCons(x, tail) => {
+              let at = len(out.data);
+              out = vec_push(out, within_item(from_json[Self = T](x), at)?);
+              rest = tail;
+            }
+          }
+        }
+        Ok(out)
+      }
+      _ => json_wrong("an array"),
+    }
+}
+
+// An object. The map sorts its members by name.
+impl[V: Json] Json for map[text, V] {
+  fn to_json(x: &map[text, V]) -> json {
+    var out: jfields = JFNil;
+    for i in 0..len(x.keys) rev {
+      out = JFCons(slice(x.keys[i], 0, len(x.keys[i])), to_json(x.vals[i]), out);
+    }
+    JObj(out)
+  }
+  fn from_json(v: &json(s)) -> result[map[text, V], decode_error]
+    decreases s, 0
+  = match v {
+    JObj(fields) => {
+      var out = map_empty[K = text, V = V]();
+      errdefer free(out);
+      var rest = fields;
+      while rest != JFNil invariant rest.n < s decreases rest.n {
+        match rest {
+          JFCons(key, x, tail) => {
+            if map_has(out, key) {
+              Err(decode_within(f".{key}", decode_fail(JRepeated)))?
+            }
+            let val = json_within(key, from_json[Self = V](x))?;
+            let (old, more) = map_put(out, slice(key, 0, len(key)), val);
+            free(old);
+            out = more;
+            rest = tail;
+          }
+        }
+      }
+      Ok(out)
+    }
+    _ => json_wrong("an object"),
+  }
+}
+
+fn within_item[T: type](r: result[T, decode_error], i: int) -> result[T, decode_error] =
+  match r { Ok(x) => Ok[T = T](x), Err(e) => Err(decode_within(f"[{i}]", e)) }
+
+// json_within is r, with '.key' in front of the path of its error: r is what
+// decoding the member named key gave.
+pub fn json_within[T: type](key: &text, r: result[T, decode_error]) -> result[T, decode_error] =
+  match r { Ok(x) => Ok[T = T](x), Err(e) => Err(decode_within(f".{key}", e)) }
+
+// ---- The parts of a value ----
+//
+// What a from_json calls for the members of an object and the elements of an
+// array. A part whose type has the trait is decoded by its from_json. Where
+// there is no impl (a tuple, a u8, an arr of these) the functions ending in
+// '_with' take the function to use.
+
+// json_field decodes the member named key, which must be there once:
+// json_field[T = int](fs, "id")?
+pub fn json_field[T: Json](fs: &jfields(n), key: str) -> result[T, decode_error]
+  decreases n, 0
+{
+  var out: option[T] = None;
+  errdefer free(out);
+  var rest = fs;
+  while rest != JFNil invariant rest.n <= n decreases rest.n {
+    match rest {
+      JFCons(k, v, tail) => {
+        if text_eq(k, key) {
+          json_once(tail, key)?;
+          let x = json_within(key, from_json[Self = T](v))?;
+          free(out);
+          out = Some[T = T](x);
+          break;
+        }
+        rest = tail;
+      }
+    }
+  }
+  match out {
+    Some(x) => Ok[T = T](x),
+    None => Err(decode_within(f".{key}", decode_fail(JMissing))),
+  }
+}
+
+// json_field_arr is json_field for an array.
+pub fn json_field_arr[T: Json](fs: &jfields(n), key: str) -> result[arr(T), decode_error]
+  decreases n, 0
+{
+  var out: option[arr(T)] = None;
+  errdefer free(out);
+  var rest = fs;
+  while rest != JFNil invariant rest.n <= n decreases rest.n {
+    match rest {
+      JFCons(k, v, tail) => {
+        if text_eq(k, key) {
+          json_once(tail, key)?;
+          let x = json_within(key, json_arr[T = T](v))?;
+          free(out);
+          out = Some(x);
+          break;
+        }
+        rest = tail;
+      }
+    }
+  }
+  match out {
+    Some(x) => Ok(x),
+    None => Err(decode_within(f".{key}", decode_fail(JMissing))),
+  }
+}
+
+// json_field_with is json_field with the function that decodes the member.
+pub fn json_field_with[T: type](fs: &jfields(n), key: str, f: fn(&json) -> result[T, decode_error]) -> result[T, decode_error]
+  decreases n
+{
+  var out: option[T] = None;
+  errdefer free(out);
+  var rest = fs;
+  while rest != JFNil invariant rest.n <= n decreases rest.n {
+    match rest {
+      JFCons(k, v, tail) => {
+        if text_eq(k, key) {
+          json_once(tail, key)?;
+          let x = json_within(key, f(v))?;
+          free(out);
+          out = Some[T = T](x);
+          break;
+        }
+        rest = tail;
+      }
+    }
+  }
+  match out {
+    Some(x) => Ok[T = T](x),
+    None => Err(decode_within(f".{key}", decode_fail(JMissing))),
+  }
+}
+
+// json_named tells whether a member is named key.
+pub fn json_named(fs: &jfields(n), key: str) -> bool {
+  var found = false;
+  var rest = fs;
+  while rest != JFNil && !found decreases rest.n {
+    match rest {
+      JFCons(k, _, tail) => {
+        found = text_eq(k, key);
+        rest = tail;
+      }
+    }
+  }
+  found
+}
+
+// json_once is an error if key names one more member.
+fn json_once(rest: &jfields, key: str) -> result[unit, decode_error] =
+  if json_named(rest, key) {
+    Err(decode_within(f".{key}", decode_fail(JRepeated)))
+  } else {
+    Ok(())
+  }
+
+// json_unknown is the error of a member that the type has no field for.
+pub fn json_unknown(key: &text) -> result[unit, decode_error] =
+  Err(decode_within(f".{key}", decode_fail(JUnknown)))
+
+// json_count is an error unless items are n elements; what says so, as in
+// "an array of 2 elements".
+pub fn json_count(items: &jlist, n: int, what: str) -> result[unit, decode_error] =
+  if jlist_len(items) == n { Ok(()) } else { json_wrong(what) }
+
+// json_arr decodes an array of any length.
+pub fn json_arr[T: Json](v: &json(s)) -> result[arr(T), decode_error]
+  decreases s, 0
+= match v {
+  JArr(items) => {
+    var out = arr_empty[T = T](8);
+    errdefer free(out);
+    var rest = items;
+    while rest != JNil invariant rest.n < s decreases rest.n {
+      match rest {
+        JCons(x, tail) => {
+          let at = len(out);
+          out = arr_push(out, within_item(from_json[Self = T](x), at)?);
+          rest = tail;
+        }
+      }
+    }
+    Ok(out)
+  }
+  _ => json_wrong("an array"),
+}
+
+// json_arr_with is json_arr with the function that decodes an element.
+pub fn json_arr_with[T: type](v: &json(s), f: fn(&json) -> result[T, decode_error]) -> result[arr(T), decode_error] =
+  match v {
+    JArr(items) => {
+      var out = arr_empty[T = T](8);
+      errdefer free(out);
+      var rest = items;
+      while rest != JNil decreases rest.n {
+        match rest {
+          JCons(x, tail) => {
+            let at = len(out);
+            out = arr_push(out, within_item(f(x), at)?);
+            rest = tail;
+          }
+        }
+      }
+      Ok(out)
+    }
+    _ => json_wrong("an array"),
+  }
+
+// The same for a vec, and for the values of a map.
+pub fn json_vec_with[T: type](v: &json(s), f: fn(&json) -> result[T, decode_error]) -> result[vec[T], decode_error] =
+  match v {
+    JArr(items) => {
+      var out = vec_empty[T = T]();
+      errdefer free(out);
+      var rest = items;
+      while rest != JNil decreases rest.n {
+        match rest {
+          JCons(x, tail) => {
+            let at = len(out.data);
+            out = vec_push(out, within_item(f(x), at)?);
+            rest = tail;
+          }
+        }
+      }
+      Ok(out)
+    }
+    _ => json_wrong("an array"),
+  }
+
+// Two members with one name are an error.
+pub fn json_map_with[V: type](v: &json(s), f: fn(&json) -> result[V, decode_error]) -> result[map[text, V], decode_error] =
+  match v {
+    JObj(fields) => {
+      var out = map_empty[K = text, V = V]();
+      errdefer free(out);
+      var rest = fields;
+      while rest != JFNil decreases rest.n {
+        match rest {
+          JFCons(key, x, tail) => {
+            json_new_key(out, key)?;
+            let val = json_within(key, f(x))?;
+            let (old, more) = map_put(out, slice(key, 0, len(key)), val);
+            free(old);
+            out = more;
+            rest = tail;
+          }
+        }
+      }
+      Ok(out)
+    }
+    _ => json_wrong("an object"),
+  }
+
+fn json_new_key[V: type](m: &map[text, V], key: &text) -> result[unit, decode_error] =
+  if map_has(m, key) {
+    Err(decode_within(f".{key}", decode_fail(JRepeated)))
+  } else {
+    Ok(())
+  }
+
+// json_item decodes element k of an array whose length json_count tested.
+pub fn json_item[T: Json](items: &jlist(n), k: int) -> result[T, decode_error]
+  requires k >= 0
+  decreases n, 0
+{
+  var out: option[T] = None;
+  errdefer free(out);
+  var rest = items;
+  var at = 0;
+  while rest != JNil && at <= k
+    invariant rest.n <= n && 0 <= at && at <= k + 1
+    decreases rest.n
+  {
+    match rest {
+      JCons(x, tail) => {
+        if at == k {
+          let y = within_item(from_json[Self = T](x), k)?;
+          free(out);
+          out = Some[T = T](y);
+          break;
+        }
+        at += 1;
+        rest = tail;
+      }
+    }
+  }
+  match out {
+    Some(x) => Ok[T = T](x),
+    None => Err(decode_within(f"[{k}]", decode_fail(JMissing))),
+  }
+}
+
+// json_item_with is json_item with the function that decodes the element.
+pub fn json_item_with[T: type](items: &jlist(n), k: int, f: fn(&json) -> result[T, decode_error]) -> result[T, decode_error]
+  requires k >= 0
+{
+  var out: option[T] = None;
+  errdefer free(out);
+  var rest = items;
+  var at = 0;
+  while rest != JNil && at <= k
+    invariant 0 <= at && at <= k + 1
+    decreases rest.n
+  {
+    match rest {
+      JCons(x, tail) => {
+        if at == k {
+          let y = within_item(f(x), k)?;
+          free(out);
+          out = Some[T = T](y);
+          break;
+        }
+        at += 1;
+        rest = tail;
+      }
+    }
+  }
+  match out {
+    Some(x) => Ok[T = T](x),
+    None => Err(decode_within(f"[{k}]", decode_fail(JMissing))),
+  }
+}
+
+// The ints of a fixed width, for the functions ending in '_with'.
+
+fn json_in(v: &json, lo: int, hi: int, range: str) -> (r: result[int, decode_error])
+  ensures r == Ok ==> lo <= r.value && r.value <= hi
+{
+  let x = from_json[Self = int](v)?;
+  if lo <= x && x <= hi {
+    Ok(x)
+  } else {
+    json_outside(range)
+  }
+}
+
+// The ints of a size, which cannot have an impl of their own.
+pub fn json_nat(v: &json) -> result[nat, decode_error] =
+  Ok(json_in(v, 0, 0x7fff_ffff_ffff_ffff, "0..2^63 - 1")?)
+
+pub fn json_u8(v: &json) -> result[u8, decode_error] =
+  Ok(json_in(v, 0, 255, "0..255")?)
+
+pub fn json_u16(v: &json) -> result[u16, decode_error] =
+  Ok(json_in(v, 0, 65_535, "0..65535")?)
+
+pub fn json_u32(v: &json) -> result[u32, decode_error] =
+  Ok(json_in(v, 0, 4_294_967_295, "0..4294967295")?)
+
+pub fn json_i8(v: &json) -> result[i8, decode_error] =
+  Ok(json_in(v, -128, 127, "-128..127")?)
+
+pub fn json_i16(v: &json) -> result[i16, decode_error] =
+  Ok(json_in(v, -32_768, 32_767, "-32768..32767")?)
+
+pub fn json_i32(v: &json) -> result[i32, decode_error] =
+  Ok(json_in(v, -2_147_483_648, 2_147_483_647, "-2147483648..2147483647")?)
+
+// json_of_arr is an array as JSON.
+pub fn json_of_arr[T: Json](a: &arr(T, n)) -> json {
+  var out: jlist = JNil;
+  for i in 0..n rev {
+    out = JCons(to_json(a[i]), out);
+  }
+  JArr(out)
+}
+
+// json_member puts a member in front of the others of an object.
+pub fn json_member(key: str, x: json, rest: jfields) -> jfields =
+  JFCons(text_of(key), x, rest)

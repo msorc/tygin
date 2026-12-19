@@ -1,6 +1,8 @@
 package check
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/msorc/tygin/internal/syntax"
@@ -65,6 +67,11 @@ func covers(p, q string) bool {
 	return p == "" || p == q || strings.HasPrefix(q, p+".") || strings.HasPrefix(p, q+".")
 }
 
+// maxPaths is how many paths of a parameter are told apart; of more, only the
+// first fields. The impls of a trait's method count as one function here, so
+// a method that hands x.a, x.b, .. on to itself has paths of every length.
+const maxPaths = 256
+
 // computeFieldWrites finds the paths of every function's parameters that it
 // may write, to a fixed point. writes is computeWrites' answer: a
 // parameter of a function without a body is written as a whole if it says
@@ -77,6 +84,15 @@ func computeFieldWrites(decls []*syntax.FnDecl, writes map[string][]bool) fieldW
 		}
 		if out[fn][i][path] || out[fn][i][""] {
 			return false
+		}
+		if m := out[fn][i]; len(m) >= maxPaths {
+			changed := false
+			for _, p := range append(slices.Collect(maps.Keys(m)), path) {
+				p, _, _ = strings.Cut(p, ".")
+				changed = changed || !m[p]
+				m[p] = true
+			}
+			return changed
 		}
 		out[fn][i][path] = true
 		return true

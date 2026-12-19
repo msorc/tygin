@@ -1,0 +1,8 @@
+// expect: write 'derive[T: Json] Json for box[T];'
+import "std/json"
+
+type box[T: type] {
+  x: T,
+}
+
+derive Json for box;

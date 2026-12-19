@@ -542,10 +542,31 @@ func (a *fileAn) collect(r *rootAn) {
 		a.occs = append(a.occs, &occ{idx: i, pos: t.Pos, n: len(t.Text), name: t.Text, key: "field|" + t.Text, decl: decl})
 		claimed[i] = true
 	}
-	// the type parameters of a generic impl ('impl[T: Hash] ...') are
-	// bound in the whole block
+	// 'derive Json for T { field as "name", strict }': its contextual words
+	// are no names, and the options of a record name its fields (those of an
+	// enum its variants, which resolve finds)
 	for _, it := range a.f.Prog.Items {
-		if it.Impl == nil || len(it.Impl.TypeParams) == 0 {
+		if it.Derive == nil {
+			continue
+		}
+		claimed[a.tokAt(it.Pos)] = true
+		n, _ := it.Derive.For.(*syntax.TNamed)
+		for _, o := range it.Derive.Opts {
+			i := a.tokAt(o.Pos)
+			if o.As == nil {
+				claimed[i] = true
+				continue
+			}
+			claimed[i+1] = true // as
+			if n != nil && r.decl[a.f][a.f.Written(n.Name)] == "type" {
+				fieldOcc(i, false)
+			}
+		}
+	}
+	// the type parameters of a generic impl ('impl[T: Hash] ...') or derive
+	// are bound in the whole block
+	for _, it := range a.f.Prog.Items {
+		if (it.Impl == nil || len(it.Impl.TypeParams) == 0) && (it.Derive == nil || len(it.Derive.TypeParams) == 0) {
 			continue
 		}
 		s, e := a.tokAt(it.Pos), a.tokLast(it.End)

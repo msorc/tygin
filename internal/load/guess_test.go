@@ -157,7 +157,7 @@ func TestGuesses(t *testing.T) {
 		{"time_now", "", 0, "now_ms"},
 		// other modules
 		{"json_stringify", "json", 1, "json_to_text"},
-		{"json_decode", "", 1, "json_parse"},
+		{"json_unmarshal", "", 1, "json_parse"},
 		{"json_get_text", "", 2, "json_get_string"},
 		{"json_set", "", 3, "json_with"},
 		{"json_object_new", "", 0, "json_object"},

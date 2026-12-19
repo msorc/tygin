@@ -69,6 +69,9 @@ func outline(src string, prog *syntax.Program) []docSymbol {
 				sym.Children = append(sym.Children, fn(d, it.End, symMethod))
 			}
 			out = append(out, sym)
+		case it.Derive != nil:
+			out = append(out, docSymbol{Name: format.DeriveHead(it.Derive), Kind: symNamespace, Range: span(it.Pos, it.End),
+				SelectionRange: wordRange(src, it.Pos)})
 		case it.Trait != nil:
 			sym := docSymbol{Name: it.Trait.Name, Kind: symInterface, Range: span(it.Pos, it.End),
 				SelectionRange: sel(it.Trait.Pos, it.Trait.Name)}

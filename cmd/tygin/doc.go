@@ -348,6 +348,10 @@ func parseDocModule(label string, read func() (string, error)) (*docModule, erro
 					m.entries = append(m.entries, fnEntry(f, d.docAbove(f.Pos.Line), ib.Type))
 				}
 			}
+		case it.Derive != nil:
+			head := format.DeriveHead(it.Derive)
+			m.entries = append(m.entries, docEntry{kind: "impl", name: head, names: []string{it.Derive.Trait, format.TypeString(it.Derive.For)},
+				doc: d.docAbove(it.Pos.Line), text: []string{head}})
 		case it.Trait != nil && it.Trait.Pub:
 			td := it.Trait
 			e := docEntry{kind: "trait", name: td.Name, names: []string{td.Name}, doc: d.docAbove(it.Pos.Line)}
