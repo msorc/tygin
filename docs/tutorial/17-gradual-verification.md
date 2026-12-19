@@ -493,9 +493,10 @@ error: precondition of 'average' may not hold
    |
 13 |   let r = average(m);
    |           ^
-  = 'average' (line 3) requires forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 100 (part of n > 0 && n <= 1000000 && (forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 100))
+  = 'average' (line 3) requires scores(a, n) (part of n > 0 && n <= 1000000 && scores(a, n))
   = this part cannot become a runtime check: it has a quantifier ('forall' or 'exists')
-  = cannot prove: forall k :: 0 <= k && k < n - 1 - 1 ==> 0 <= m[k] && m[k] <= 100
+  = cannot prove: scores(m, n - 1 - 1)
+  = that is: forall k :: 0 <= k && k < n - 1 - 1 ==> 0 <= m[k] && m[k] <= 100
   = counterexample: n = 3, m = [others: -1]
   = 'middle_average' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors, 'match' coverage, overflow, shift amounts, conversions, fixed-width stores, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved (or stated with 'assume')
 ```

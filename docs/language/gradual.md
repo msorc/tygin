@@ -116,7 +116,10 @@ In a `checked fn` the checker still tries every proof. When the proof of
 fails, it is not an error: that one operation gets a runtime check
 instead, and after it the checker assumes the fact (the program would
 have stopped otherwise). Operations it does prove get no check, so the
-verified parts of a checked fn cost nothing at run time.
+verified parts of a checked fn cost nothing at run time. The
+solver gets a small, fixed amount of work for each of these proofs, so a
+hard one becomes a check rather than a long wait; an `assert` of the
+step in between brings it back.
 
 A failed check prints the position and what went wrong on stderr, after
 flushing what the program printed so far, and stops the program with

@@ -1142,7 +1142,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			n = v
 		} else {
 			if t.Len == nil {
-				errf(t.Pos, "an array type needs a length here: arr(T, n)")
+				throw(lenNeeded(t, d, false)) // howto.go
 			}
 			n = conv(t.Len, look, implicit)
 			wantSort(t.Len, n, static.SInt)
@@ -1336,7 +1336,7 @@ func (c *checker) tupleType(t *syntax.TTuple, name string, lenless bool, look lo
 				n = fresh("len("+part+")", static.SInt)
 			} else {
 				if et.Len == nil {
-					errf(et.Pos, "an array type needs a length here: arr(T, n)")
+					throw(lenNeeded(et, nil, false))
 				}
 				n = conv(et.Len, look, implicit)
 				wantSort(et.Len, n, static.SInt)
@@ -1462,7 +1462,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 			n = addExist(static.SInt) // a type parameter stood for arr(int): some length
 		} else {
 			if t.Len == nil {
-				errf(t.Pos, "an array type needs a length here: arr(T, n)")
+				throw(lenNeeded(t, d, true))
 			}
 			n = conv(t.Len, look, existential)
 			wantSort(t.Len, n, static.SInt)

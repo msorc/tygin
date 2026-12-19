@@ -1,0 +1,4 @@
+// expect: cannot tell which 'option' this 'None' is
+fn main() {
+  println(None == None);
+}

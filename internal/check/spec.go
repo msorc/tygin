@@ -40,9 +40,24 @@ func (s *SpecDef) apply(args []static.Term) static.Term {
 		for i, p := range s.Params {
 			m[p.ID] = args[i]
 		}
-		return static.Subst(s.Body, m)
+		return static.AsCall(static.Subst(s.Body, m), s.Decl.Name, s.shownArgs(args))
 	}
 	return s.uf(args)
+}
+
+// shownArgs are the arguments as a call writes them: a seq's contents
+// without the length that goes with them.
+func (s *SpecDef) shownArgs(args []static.Term) []static.Term {
+	var out []static.Term
+	i := 0
+	for _, seq := range s.Seq {
+		out = append(out, args[i])
+		i++
+		if seq {
+			i++
+		}
+	}
+	return out
 }
 
 // uf is the uninterpreted function application of the spec on args.

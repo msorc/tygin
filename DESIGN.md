@@ -248,6 +248,19 @@ is rejected. Counterexamples are re-explained in user terms: the values
 of a loop's measure, the paths on which an invariant fails, the measure
 of a recursive call.
 
+**How a goal is printed** (`check/goal.go`). A spec fn's body replaces its
+call in the term the solver sees, but the term remembers the call
+(`static.Called`) and prints as it, with the body in a second note when
+that is short: expanded goals ran to over 10,000 characters. The solver's
+variables are the values a name had at different places, and may share
+its spelling. In a failed goal a variable that is not its name's value at
+that point is numbered (`b.n#1`), and a note says which line or loop
+iteration made it (`fstate.births`, recorded per statement); one named
+after a callee's result is shown as the part of the local that holds it.
+All of this happens after the solver has answered, so no query or cache
+key depends on it. A measure suggested for a loop (`howto.go`) is first
+proved to work.
+
 **Contracts that can never hold** (`check/vacuous.go`) are warnings: from
 contradictory facts every goal follows, so `requires x > 0 && x < 0`
 verifies any body, the mistake a user is least likely to notice. After the
@@ -477,7 +490,7 @@ are made on demand, and a type still being given slots (a cycle through
 an enum) makes the instance late, its arrays untracked through the
 field. What cannot change in place is kept as *frozen* slots
 (`RecDef.Frozen`): the array payloads of an enum held by a field, the
-length of an `arr(int)` field, and the indices of a record held by a
+length of an `arr(int)` or `text` field, and the indices of a record held by a
 field written without them (`b: box`, `rest: vec[text]`; the slot
 `b@n`). Writes, calls and loops leave them alone, and only a new value of the record changes them. Float and f32 fields
 are slots too, of a float sort (see Floats).
@@ -2924,6 +2937,15 @@ they do on an axiom's. Every obligation that protects code outside it
 and every fact it would assume itself (loop invariants) is still proved
 or tested, so a trusted fn can mislead other code only through its
 stated contract.
+A goal that a runtime check can stand for gets a fixed amount of solver
+work (`Solver.Cheap`, Z3's `rlimit`, about a quarter of a second), not
+the 5 s of a proof that must succeed: in unverified code such goals fail
+often, and one that Z3 could not decide (`k + 1` beside quantified facts
+about a hash map) took 5 of the 7 seconds of a whole check. Work, unlike
+time, is the same in every run, so which checks stay does not depend on
+the machine's load, and "not proved" is kept in the disk cache like a
+proof. The limit proves 99.9% of all obligations of the examples and
+changed none of the 279 runtime checks in the examples and docs.
 The range proofs of conversions (`to_u8`, `to_int` of a `u64` or `i128`,
 ...) and of values stored in fixed widths work the same way: the failed
 node is marked (`CallE.RTConv`, `Node.RTFit`) and tested in C, and the

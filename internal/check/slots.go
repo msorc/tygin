@@ -151,6 +151,10 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			if len(t.TypeArgs) > 0 {
 				return
 			}
+			if t.Name == "text" && len(t.Args) == 0 {
+				add(name+".len", static.SInt, nil, true) // like an 'arr(int)'
+				return
+			}
 			if ed, ok := c.enums.get(t.Name); ok && ed != nil {
 				if ed.slots == slotsPending {
 					c.enumSlots(ed)
@@ -938,7 +942,7 @@ func (c *checker) opaqueFields(def *RecDef, out map[string]sym, length func(path
 	for _, f := range def.Fields {
 		switch t := f.Ty.(type) {
 		case TyArr:
-			if t.Data == nil {
+			if t.Data == nil || isText(t) { // a text field's length is a slot, its bytes are not
 				out[f.Name] = sym{opaque: true, arrLen: length(append(under[:len(under):len(under)], f.Name))}
 			}
 		case TyRec:

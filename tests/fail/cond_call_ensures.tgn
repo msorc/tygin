@@ -1,0 +1,16 @@
+// expect: cannot prove: (if !p { g.level } else { old(g.level) }) == 7
+// The right side of '||' may not run: its 'ensures' need not hold.
+type gauge { level: int }
+
+fn bump(g: &gauge) -> bool ensures g.level == 7 {
+  g.level = 7;
+  true
+}
+
+fn f(g: &gauge, p: bool) {
+  let k = p || bump(g);
+  assert !p ==> g.level == 7;
+  assert g.level == 7;
+}
+
+fn main() {}

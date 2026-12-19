@@ -464,7 +464,8 @@ error: the loop invariant may not be preserved by the loop body
    |               ^
   = it must hold again at the end of every iteration
   = the next iteration has 'i' one larger
-  = cannot prove: forall p, q :: 0 <= p && p <= q && q < i + 1 ==> a[p] <= a[q]
+  = cannot prove: sorted(a, i + 1)
+  = that is: forall p, q :: 0 <= p && p <= q && q < i + 1 ==> a[p] <= a[q]
   = counterexample: a = [-2: 22114, -1: 50918, 0: 50917, 1: 50916, others: 17], i = 1
 ```
 
@@ -485,7 +486,8 @@ error: the loop invariant may not be preserved by the loop body
    |               ^
   = it must hold again at the end of every iteration
   = the next iteration has 'i' one larger
-  = cannot prove: mset(a, n) == mset(old(a), n)
+  = cannot prove: perm(a, old(a), n)
+  = that is: mset(a, n) == mset(old(a), n)
   = counterexample: a = [-14681: 89619, -1: -2997, 0: 89617, 1: 89617, others: 15], old(a) = [-14681: 16, -1: 17, others: 6], n = 2
 ```
 
@@ -513,8 +515,9 @@ error: precondition of 'find' may not hold
    |
 49 |   println(find(a, 9));
    |           ^
-  = 'find' (line 16) requires forall p, q :: 0 <= p && p <= q && q < n ==> a[p] <= a[q]
-  = cannot prove: forall p, q :: 0 <= p && p <= q && q < 6 ==> a[p] <= a[q]
+  = 'find' (line 16) requires sorted(a, n)
+  = cannot prove: sorted(a, 6)
+  = that is: forall p, q :: 0 <= p && p <= q && q < 6 ==> a[p] <= a[q]
   = counterexample: a = [0: 8855, 1: 8854, others: 4]
 ```
 

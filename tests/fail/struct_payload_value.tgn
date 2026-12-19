@@ -1,4 +1,4 @@
-// expect: cannot prove: o.value.x == 1
+// expect: cannot prove: c.x == 1
 // What is known of a struct read from a slot map is what was put in.
 import "std/slotmap"
 

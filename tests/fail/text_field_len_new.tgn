@@ -1,0 +1,16 @@
+// expect: cannot prove: len(u.host) == k
+// Another value of the 'var' has another length.
+type url { host: text }
+
+impl url {
+  fn url_new(h: text) -> url = url { host: h }
+}
+
+fn main() {
+  var u = url_new(text_of("abcd"));
+  let k = len(u.host);
+  free(u);
+  u = url_new(text_of("a"));
+  assert len(u.host) == k;
+  free(u);
+}

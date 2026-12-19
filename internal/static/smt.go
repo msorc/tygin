@@ -249,7 +249,7 @@ func startProc(path string, timeoutMs, seed int) (*proc, error) {
 		return nil, err
 	}
 	p := &proc{cmd: cmd, in: in, stdout: out, out: bufio.NewReader(out),
-		opts: fmt.Sprintf("(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n%s", timeoutMs, seedOptions(seed))}
+		opts: fmt.Sprintf("(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n(set-option :rlimit 0)\n%s", timeoutMs, seedOptions(seed))}
 	return p, nil
 }
 
@@ -341,12 +341,12 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	// Facts unrelated to the goal can carry megabytes of float facts:
 	// ask without them first (relevance.go).
 	if kept, ok := relevantHyps(hyps, goal); ok {
-		r, _, err := s.check(vars, lowerAll(kept), lowerSeg(goal), s.TimeoutMs/attemptShare)
+		r, _, err := s.check(vars, lowerAll(kept), lowerSeg(goal), limit{ms: s.TimeoutMs / attemptShare})
 		if err != nil || r == Valid {
 			return r, nil, err
 		}
 	}
-	r, m, err := s.checkSeg(vars, hyps, goal)
+	r, m, err := s.checkSeg(vars, hyps, goal, limit{})
 	if err != nil || r == Valid || r == Canceled {
 		return r, m, err
 	}
@@ -355,6 +355,45 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	}
 	return r, m, err
 }
+
+// Cheap reports whether the goal is proved within workLimit: for a goal
+// that a runtime test can stand for, where a failed proof needs no
+// explanation and is common. The limit is on the solver's work, not on
+// time, so the answer does not depend on the machine or its load and is
+// kept on disk either way.
+func (s *Solver) Cheap(vars []*Var, hyps []Term, goal Term) (Result, error) {
+	if b, ok := goal.(BoolC); ok && b.V {
+		return Valid, nil
+	}
+	if hasB2I(goal) || hasB2IAny(hyps) {
+		hyps = mapTerms(hyps, lowerB2I)
+		goal = lowerB2I(goal)
+	}
+	vars, goal = openGoal(vars, goal)
+	l := limit{work: workLimit}
+	if kept, ok := relevantHyps(hyps, goal); ok {
+		if r, _, err := s.check(vars, lowerAll(kept), lowerSeg(goal), l); err != nil || r == Valid {
+			return r, err
+		}
+	}
+	r, m, err := s.checkSeg(vars, hyps, goal, l)
+	if err == nil && r != Valid && r != Canceled && needsBits(hyps, goal) {
+		r, _, err = s.bitRetry(vars, lowerAll(hyps), lowerSeg(goal), r, m) // bitvec.go
+	}
+	return r, err
+}
+
+// workLimit bounds a query of Cheap, in Z3's resource units
+// ('rlimit'): about a quarter of a second. Of the 39,151 obligations
+// proved in 118 files of examples/ and their imports it proves all but 50,
+// nearly all of those 'ensures' about floats, which never come here.
+const workLimit = 500000
+
+// limit bounds a query below Solver.TimeoutMs. With ms it is an attempt
+// in that time, whose only useful answer is Valid (relevance.go). With
+// work it is bounded by the solver's own count of its steps, which is
+// the same in every run.
+type limit struct{ ms, work int }
 
 // Try reports whether the goal is proved within a fraction of the time
 // limit: for a fact that is worth having only if it is cheap.
@@ -369,7 +408,7 @@ func (s *Solver) Contradictory(facts []Term) bool {
 	return s.try(nil, facts, Bool(false), s.TimeoutMs/contradictionShare)
 }
 
-func (s *Solver) try(vars []*Var, hyps []Term, goal Term, limitMs int) bool {
+func (s *Solver) try(vars []*Var, hyps []Term, goal Term, ms int) bool {
 	if b, ok := goal.(BoolC); ok && b.V {
 		return true
 	}
@@ -378,7 +417,7 @@ func (s *Solver) try(vars []*Var, hyps []Term, goal Term, limitMs int) bool {
 		goal = lowerB2I(goal)
 	}
 	vars, goal = openGoal(vars, goal)
-	r, _, err := s.check(vars, lowerAll(hyps), lowerSeg(goal), limitMs)
+	r, _, err := s.check(vars, lowerAll(hyps), lowerSeg(goal), limit{ms: ms})
 	return err == nil && r == Valid
 }
 
@@ -391,10 +430,11 @@ func lowerAll(ts []Term) []Term {
 	return out
 }
 
-// checkSeg is Check without the bit-vector retry.
-func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[string]string, error) {
+// checkSeg is Check without the bit-vector retry. With a limit no
+// counterexample is looked for.
+func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term, l limit) (Result, map[string]string, error) {
 	if !hasSeg(goal) && !hasSegAny(hyps) {
-		return s.check(vars, hyps, goal, 0)
+		return s.check(vars, hyps, goal, l)
 	}
 	// Slices (seg.go): reads become reads of the array; the slices left
 	// are macros.
@@ -403,7 +443,7 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 		lowered[i] = lowerSeg(h)
 	}
 	goal = lowerSeg(goal)
-	r, m, err := s.check(vars, lowered, goal, 0)
+	r, m, err := s.check(vars, lowered, goal, l)
 	if err != nil || r != Unknown {
 		return r, m, err
 	}
@@ -412,8 +452,10 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 	// slices' lengths fixed they are finite store chains, which have
 	// models (sliceModel, seg.go): a model found so is a counterexample
 	// to all the facts.
-	if m2, ok := s.sliceModel(vars, lowered, goal); ok {
-		return Invalid, m2, nil
+	if l == (limit{}) {
+		if m2, ok := s.sliceModel(vars, lowered, goal); ok {
+			return Invalid, m2, nil
+		}
 	}
 	if hasSeg(goal) {
 		return r, m, err
@@ -428,7 +470,7 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 			kept = append(kept, h)
 		}
 	}
-	r2, m2, err2 := s.check(vars, kept, goal, 0)
+	r2, m2, err2 := s.check(vars, kept, goal, l)
 	switch {
 	case err2 != nil:
 	case r2 == Valid:
@@ -447,10 +489,8 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 // those about slices of arrays (see Check).
 const PartialModel = "#partial"
 
-// check is Check after slices have been lowered. With limitMs
-// not 0 it is an attempt: a query with that time limit, whose only
-// useful answer is Valid (relevance.go).
-func (s *Solver) check(vars []*Var, hyps []Term, goal Term, limitMs int) (Result, map[string]string, error) {
+// check is Check after slices have been lowered, within l.
+func (s *Solver) check(vars []*Var, hyps []Term, goal Term, l limit) (Result, map[string]string, error) {
 	used := map[string]*Var{}
 	for _, h := range hyps {
 		FreeVars(h, used)
@@ -509,8 +549,11 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term, limitMs int) (Result
 	}
 	canon, order := canonicalize(body.String(), names)
 	var b strings.Builder
-	if limitMs > 0 {
-		fmt.Fprintf(&b, "(set-option :timeout %d)\n", limitMs)
+	if l.ms > 0 {
+		fmt.Fprintf(&b, "(set-option :timeout %d)\n", l.ms)
+	}
+	if l.work > 0 {
+		fmt.Fprintf(&b, "(set-option :rlimit %d)\n", l.work)
 	}
 	for _, d := range fdecls { // the float sort, before functions over it
 		b.WriteString(d + "\n")
@@ -536,7 +579,7 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term, limitMs int) (Result
 		fmt.Fprintf(&b, "(declare-const v%d %s)\n", k, used[id].S.smt())
 	}
 	b.WriteString(canon)
-	r, m, err := s.answer(b.String(), order, limitMs > 0)
+	r, m, err := s.answer(b.String(), order, l)
 	for id, v := range used {
 		if v.S == SF32 && m[id] != "" {
 			m[id] = f32Value(m[id]) // float.go
@@ -548,7 +591,7 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term, limitMs int) (Result
 // answer asks a canonical script (variables v0, v1, ... standing for
 // the IDs in order), through the caches, and maps the model back to IDs.
 // An attempt that fails is not counted: the obligation is asked again.
-func (s *Solver) answer(script string, order []string, attempt bool) (Result, map[string]string, error) {
+func (s *Solver) answer(script string, order []string, l limit) (Result, map[string]string, error) {
 	back := func(c cached) (Result, map[string]string, error) {
 		if c.m == nil {
 			return c.r, nil, nil
@@ -575,11 +618,12 @@ func (s *Solver) answer(script string, order []string, attempt bool) (Result, ma
 	if ok {
 		return back(c)
 	}
+	start := time.Now()
 	text := s.ask(script)
 	if text == "canceled" {
 		return Canceled, nil, nil // not counted, never cached
 	}
-	if !attempt || strings.HasPrefix(text, "unsat") {
+	if l.ms == 0 || strings.HasPrefix(text, "unsat") {
 		s.queries.Add(1)
 	}
 	first, rest, _ := strings.Cut(text, "\n")
@@ -598,6 +642,17 @@ func (s *Solver) answer(script string, order []string, attempt bool) (Result, ma
 		res = cached{Timeout, nil}
 	default:
 		return Unknown, nil, fmt.Errorf("unexpected solver output: %s\n--- query ---\n%s", text, script)
+	}
+	// Z3 says "canceled" both for its own limit on work and, in some
+	// versions, for one on time: an answer that came well before the time
+	// limit is the former.
+	if l.work > 0 && text != "timeout" && time.Since(start) < time.Duration(s.TimeoutMs)*time.Millisecond/2 {
+		if res.r == Timeout {
+			res.r = Unknown
+		}
+		s.remember(key, res)
+		s.storeDisk(script, res)
+		return back(res)
 	}
 	// Unknown and timeout depend on the machine and its load: never on
 	// disk, and in memory only for one-off runs. An editor session asks
@@ -674,6 +729,8 @@ func (s *Solver) loadDisk(script string) (cached, bool) {
 	switch lines[0] {
 	case "valid":
 		c.r = Valid
+	case "unknown": // of a limited query (answer)
+		c.r = Unknown
 	case "invalid":
 		c.r = Invalid
 		c.m = map[string]string{}
@@ -694,9 +751,12 @@ func (s *Solver) storeDisk(script string, c cached) {
 		return
 	}
 	var b strings.Builder
-	if c.r == Valid {
+	switch c.r {
+	case Valid:
 		b.WriteString("valid\n")
-	} else {
+	case Unknown:
+		b.WriteString("unknown\n")
+	default:
 		b.WriteString("invalid\n")
 		keys := make([]string, 0, len(c.m))
 		for k := range c.m {

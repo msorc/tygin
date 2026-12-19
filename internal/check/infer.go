@@ -771,7 +771,8 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 	}
 	if len(missing) > 0 {
 		throw(diag.Errorf(e.Pos, "cannot infer the index of this %s", e.Type).
-			Note("give it explicitly: %s[%s] { ... }", e.Type, strings.Join(missing, ", ")))
+			Note("no field given here fixes it, so give it explicitly, with its value for the '...': %s[%s] { ... }", e.Type, strings.Join(missing, ", ")).
+			Note("or let a field carry it: with a field 'f: int(i)' in 'type %s', the value given for f is the index i", e.Type))
 	}
 	fs.proveFields(e.Type, m, vals, eqs)
 	rt := TyRec{e.Type, idx, def.Decl.CStruct}
@@ -879,8 +880,12 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 	fd, ok := def.field(e.Field)
 	if !ok {
 		if v, isVar := e.X.(*syntax.VarE); isVar && fs.c.recSym(r).idx[e.Field] != nil {
-			throw(diag.Errorf(e.Pos, "'%s.%s' is an index of '%s': it exists only in proofs", v.Name, e.Field, v.Name).
-				Note("use it in an invariant, 'decreases', 'assert' or lemma argument; at runtime, read a field or call a function that gives it"))
+			err := diag.Errorf(e.Pos, "'%s.%s' is an index of '%s': it exists only in proofs", v.Name, e.Field, v.Name)
+			if code := fs.recIndexAtRun(v.Name, def, e.Field, e.Pos); code != "" {
+				throw(err.Note("at run time write %s, which equals %s.%s; the index itself is for invariants, 'decreases', 'assert' and lemma arguments", code, v.Name, e.Field))
+			}
+			throw(err.Note("use it in an invariant, 'decreases', 'assert' or lemma argument; at runtime, read a field or call a function that gives it").
+				Note("to read it at run time, store it: give '%s' a field '%s: int(%s)'", r.Name, e.Field, e.Field))
 		}
 		errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
 	}
@@ -1026,11 +1031,14 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 			return t
 		}
 		if isLinear(t) {
-			throw(fs.c.archLinear(diag.Errorf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t)), t))
+			throw(fs.tempLeak(e, t)) // howto.go
 		}
 		if isTup { // a tuple is passed by address, also as a copied T
 			throw(diag.Errorf(e.Info().Pos, "a '&' parameter borrows a tuple held in a variable, and this one is built on the spot").
 				Note("bind it first: let t = %s;", srcText(e)))
+		}
+		if _, isStr := t.(TyStr); isStr {
+			throw(diag.Errorf(e.Info().Pos, "expected a text, an array or a record, found a str").Note("%s", fs.strAsText(e)))
 		}
 		errf(e.Info().Pos, "expected an array or record, found %s", shape(t))
 	}
@@ -1052,6 +1060,8 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 		if !t.lin() {
 			errf(v.Pos, "'%s' is %s, which is copied rather than borrowed", v.Name, shape(b.ty))
 		}
+	case TyStr:
+		throw(diag.Errorf(v.Pos, "'%s' is str, which cannot be borrowed", v.Name).Note("%s", fs.strAsText(v)))
 	default:
 		errf(v.Pos, "'%s' is %s, which cannot be borrowed", v.Name, shape(b.ty))
 	}
@@ -1101,7 +1111,7 @@ func kindWord(t Ty) string {
 func (fs *fstate) boundsCheck(pos diag.Pos, arr syntax.Expr, i static.Term, a TyArr, rt *bool) {
 	goal := static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len))
 	fs.proveCheck(goal, pos, "array index may be out of bounds", rt,
-		fmt.Sprintf("'%s' has length %s", exprName(arr), a.Len))
+		fmt.Sprintf("'%s' has length %s", exprName(arr), fs.shownIn(goal, a.Len)))
 }
 
 func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
@@ -1246,12 +1256,24 @@ func (fs *fstate) variantFacts(v *VariantDef, m map[string]static.Term) static.T
 	return static.And(facts...)
 }
 
+// bareVariant reports whether e is a variant of a generic enum without
+// a payload (None), whose type only the context gives.
+func (fs *fstate) bareVariant(e syntax.Expr) bool {
+	v, ok := e.(*syntax.VarE)
+	return ok && fs.c.genVariants[v.Name] != nil && fs.lookupBinding(v.Name) == nil
+}
+
 func (fs *fstate) binary(e *syntax.BinE) Ty {
 	if e.Op == "&&" || e.Op == "||" || e.Op == "==>" {
 		l := fs.wantBool(e.L, fs.infer(e.L))
 		mark := len(fs.hyps)
 		before := len(fs.consumed)
 		assigns := fs.assigns
+		muts := fs.mutables()
+		start := make([]Ty, len(muts))
+		for k, m := range muts {
+			start[k] = m.ty
+		}
 		cond := l
 		if e.Op == "||" {
 			cond = static.Not(l)
@@ -1270,6 +1292,11 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		if fs.assigns != assigns {
 			errf(e.R.Info().Pos, "the right side of '%s' may not run, so it cannot assign to a 'var'", e.Op)
 		}
+		// What a call on the right side writes is written only where the
+		// right side runs; elsewhere the values are the ones from before.
+		for k, m := range muts {
+			m.ty = fs.named(m.name, joinTy(cond, m.ty, start[k]), len(fs.vars))
+		}
 		switch e.Op {
 		case "&&":
 			return TyBool{static.And(l, r)}
@@ -1284,15 +1311,18 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		}
 	}
 	var lt, rt Ty
-	if lit := signedLiteral(e.L); lit && !signedLiteral(e.R) {
+	if lit := signedLiteral(e.L) || fs.bareVariant(e.L); lit && !signedLiteral(e.R) && !fs.bareVariant(e.R) {
 		// A literal takes its type from the other side: 1 + x is a u64
-		// sum when x is (u64.go), and so is 0xcbf2.. ^ x.
+		// sum when x is (u64.go), and so is 0xcbf2.. ^ x; the None of
+		// None == f(x) its option's.
 		rt = fs.placeArg(e.R)
 		lt = fs.inferWant(e.L, wantOf(rt))
 	} else {
 		lt = fs.placeArg(e.L)
 		rec, isRec := lt.(TyRec)
-		if signedLiteral(e.R) || isRec && fs.c.isCStruct(rec.Name) && fs.c.recs.at(rec.Name).Generic != "" && (e.Op == "==" || e.Op == "!=") {
+		rc, isCall := e.R.(*syntax.CallE)
+		built := isCall && fs.c.genVariants[rc.Name] != nil && !isLinear(lt) // f(x) == Ok(3); a linear one is a temporary (placeArg)
+		if signedLiteral(e.R) || fs.bareVariant(e.R) || built || isRec && fs.c.isCStruct(rec.Name) && fs.c.recs.at(rec.Name).Generic != "" && (e.Op == "==" || e.Op == "!=") {
 			rt = fs.inferWant(e.R, wantOf(lt)) // also 'h == slotmap_none()'
 		} else {
 			rt = fs.placeArg(e.R)
@@ -1591,11 +1621,15 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 	saved := fs.scope
 	// Each statement recovers from its own structural error (recover.go),
 	// so the next one is still checked.
+	outer := fs.lastBirth()
+	defer func() { fs.born(outer.line, outer.when) }()
 	for _, s := range e.Stmts {
+		fs.born(s.StmtPos().Line, bornAt)
 		fs.recovering(&syntax.BlockE{Stmts: []syntax.Stmt{s}}, boundBy(s), func() { fs.stmt(s) })
 	}
 	var t Ty = TyUnit{}
 	if e.Result != nil {
+		fs.born(e.Result.Info().Pos.Line, bornAt)
 		if !fs.recovering(e.Result, nil, func() { t = fs.inferExpect(e.Result, want) }) {
 			t = TyErr{}
 		}
@@ -2083,5 +2117,8 @@ func (fs *fstate) borrowNote(e *diag.Error, b *binding) {
 		e.Note("'%s' is a part of a borrowed value (bound by a borrowed 'match' or a 'for' over a list): you may read it, but its owner keeps it", b.name)
 	default:
 		e.Note("'%s' is a '&' parameter: you may read it, but the caller still owns it", b.name)
+		if how := fs.ownInstead(b); how != "" {
+			e.Note("%s", how)
+		}
 	}
 }

@@ -624,8 +624,8 @@ fn main() {
   invariant, `decreases` or `assert`, as `cur.n` does for a list (give
   fields and indices different names: an `assert` reads a field of the
   same name instead). At run time it is an error ("'v.n' is
-  an index of 'v': it exists only in proofs"); read a field or call a
-  function such as `vec_len(v)` instead.
+  an index of 'v': it exists only in proofs"), whose note names the
+  field or function that gives it, such as `vec_len(v)`.
 - A loop that reassigns a record `var` forgets its indices and the
   contents of its arrays at the loop head, keeping only the type's
   invariant and the loop's. One that only writes through its fields

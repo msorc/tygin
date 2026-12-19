@@ -936,8 +936,8 @@ func (g *gen) arrDropAt(el *syntax.RType, x string, depth int) string {
 		drop = fmt.Sprintf("tl_dyn_drop(%s);", elt)
 	case el.Kind == syntax.RFn && el.Name != "":
 		drop = fmt.Sprintf("tl_fn_drop(%s);", elt)
-	case el.Kind == syntax.RTup && !g.copyable(el): // each linear part
-		drop = strings.TrimPrefix(g.tupDropAt(el, elt, depth), " ")
+	case el.Kind == syntax.RTup && !g.copyable(el): // each linear part, in one statement
+		drop = "{" + g.tupDropAt(el, elt, depth) + " }"
 	default:
 		return fmt.Sprintf(" free(%s.data);", x) // copyable elements
 	}
@@ -1599,27 +1599,21 @@ func (g *gen) spawnExpr(e *syntax.CallE) string {
 
 // msgDrop names the C function a channel calls to free a message that
 // nobody can receive any more (buffered when the channel goes, or sent
-// after its receiver closed), or "NULL" for scalar messages. Records and
-// linear enums get a wrapper around their drop function, emitted once
+// after its receiver closed), or "NULL" for scalar messages. Records,
+// linear enums and tuples get a wrapper around what frees them, emitted once
 // with the spawn trampolines (after the drop prototypes).
 func (g *gen) msgDrop(msg *syntax.RType) string {
-	var drop string
-	switch {
-	case msg.Kind == syntax.RArr:
+	if msg.Kind == syntax.RArr {
 		return "tlrt_drop_arr"
-	case msg.Kind == syntax.RRec:
-		drop = "tl_drop_rec_" + cid(msg.Name)
-	case msg.Kind == syntax.REnum && g.boxed[msg.Name]:
-		drop = "tl_drop_" + cid(msg.Name)
-	case msg.Kind == syntax.RFn && msg.Name != "":
-		drop = "tl_fn_drop"
-	default:
+	}
+	drop := g.dropRT(msg, fmt.Sprintf("(*(%s *)m)", g.ctype(msg)))
+	if drop == "" {
 		return "NULL"
 	}
 	name := "tlrt_dropmsg_" + mangle(msg)
 	if !g.tuples[name] {
 		g.tuples[name] = true
-		fmt.Fprintf(&g.spawns, "static void %s(void *m) { %s(*(%s *)m); }\n", name, drop, g.ctype(msg))
+		fmt.Fprintf(&g.spawns, "static void %s(void *m) {%s }\n", name, drop)
 	}
 	return name
 }

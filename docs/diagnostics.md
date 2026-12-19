@@ -19,6 +19,7 @@ error: precondition of 'get' may not hold
 | `error:` | What could not be shown |
 | `=` notes | The rule involved, often with a suggested fix |
 | `cannot prove:` | The exact goal sent to the solver, with your names substituted, printed as Tygin source |
+| `that is:` | The goal with the spec fns it calls written out, when that is short |
 | `counterexample:` | Values that satisfy everything known but break the goal. Enum indices print as variant names |
 | "the solver gave up without a counterexample" | Z3 cannot decide the goal (nonlinear arithmetic, quantifiers, a spec fn of a slice); add an `assert` or a lemma |
 | "the solver ran out of time (5s)" | the goal may hold but is too hard as stated: `assert` intermediate facts, move the hard step into a lemma, guard `forall`s by their range |
@@ -30,7 +31,10 @@ error: precondition of 'get' may not hold
 Goals and facts print the way you would write them: `/` and `%` as
 written (the solver sees C's truncating division spelled out), only the
 parentheses precedence needs, a join of two paths as `if c { a } else {
-b }`, and the variant of an indexed enum like the test `l != Nil`.
+b }`, and the variant of an indexed enum like the test `l != Nil`. A
+spec fn's call prints as the call (`sorted(a, n)`). A note longer than
+about 1,000 characters is cut, with `... [cut here: N characters in all]`
+at the end.
 
 Names in a goal are yours. An index the checker introduced is shown
 through what it belongs to: `cur.n` for a list `var`, `len(a)` for an
@@ -39,11 +43,29 @@ int, tail: list(m)) where n == m + 1`) the field that carries it, named
 as your `match` binds it:
 
 ```
-error: the loop invariant may not be preserved by the loop body
-  = it must hold again at the end of every iteration
-  = cannot prove: t.n + 1 == n
-  = counterexample: t.n = 0, n = 2
+error: precondition of 'first' may not hold
+  = 'first' (line 9) requires n > 0
+  = cannot prove: t.n > 0
+  = counterexample: t.n = 0
 ```
+
+When a goal speaks of two values that one name had, the earlier ones are
+numbered, in the goal and in the counterexample, and a note says where
+each comes from (here `b` is replaced on lines 17 and 22):
+
+```
+error: assertion may not hold
+  --> tests/fail/goal_versions.tgn:24:10
+   |
+24 |   assert b.n > 3;
+   |          ^
+  = cannot prove: (if x { b.n#1 + 1 } else { b.n#2 }) > 3
+  = 'b.n' stands for more than one value here: b.n#1 is the value after line 17, b.n#2 is the value after line 22
+  = counterexample: b.n#1 = 0, b.n#2 = 0, x = true
+```
+
+`b.n#1` is only a way to print it. To speak of an earlier value in the
+program, name it there: `ghost let before = b.n;`.
 
 When no field carries the index itself (`rest: pairs(m + 1)`), it keeps
 its declared name and a note says what it is: `'m' is the index of that
@@ -143,7 +165,9 @@ error: cannot show this loop terminates
 ```
 
 A measure that grows (`decreases i` in a loop counting up) gets a note
-to use the distance left, like `n - i`. At a recursive call the note
+to use the distance left. When the loop's condition gives a measure that
+the checker can prove, the note states it: `a measure that works here:
+'decreases n - i'`. At a recursive call the note
 compares the measure on entry with its value for the call (`the measure
 n is 1 on entry and still 1 for this call`).
 

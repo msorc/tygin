@@ -18,6 +18,10 @@ error: array index may be out of bounds
   all; they are written for you.
 - `cannot prove:` the goal, with your names. `len(a)` is an array's
   length, `cur.n` a list var's index, `t.n` the index of a matched tail.
+- `that is:` the same goal with its spec fns written out, when short.
+- `x#1` in a goal or counterexample is an earlier value of `x`; a note
+  says from which line or loop iteration. It is not syntax: to state
+  facts about it, write `ghost let before = x;` at that place.
 - `counterexample:` values that satisfy every fact the checker has but
   break the goal. Ask "why does the checker think this is possible?"
   The answer is usually a missing `requires`, a missing `ensures` on a
@@ -86,7 +90,7 @@ error: array index may be out of bounds
 | `'f' is not opaque` | `reveal` of a plain spec fn | Its body is already known; drop the `reveal` or make it `opaque` |
 | `the loop invariant may not hold when the loop starts` | Initial values violate it | Fix initial values or the invariant (e.g. `i = 1` vs `0 <= i <= n` with `n = 0`) |
 | `the loop invariant may not be preserved by the loop body` | Some iteration breaks it (in a `for`, the note "the next iteration has 'i' one larger" means it is proved for `i + 1`) | The counterexample is one iteration's start state; strengthen the invariant with what makes the step work, or fix the body (e.g. `read_byte() % 10` can be `-1`) |
-| `cannot show this loop terminates` | The `decreases` measure does not shrink on some path; notes name the path (`on the path where ...`, `at the 'continue' on line 5`) | Change the counter on that path, or `break`. Counting up: `decreases n - i` |
+| `cannot show this loop terminates` | The `decreases` measure does not shrink on some path; notes name the path (`on the path where ...`, `at the 'continue' on line 5`) | Change the counter on that path, or `break`. Counting up: `decreases n - i`; a note `a measure that works here: 'decreases ...'` is proved, so paste it |
 | `cannot show this recursive call terminates` | The call's measure is not smaller (`the measure n is 1 on entry and still 1 for this call`) | Recurse on smaller arguments; a `nat` or `n: nat` index gives `>= 0` |
 | `'g' needs a 'decreases' clause: it is mutually recursive with 'f', and 'f' has one` | In a call cycle all or none have measures | Add `decreases` to all |
 | `lemma 'a' is declared later; lemmas may only use earlier lemmas` | Lemma order matters (functions may be in any order) | Move the called lemma above the caller |
@@ -125,7 +129,7 @@ error: array index may be out of bounds
 | `'a' is used up in the 'then' branch but not in the 'else' branch` (also `in the 'X' arm but not in the 'Y' arm`) | Branches consume different linear values | Use it up in every branch (or in none, and after the `if`) |
 | `'a' is both moved and borrowed in this call` | Same value passed by value and by `&` | Pass it once |
 | `'a' and 'a' overlap, and 'f' may write 'a'` | Aliased arguments to a writing callee | Pass disjoint arrays/fields |
-| `cannot move borrowed array 'a'` / `cannot move borrowed list 't'` | A `&` parameter (or a part of a borrowed match) used by value | Return a copy, take ownership in the signature, or only read it |
+| `cannot move borrowed array 'a'` / `cannot move borrowed list 't'` | A `&` parameter (or a part of a borrowed match) used by value | Return a copy (`slice(a, 0, len(a))`), take ownership in the signature (`a: arr(int, n)`, no `&`), or only read it |
 | `cannot move the field 'b.items' out of 'b': reading a field only borrows it` | `let x = b.items;`, `free(b.items)`, returning a field | Use in place, or `let bag { items } = b;` inside `impl bag` |
 | `cannot move an element out of the array 'a'` | `a[i]` of a linear enum used by value | `match a[i]` to look; `replace(a, i, Empty)` to take it |
 | `this slot result is dropped and would leak` | `replace(...)` result ignored | `free(replace(...))` or `match replace(...) { ... }` |
@@ -205,7 +209,7 @@ error: array index may be out of bounds
 | a counterexample value with `~` (`x = ~0.333`) | The checker picked a real that is not a double; rounding is known only by bounds, so the goal may hold | Strengthen the contract, or test at run time |
 | `a 'var' holds an int, bool, str, enum, array or record, not sender[int]` | Channel endpoints cannot be `var`s | Pass the endpoint along, or rebind with `let` |
 | `assigning to 'v' would leak the vec[int] it holds` | A record `var` reassigned while it still holds one | Use the old one up in the new value: `v = vec_push(v, x);`, or `free(v)` first |
-| `'v.n' is an index of 'v': it exists only in proofs` | A record's index used at run time | `vec_len(v)` (or another function/field that gives it); `v.n` is for invariants and `assert` |
+| `'v.n' is an index of 'v': it exists only in proofs` | A record's index used at run time | Write the field or function its note names (`vec_len(v)`); `v.n` is for invariants and `assert` |
 | `arr_new cannot fill an array with box: one value cannot fill every slot` | `arr_new(n, mk())` for a record or text | `var a = arr_empty[T = box](n);` then `a = arr_push(a, mk());` |
 | `cannot move an element out of the array` | `let x = a[i];` on an array of records, texts or linear enums | read in place (`a[i].f`, `f(a[i])` for a `&` param), or `replace(a, i, v)` / `arr_pop(a)` to own it |
 | `... is inside the array element 'a[i]', which a call cannot change through a field` | `replace(a[i].items, k, v)` on an array inside an element | take the element out with `replace(a, i, ..)`, change it and put it back |

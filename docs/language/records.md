@@ -325,8 +325,9 @@ The rules:
   whatever the type arguments) are tracked like any other:
   `h.s.items[0] = 1` is a write, and the outer record's invariant may
   speak about `m.keys`.
-- **What cannot change is kept.** The length of an `arr(int)` field
-  (written without one) and the arrays inside an enum held by a field
+- **What cannot change is kept.** The length of an `arr(int)` or
+  `text` field (written without one; `slice(u.host, 0, len(u.host))` is
+  proved, and a contract may say `len(u.host)`) and the arrays inside an enum held by a field
   (`p: parcel`, see [Arrays in payloads](enums.md#arrays-in-payloads))
   are part of the record's value too. Writes and calls leave them as
   they were, so a `match` on `s.p` knows what was put in when `s` was

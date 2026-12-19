@@ -1,0 +1,74 @@
+// Stress: arrays and messages of tuples with several linear parts,
+// nested. free, a closure's end and a channel nobody receives from must
+// free every part exactly once (ASan finds a leak or a double free).
+import "std/vec"
+
+type pairs {
+  names: (text, text),
+  by: text,
+}
+
+impl pairs {
+  fn mk_pairs() -> pairs {
+    pairs { names: (text_of("x"), text_of("y")), by: text_of("z") }
+  }
+}
+
+enum shape { Empty, Two(p: (text, text), q: text), Many(xs: arr((text, text))) }
+
+fn some_pairs() -> (xs: arr((text, text), n)) {
+  var xs = arr_empty[T = (text, text)](1);
+  xs = arr_push(xs, (text_of("1"), text_of("2")));
+  xs = arr_push(xs, (text_of("3"), text_of("4")));
+  xs
+}
+
+// Messages sent after the receiver closed, and left in the buffer.
+fn worker(tx: sender[(text, (text, arr(int)))]) {
+  send(tx, (text_of("a"), (text_of("b"), arr_new(3, 1))));
+  send(tx, (text_of("c"), (text_of("d"), arr_new(3, 1))));
+  close(tx);
+}
+
+fn main() {
+  let p = some_pairs();
+  println(len(p));
+  free(p);
+
+  var a = arr_empty[T = (pairs, (shape, text), int)](1);
+  a = arr_push(a, (mk_pairs(), (Two((text_of("1"), text_of("2")), text_of("3")), text_of("t")), 3));
+  a = arr_push(a, (mk_pairs(), (Many(some_pairs()), text_of("u")), 4));
+  a = arr_push(a, (mk_pairs(), (Empty, text_of("v")), 5));
+  println(len(a));
+  free(a);
+
+  var v = vec_empty[T = (arr(int), text, option[text])]();
+  v = vec_push(v, (arr_new(3, 1), text_of("2"), Some(text_of("z"))));
+  v = vec_push(v, (arr_new(3, 1), text_of("2"), None));
+  println(vec_len(v));
+  free(v);
+
+  var g = arr_empty[T = arr((text, text))](1);
+  g = arr_push(g, some_pairs());
+  g = arr_push(g, some_pairs());
+  println(len(g));
+  free(g);
+
+  let t = (text_of("qq"), (text_of("w"), arr_new(2, 5)));
+  let f: own fn() -> int = || len(t.0);
+  println(f());
+  free(f);
+
+  let (tx, rx) = channel[T = (text, (text, arr(int)))](1);
+  spawn worker(tx);
+  yield_now();
+  close(rx);
+  let (tx2, rx2) = channel[T = (text, (text, arr(int)))](2);
+  worker_now(tx2);
+  close(rx2);
+}
+
+fn worker_now(tx: sender[(text, (text, arr(int)))]) {
+  send(tx, (text_of("e"), (text_of("f"), arr_new(1, 1))));
+  close(tx);
+}

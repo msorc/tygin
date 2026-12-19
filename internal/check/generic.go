@@ -633,16 +633,14 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			} else if isFn {
 				want = fs.c.fnWantIn(p.Ty.(*syntax.TFn), targs, isTP)
 			} else if n, ok := p.Ty.(*syntax.TNamed); ok && isTP[n.Name] {
-				switch t := targs[n.Name].(type) {
-				case *syntax.TFn, *syntax.TI128:
-					want = fs.c.typeArgWant(t) // keep[T = own fn() -> int](|| ..), vec_push(v, -5)
-				}
+				want = fs.c.typeArgWant(targs[n.Name]) // keep[T = own fn() -> int](|| ..), vec_push(v, -5), vec_push(v, None)
 			} else if ok && len(n.TypeArgs) > 0 && len(n.Args) == 0 {
 				want = fs.c.knownWant(n, d.TypeParams, targs) // has(m, none()), T known from m
 			}
 			x := expect{name: want}
 			if n, ok := p.Ty.(*syntax.TNamed); ok && isTP[n.Name] {
 				x.arg = targs[n.Name] // vec_push(v, default()), T known from v
+				x.parts = fs.c.typeArgParts(targs[n.Name])
 			}
 			tys[i] = argTy(i, ref, copyOK, x)
 			fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)

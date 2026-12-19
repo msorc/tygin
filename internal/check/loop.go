@@ -619,7 +619,11 @@ func (fs *fstate) loopLinear(l *loopCtx, pos diag.Pos) {
 
 func (fs *fstate) while(s *syntax.WhileS) {
 	if fs.ghost && len(s.Decreases) == 0 {
-		errf(s.Pos, "a loop in a lemma needs a 'decreases' clause to show it terminates")
+		e := diag.Errorf(s.Pos, "a loop in a lemma needs a 'decreases' clause to show it terminates")
+		if m := measureFor(s.Cond, s.Body); m != nil { // howto.go
+			e.Note("this loop steps towards its bound: write 'decreases %s'", srcText(m))
+		}
+		throw(e)
 	}
 	cond := func() static.Term {
 		assigns, wrote, consumed := fs.assigns, len(fs.wrote), copyConsumed(fs.consumed)
@@ -637,7 +641,7 @@ func (fs *fstate) while(s *syntax.WhileS) {
 		}
 		return c
 	}
-	fs.loopStmt(cond, s.Invs, s.Decreases, s.Body, nil)
+	fs.loopStmt(s.Cond, cond, s.Invs, s.Decreases, s.Body, nil)
 }
 
 // forCtr is the counter of a 'for' loop: its binding and its range.
@@ -690,12 +694,12 @@ func (fs *fstate) forLoop(s *syntax.ForS) {
 	rb := rangeBounds(s.Var, lo, hi, k, k1, s.Rev)
 	b := fs.bind(s.Var, TyInt{Idx: rb.start}, false, s.VarPos)
 	b.counter = true
-	fs.loopStmt(nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
+	fs.loopStmt(nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
 }
 
-// loopStmt checks a loop: a 'while' (cond evaluates its condition) or a
+// loopStmt checks a loop: a 'while' (cond evaluates its condition src) or a
 // 'for' (ctr is its counter, in scope, bound to lo).
-func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
+func (fs *fstate) loopStmt(src syntax.Expr, cond func() static.Term, invs []syntax.Expr, decs []syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
 	conv := func(e syntax.Expr) static.Term {
 		fs.pure(e)
 		fs.fieldsVisibleIn(e) // fieldvis.go
@@ -715,6 +719,8 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 		fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not hold when the loop starts", entryNotes...)
 	}
 	// 2. Forget what the loop may change, keeping the invariant.
+	line := fs.lastBirth().line
+	fs.born(line, bornLoop)
 	names := map[string]bool{}
 	fs.c.assignedIn(body, names)
 	re := map[string]bool{}
@@ -774,6 +780,12 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	for _, dec := range decs {
 		before = append(before, conv0(dec, fs))
 	}
+	var better syntax.Expr // a measure to suggest if these fail (howto.go)
+	var betterAt static.Term
+	if src != nil && len(decs) > 0 {
+		better = measureFor(src, body)
+		betterAt = fs.tryMeasure(better)
+	}
 	headTy := make([]Ty, len(muts)) // each var at the start of the iteration
 	for k, b := range muts {
 		headTy[k] = b.ty
@@ -811,13 +823,18 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 				after = append(after, conv0(dec, fs))
 				srcs = append(srcs, srcText(dec))
 			}
-			src := tupleText(srcs)
+			measure := tupleText(srcs)
 			fs.proveWhy(lexDecreases(before, after, true), decs[0].Info().Pos,
 				"cannot show this loop terminates",
 				&failure{
-					shown: measureShown(src, len(decs) > 1),
+					shown: measureShown(measure, len(decs) > 1),
 					explain: func(model map[string]string) []string {
-						return fs.whyNoProgress(l, decs, src, cont, before, after, headTy, model)
+						notes := fs.whyNoProgress(l, decs, measure, cont, before, after, headTy, model)
+						if now := fs.tryMeasure(better); betterAt != nil && now != nil &&
+							fs.cheaplyValid(lexDecreases([]static.Term{betterAt}, []static.Term{now}, true), decs[0].Info().Pos, "") {
+							return append(notes, fmt.Sprintf("a measure that works here: 'decreases %s'", srcText(better)))
+						}
+						return notes
 					},
 				},
 				"each iteration must keep the 'decreases' measure >= 0 and make it smaller"+lexHint(len(decs) > 1)+at)
@@ -851,6 +868,7 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 		fs.assume(done)
 		return
 	}
+	fs.born(line, bornAfter)
 	// 'exit' says how the loop ended: 0 normally, i at the i-th break.
 	exit := fs.fresh("exit", static.SInt)
 	k := int64(len(l.exits))

@@ -1,0 +1,42 @@
+// Arrays of tuples with several linear parts: freeing them once made C
+// that did not compile (tests/stress/tuple_drops.tgn looks for leaks).
+import "std/vec"
+
+test fn pairs_of_texts() {
+  var v = vec_empty[T = (text, text)]();
+  v = vec_push(v, (text_of("a"), text_of("b")));
+  v = vec_push(v, (text_of("cc"), text_of("d")));
+  expect(vec_len(v) == 2);
+  free(v);
+}
+
+test fn nested() {
+  var a = arr_empty[T = (text, (text, int, option[text]), arr(int))](1);
+  a = arr_push(a, (text_of("a"), (text_of("b"), 7, None), arr_new(2, 1)));
+  expect(a[0].1.1 == 7);
+  free(a);
+}
+
+// A 'None' takes its type from a known T and from the other side of '=='.
+fn small(x: int) -> option[int] {
+  if x > 3 { None } else { Some(x) }
+}
+
+fn checked_small(x: int) -> result[int, int] {
+  if x > 3 { Err(x) } else { Ok(x) }
+}
+
+test fn bare_variants() {
+  expect(small(9) == None);
+  expect(None != small(1));
+  expect(small(2) == Some(2));
+  expect(checked_small(2) == Ok(2));
+  var v = vec_empty[T = option[int]]();
+  v = vec_push(v, None);
+  v = vec_push(v, if small(1) == None { None } else { Some(1) });
+  expect(vec_get(v, 0) == None);
+  free(v);
+  var w = vec_empty[T = (option[text], int)]();
+  w = vec_push(w, (None, 1));
+  free(w);
+}

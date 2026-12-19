@@ -1,4 +1,4 @@
-// expect: cannot prove: !hashmap_get_or(...)
+// expect: cannot prove: !v
 // A hash map with bool values states them: key 3 was set to true.
 import "std/hashmap"
 

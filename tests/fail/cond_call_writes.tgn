@@ -1,0 +1,17 @@
+// expect: cannot prove: (if p { g.level } else { old(g.level) }) == 3
+// The right side of '&&' may run: what the call writes is not as before.
+type gauge { level: int }
+
+fn bump(g: &gauge) -> int {
+  g.level = 7;
+  5
+}
+
+fn f(g: &gauge, p: bool) requires g.level == 3 {
+  if p && bump(g) > 0 {
+    println("bumped");
+  }
+  assert g.level == 3;
+}
+
+fn main() {}

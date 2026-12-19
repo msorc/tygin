@@ -62,7 +62,13 @@ func (fs *fstate) inferTy(e syntax.Expr, t Ty) Ty { return fs.inferExpect(e, wan
 
 // wantElem expects an element of an array.
 func (fs *fstate) wantElem(el Elem) expect {
-	return expect{name: elemWant(el), ty: func() Ty { return fs.elemValue(el, "") }}
+	x := expect{name: elemWant(el), ty: func() Ty { return fs.elemValue(el, "") }}
+	if el.Kind == syntax.RTup {
+		for _, p := range tupParts(el) { // arr_push(a, (None, 1))
+			x.parts = append(x.parts, fs.wantElem(p))
+		}
+	}
+	return x
 }
 
 // annotTy is the type an annotation names, for a 'todo' bound with it.

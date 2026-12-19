@@ -269,6 +269,7 @@ error: cannot move borrowed array 'b'
 8 |   free(b);
   |        ^
   = 'b' is a '&' parameter: you may read it, but the caller still owns it
+  = for an owned copy write slice(b, 0, len(b)); to take it over from the caller, declare 'b: arr(int, n)' without the '&'
 
 error: 'batch' was already used up at line 17:22
   --> own.tgn:18:11

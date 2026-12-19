@@ -1,4 +1,4 @@
-// expect: cannot prove: trues(f, n) == trues(before, n)
+// expect: cannot prove: bperm(f, before, n)
 // Setting a flag is not a permutation: the count of trues changes.
 import "std/mset"
 

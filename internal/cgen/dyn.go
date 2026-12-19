@@ -44,6 +44,8 @@ func (g *gen) dropRT(t *syntax.RType, x string) string {
 		if t.Name != "" { // a linear function value
 			return fmt.Sprintf(" tl_fn_drop(%s);", x)
 		}
+	case syntax.RTup:
+		return g.tupDropAt(t, x, 0)
 	}
 	return ""
 }

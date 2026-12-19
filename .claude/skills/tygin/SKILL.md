@@ -333,7 +333,7 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `cannot show this loop terminates` | Change the counter on every path that continues, or `break` on that path |
 | `array 'a' is never freed`, `list 'l' is never used up`, `channel endpoint ... is never closed`, `file 'f' is never closed`, `conn 'c' is never closed` | Use it up on every path: `free(a)`, `close(tx)`, `close_file(f)`, `close_conn(c)`, return it, or pass it by value |
 | `'a' was already used up` | It was moved (passed by value, sent, matched, freed). Borrow instead: make the callee take `&arr(...)`/`&T` |
-| `this temporary text would be leaked` | An argument to a borrowing parameter must be a name: `let s = text_of("x"); f(s); free(s);` |
+| `this temporary text would be leaked` | An argument to a borrowing parameter must be a name: `let s = text_of("x"); f(s); free(s);` (the note gives the lines) |
 | `only functions inside 'impl T' can create a T` | Build and destructure records only in `impl T { }` functions; elsewhere read fields (`r.f`, a borrow) and call impl functions |
 | `cannot move the field` | `let x = r.f;` would move it; use it in place (`r.f[i]`, pass `r.f` to a `&` param) or take the record apart inside its impl |
 | `arr_new cannot fill an array with order: one value cannot fill every slot` | Records and texts start empty and grow: `var a = arr_empty[T = order](n); a = arr_push(a, x);` (or `vec_empty[T = order]()`) |

@@ -1,0 +1,80 @@
+// A call that writes a record on the right of '&&' or '||': where it did
+// not run the record is as before, and its invariant holds either way.
+type gauge requires 0 <= level && level <= 10 {
+  level: int,
+}
+
+impl gauge {
+  fn gauge_new(x: int) -> (g: gauge)
+    requires 0 <= x && x <= 10
+    ensures g.level == x
+  {
+    gauge { level: x }
+  }
+}
+
+fn bump(g: &gauge) -> (r: int) ensures r > 0 ==> g.level == 7 {
+  g.level = 7;
+  5
+}
+
+fn on_and(g: &gauge, p: bool) {
+  if p && bump(g) > 0 {
+    g.level = 1;
+  }
+  assert g.level <= 10;
+}
+
+fn on_or(g: &gauge, p: bool) -> bool requires g.level == 3 {
+  let k = p || bump(g) > 0;
+  if p {
+    assert g.level == 3;
+  } else if k {
+    assert g.level == 7;
+  }
+  k
+}
+
+fn in_arm(g: &gauge, p: option[int]) {
+  match p {
+    Some(v) => if v > 2 && bump(g) > 3 {
+      g.level = 2;
+    },
+    None => {}
+  }
+  assert 0 <= g.level;
+}
+
+// Nested: the array a call fills keeps its contents where it did not run.
+fn fill7(a: &arr(int, n)) -> bool
+  ensures forall k :: 0 <= k && k < n ==> a[k] == 7
+{
+  for i in 0..len(a)
+    invariant forall k :: 0 <= k && k < i ==> a[k] == 7
+  {
+    a[i] = 7;
+  }
+  true
+}
+
+fn arrays(a: &arr(int, n), p: bool, q: bool) requires n > 0 && a[0] == 1 {
+  let k = p && (q || fill7(a));
+  assert a[0] == 1 || a[0] == 7;
+  assert !p ==> a[0] == 1;
+  assert k && !q ==> a[0] == 7;
+}
+
+test fn runs() {
+  let g = gauge_new(3);
+  on_and(g, false);
+  expect(g.level == 3);
+  on_and(g, true);
+  expect(g.level == 1);
+  in_arm(g, Some(3));
+  expect(g.level == 2);
+  free(g);
+  let a = arr_new(2, 1);
+  arrays(a, true, false);
+  expect(a[0] == 7);
+  free(a);
+}

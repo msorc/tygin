@@ -597,6 +597,8 @@ type fstate struct {
 	early diag.Pos
 	// refilled is where each var array last got a new array.
 	refilled map[*binding]diag.Pos
+	// births say where the variables in vars were made (goal.go).
+	births []birth
 	// errs are the errors so far. A failed proof obligation was assumed
 	// afterwards, so later errors hold "if the earlier ones are fixed";
 	// after a structural error checking went on from a poisoned state
@@ -902,6 +904,10 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	if fs.dependsOnPoison(goal) {
 		return false // about a value whose checking failed: not meaningful
 	}
+	ren, versions := fs.apart(goal) // goal.go
+	if len(ren) > 0 {
+		goal = static.Subst(goal, ren)
+	}
 	e := diag.Errorf(pos, "%s", msg)
 	e.Warning, e.Overflow = fs.warning, fs.warning
 	for _, n := range notes {
@@ -912,6 +918,12 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 			e.SetGoal(why.shown)
 		} else {
 			e.SetGoal(goal.String())
+			if n := openedNote(goal); n != "" {
+				e.Note("%s", n)
+			}
+		}
+		for _, n := range versions {
+			e.Note("%s", n)
 		}
 		for _, n := range fs.explainNotes(goal) {
 			e.Note("%s", n)
@@ -957,6 +969,13 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	}
 	if n := gradualNote(fs.sig.Decl); n != "" {
 		e.Note("%s", n)
+	}
+	e.Goal = shorten(e.Goal)
+	for i, n := range e.Notes {
+		e.Notes[i] = shorten(n)
+	}
+	for i, v := range e.Counterexample {
+		e.Counterexample[i].Value = shorten(v.Value)
 	}
 	// Report it, assume it, and go on: the rest of the body is checked
 	// as if this obligation held, which finds the next independent error.

@@ -1,0 +1,42 @@
+// The length of a text field is fixed for the record's value, like that
+// of an 'arr(int)' field: two reads agree and contracts name it.
+type url {
+  host: text,
+  port: int,
+  path: (text, int),
+}
+
+impl url {
+  fn url_new(h: text(n)) -> (u: url) ensures len(u.host) == n {
+    url { host: h, port: 80, path: (text_of("/x"), 1) }
+  }
+}
+
+fn host_of(u: &url) -> text = slice(u.host, 0, len(u.host))
+
+fn path_of(u: &url) -> text = slice(u.path.0, 0, len(u.path.0))
+
+fn set_port(u: &url) {
+  u.port = 81;
+}
+
+fn third(u: &url) -> int {
+  if len(u.host) > 2 {
+    set_port(u);
+    byte_at(u.host, 2)
+  } else {
+    -1
+  }
+}
+
+test fn copies() {
+  let u = url_new(text_of("abc"));
+  assert len(u.host) == 3;
+  expect(third(u) == 99);
+  let h = host_of(u);
+  let p = path_of(u);
+  expect(len(h) == 3 && len(p) == 2);
+  free(h);
+  free(p);
+  free(u);
+}

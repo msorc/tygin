@@ -585,6 +585,20 @@ func (c *checker) typeArgWant(t syntax.TypeExpr) string {
 	return ""
 }
 
+// typeArgParts is what the parts of a known type argument t expect, if
+// it is a tuple: the None of vec_push(v, (None, 1)).
+func (c *checker) typeArgParts(t syntax.TypeExpr) []expect {
+	tup, ok := t.(*syntax.TTuple)
+	if !ok {
+		return nil
+	}
+	out := make([]expect, len(tup.Elems))
+	for i, e := range tup.Elems {
+		out[i] = expect{name: c.typeArgWant(e), arg: e, parts: c.typeArgParts(e)}
+	}
+	return out
+}
+
 // genericVariant builds a variant of a generic enum: Some(5) finds
 // T = int from the payload; None needs the expected type (fs.want, from
 // an annotation, a parameter, a result type, ...) or None[T = int].

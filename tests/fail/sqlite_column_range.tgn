@@ -1,4 +1,4 @@
-// expect: cannot prove: 2 < o.value.cols
+// expect: cannot prove: 2 < q.cols
 import "std/sqlite"
 
 fn f(db: &sql_db(d)) -> result[int, sql_error] {

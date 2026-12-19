@@ -248,7 +248,7 @@ func (fs *fstate) forList(s *syntax.ForS) {
 	if hiddenIndex(s.Var) {
 		rb.startNote = "when the loop starts no element has been walked yet"
 	}
-	fs.loopStmt(nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
+	fs.loopStmt(nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
 	// The body is a statement of the checker's 'match' arm: say here
 	// what loopStmt says of other loop bodies.
 	arm := s.Body.Result.(*syntax.MatchE).Arms[1].Body.(*syntax.BlockE)

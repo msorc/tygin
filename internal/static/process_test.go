@@ -54,7 +54,7 @@ if test -f "$ASKED"; then echo unsat; else touch "$ASKED"; echo `+result+`; fi`)
 				if i == 0 && result == "unknown" {
 					want = Unknown
 				}
-				if got, _, err := s.answer("", nil, false); err != nil || got != want {
+				if got, _, err := s.answer("", nil, limit{}); err != nil || got != want {
 					t.Fatalf("attempt %d: %v, %v", i, got, err)
 				}
 			}
@@ -75,7 +75,7 @@ if test -f "$ASKED"; then echo unsat; else touch "$ASKED"; echo `+result+`; fi`)
 				want = Unknown
 			}
 			for i := 0; i < 2; i++ {
-				if got, _, err := s.answer("", nil, false); err != nil || got != want {
+				if got, _, err := s.answer("", nil, limit{}); err != nil || got != want {
 					t.Fatalf("attempt %d: %v, %v", i, got, err)
 				}
 			}
@@ -111,11 +111,11 @@ func TestCanceledNotCached(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	s.ctx = ctx
-	if got, _, err := s.answer("", nil, false); err != nil || got != Canceled {
+	if got, _, err := s.answer("", nil, limit{}); err != nil || got != Canceled {
 		t.Fatalf("canceled: %v, %v", got, err)
 	}
 	s.ctx = live
-	if got, _, err := s.answer("", nil, false); err != nil || got != Valid {
+	if got, _, err := s.answer("", nil, limit{}); err != nil || got != Valid {
 		t.Fatalf("after cancel: %v, %v", got, err)
 	}
 	if s.Queries() != 1 {

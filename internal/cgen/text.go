@@ -294,11 +294,10 @@ static int tl_tls_accepted(tl_file *c, void *ctx);
 static void tl_tls_close(tl_file *f);
 #endif
 
-static size_t tl_text_cap(int64_t n) {
-	size_t c = 16;
+/* The smallest power of two above n, at least 16. */
+static inline size_t tl_text_cap(int64_t n) {
 	if (n < 0 || n > INT64_MAX / 2) tl_bytes(SIZE_MAX, 2);
-	while (c < (size_t)n + 1) c *= 2;
-	return c;
+	return n < 16 ? 16 : (size_t)1 << (64 - __builtin_clzll((uint64_t)n));
 }
 static tl_text tl_text_new(int64_t n) {
 	tl_text t = { n, malloc(tl_text_cap(n)) };
@@ -350,10 +349,14 @@ static tl_text tl_fmt_put(tl_text t, const void *s, int64_t n, int64_t width, in
 	if (left && pad) memset(t.data + at + n, ' ', (size_t)pad);
 	return t;
 }
-static tl_text tl_append_byte(tl_text a, int64_t b) {
+/* The buffer is full only when the byte and its 0 would pass a power of
+   two from 16 on: n + 1 is then tl_text_cap(n). */
+static inline tl_text tl_append_byte(tl_text a, int64_t b) {
 	int64_t n = a.len;
-	a = tl_text_grow(a, n + 1);
+	if (n >= 15 && (n & (n + 1)) == 0) a = tl_text_grow(a, n + 1);
 	a.data[n] = (uint8_t)b;
+	a.data[n + 1] = 0;
+	a.len = n + 1;
 	return a;
 }
 static tl_text tl_slice(tl_text t, int64_t i, int64_t j) { return tl_text_bytes(t.data + i, j - i); }

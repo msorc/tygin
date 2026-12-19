@@ -1,0 +1,17 @@
+// expect: cannot prove: 4 < q.n
+// The length is named after the local, not after 'find's result.
+type row(n) { cells: arr(int, n) }
+
+fn find(x: int) -> option[row] = None
+
+fn f() {
+  match find(1) {
+    Some(q) => {
+      println(q.cells[4]);
+      free(q);
+    },
+    None => {}
+  }
+}
+
+fn main() {}

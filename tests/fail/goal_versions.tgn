@@ -1,0 +1,28 @@
+// expect: cannot prove: (if x { b.n#1 + 1 } else { b.n#2 }) > 3
+// Two values of one name in a goal print apart.
+type bag(n) { xs: arr(int, n) }
+
+impl bag {
+  fn more(b: bag(n)) -> bag(n + 1) {
+    let bag { xs } = b;
+    bag { xs: arr_push(xs, 1) }
+  }
+
+  fn bag_new() -> (b: bag(m)) {
+    bag { xs: arr_new(2, 0) }
+  }
+}
+
+fn f(x: bool) {
+  var b = bag_new();
+  if x {
+    b = more(b);
+  } else {
+    free(b);
+    b = bag_new();
+  }
+  assert b.n > 3;
+  free(b);
+}
+
+fn main() {}

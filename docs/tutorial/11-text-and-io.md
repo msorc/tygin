@@ -538,6 +538,8 @@ error: this temporary text would be leaked; bind it with 'let' first
    |
 35 |   let url = concat(text_of("/posts/"), s);
    |                    ^
+  = it is only borrowed here, so nothing would free it
+  = write 'let tmp = text_of("/posts/");' before this statement, use 'tmp' here, and 'free(tmp);' after its last use (a result needed later is bound before that: 'let r = ...; free(tmp); r')
 ```
 
 `concat` borrows its arguments, so the new text from `text_of` would
@@ -551,9 +553,9 @@ error: slice bounds may be out of range
    |
 38 |   let year = slice(s, len(s) - 4, len(s));
    |              ^
-  = slice(t, i, j) needs 0 <= i <= j <= len(t); 's' has length r
-  = cannot prove: 0 <= r - 4 && r - 4 <= r && r <= r
-  = counterexample: r = 0
+  = slice(t, i, j) needs 0 <= i <= j <= len(t); 's' has length len(s)
+  = cannot prove: 0 <= len(s) - 4 && len(s) - 4 <= len(s) && len(s) <= len(s)
+  = counterexample: len(s) = 0
 ```
 
 The slug may be shorter than 4 bytes. Test `len(s) >= 4` first.

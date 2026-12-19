@@ -444,7 +444,9 @@ Declaring your own, as above, replaces the built-in one.
   payload: `Some(3)` is an `option[int]`. When the payload doesn't
   determine them, as with `None`, they come from the expected type:
   - an annotation (`let x: option[int] = None`);
-  - the parameter it is passed to;
+  - the parameter it is passed to, or the element type of the array or
+    collection (`v = vec_push(v, None)`), also inside a tuple;
+  - the other side of `==` or `!=` (`find(x) == None`);
   - the function's result type;
   - the `var` it is assigned to;
   - an enclosing constructor (`Some(None)` passed as an

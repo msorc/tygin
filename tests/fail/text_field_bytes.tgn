@@ -1,0 +1,6 @@
+// expect: the contents of 'u.host' are not tracked
+type url { host: text }
+
+fn f(u: &url) requires len(u.host) > 0 && u.host[0] == 47 {}
+
+fn main() {}

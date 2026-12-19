@@ -1,0 +1,6 @@
+// expect: cannot prove: 0 <= len(v.host) && len(v.host) <= len(u.host)
+type url { host: text }
+
+fn f(u: &url, v: &url) -> text = slice(u.host, 0, len(v.host))
+
+fn main() {}

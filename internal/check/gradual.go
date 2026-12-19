@@ -40,17 +40,13 @@ func init() {
 
 // proveCheck proves a goal that a runtime test can stand for: in a
 // checked or trusted fn (outside erased code), a goal the solver cannot
-// prove sets *flag, so the C code tests it, and is then assumed.
+// prove with little work sets *flag, so the C code tests it, and is then assumed.
 // Elsewhere it is fs.prove.
 func (fs *fstate) proveCheck(goal static.Term, pos diag.Pos, msg string, flag *bool, notes ...string) bool {
 	if !fs.checked || fs.ghost || fs.erased > 0 {
 		return fs.prove(goal, pos, msg, notes...)
 	}
-	r, _, err := fs.solve(goal, pos, msg) // stability.go
-	if err != nil {
-		throw(diag.Errorf(pos, "SMT solver error: %v", err))
-	}
-	if r == static.Valid {
+	if fs.cheaplyValid(goal, pos, msg) { // stability.go
 		return true
 	}
 	*flag = true

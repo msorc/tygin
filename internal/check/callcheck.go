@@ -48,13 +48,13 @@ func (fs *fstate) proveReq(e *syntax.CallE, callee *Sig, h, sub static.Term, m m
 		fs.prove(sub, e.Pos, msg, note)
 		return
 	}
-	if fs.solvedValid(sub, e.Pos, msg) {
+	if fs.cheaplyValid(sub, e.Pos, msg) {
 		return
 	}
 	conj := termConjuncts(h)
 	for _, c := range conj {
 		sc := static.Subst(c, m)
-		if len(conj) > 1 && fs.solvedValid(sc, e.Pos, msg) {
+		if len(conj) > 1 && fs.cheaplyValid(sc, e.Pos, msg) {
 			continue
 		}
 		n := note
@@ -73,15 +73,6 @@ func (fs *fstate) proveReq(e *syntax.CallE, callee *Sig, h, sub static.Term, m m
 		addReqCheck(e, syntax.ReqCheck{Cond: ct, Pos: e.Pos, Msg: rmsg})
 		fs.assume(sc) // the program stops when the test fails
 	}
-}
-
-// solvedValid reports whether the solver proves goal (nothing is recorded).
-func (fs *fstate) solvedValid(goal static.Term, pos diag.Pos, msg string) bool {
-	r, _, err := fs.solve(goal, pos, msg) // stability.go
-	if err != nil {
-		throw(diag.Errorf(pos, "SMT solver error: %v", err))
-	}
-	return r == static.Valid
 }
 
 // addReqCheck adds a test to a call once (a call may be checked more
@@ -115,7 +106,7 @@ func (fs *fstate) builtinCheck(e *syntax.CallE, goal static.Term, pos diag.Pos, 
 		fs.prove(goal, pos, msg, notes...)
 		return
 	}
-	if fs.solvedValid(goal, pos, msg) {
+	if fs.cheaplyValid(goal, pos, msg) {
 		return
 	}
 	addReqCheck(e, syntax.ReqCheck{Cond: cond, Pos: pos, Msg: rmsg})

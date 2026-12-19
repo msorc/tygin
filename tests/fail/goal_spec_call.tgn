@@ -1,0 +1,10 @@
+// expect: cannot prove: all_small(a, n - 1)
+spec fn small(x: int) -> bool = 0 <= x && x < 10
+spec fn all_small(a: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> small(a[k])
+
+fn f(a: &arr(int, n)) requires n > 3 {
+  assert all_small(a, n - 1);
+}
+
+fn main() {}

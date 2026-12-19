@@ -1,4 +1,4 @@
-// expect: cannot prove: slotmap_has(...)
+// expect: cannot prove: g
 // A handle whose value was removed is stale: claiming it is still in the
 // map fails with a counterexample.
 import "std/slotmap"

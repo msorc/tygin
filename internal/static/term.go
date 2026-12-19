@@ -3,6 +3,7 @@ package static
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 )
@@ -164,6 +165,7 @@ type BoolC struct{ V bool }
 type App struct {
 	Op   string
 	Args []Term
+	Call *Called // the spec fn call this is the meaning of, if any (called.go)
 }
 
 func (v *Var) Sort() Sort { return v.S }
@@ -262,6 +264,7 @@ type Quant struct {
 	// after rewriting (TriggerOK) is left out, which only lets the
 	// solver choose its own.
 	Triggers [][]Term
+	Call     *Called // as in App
 }
 
 func (*Quant) Sort() Sort { return SBool }
@@ -277,6 +280,9 @@ func (q *Quant) SMT() string {
 	return fmt.Sprintf("(%s (%s) %s)", k, strings.Join(parts, " "), q.patterned(q.Body.SMT()))
 }
 func (q *Quant) String() string {
+	if q.Call != nil {
+		return q.Call.String()
+	}
 	vars, body := q.renamed()
 	parts := make([]string, len(vars))
 	for i, v := range vars {
@@ -471,6 +477,9 @@ const (
 )
 
 func prec(t Term) int {
+	if callOf(t) != nil {
+		return precAtom
+	}
 	if _, ok := t.(*Quant); ok {
 		return precOpen
 	}
@@ -522,6 +531,9 @@ func prec(t Term) int {
 }
 
 func (a *App) String() string {
+	if a.Call != nil {
+		return a.Call.String()
+	}
 	switch a.Op {
 	case "neg":
 		if s := a.Args[0].String(); strings.HasPrefix(s, "-") {
@@ -793,31 +805,52 @@ func Eq(a, b Term) Term { return Bin("=", a, b) }
 
 // Subst replaces variables by ID.
 func Subst(t Term, m map[string]Term) Term {
+	s := subst{m: m}
+	return s.term(t)
+}
+
+type subst struct {
+	m    map[string]Term
+	kept map[string]Term // a copy of m for printed calls: the caller may add to m later
+}
+
+func (s *subst) term(t Term) Term {
 	switch t := t.(type) {
 	case *Var:
-		if r, ok := m[t.ID]; ok {
+		if r, ok := s.m[t.ID]; ok {
 			return r
 		}
 		return t
 	case *App:
 		args := make([]Term, len(t.Args))
 		for i, a := range t.Args {
-			args[i] = Subst(a, m)
+			args[i] = s.term(a)
 		}
-		return rebuild(t.Op, args)
+		return s.called(rebuild(t.Op, args), t.Call)
 	case *Quant:
-		return &Quant{All: t.All, Vars: t.Vars, Body: Subst(t.Body, m),
-			Triggers: mapTriggers(t.Triggers, func(x Term) Term { return Subst(x, m) })}
+		return s.called(&Quant{All: t.All, Vars: t.Vars, Body: s.term(t.Body),
+			Triggers: mapTriggers(t.Triggers, s.term)}, t.Call)
 	case *UF:
 		args := make([]Term, len(t.Args))
 		for i, a := range t.Args {
-			args[i] = Subst(a, m)
+			args[i] = s.term(a)
 		}
 		n := *t
 		n.Args = args
 		return &n
 	}
 	return t
+}
+
+// called marks t, the substituted meaning of the call c (or nil).
+func (s *subst) called(t Term, c *Called) Term {
+	if c == nil {
+		return t
+	}
+	if s.kept == nil {
+		s.kept = maps.Clone(s.m)
+	}
+	return withCall(t, &Called{of: c, name: c.name, sub: s.kept})
 }
 
 func rebuild(op string, args []Term) Term {
