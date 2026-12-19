@@ -169,7 +169,7 @@ pub fn sha256_update_part(s: &sha256_state, t: &text(n), i: int, j: int)
   }
   if s.used == 0 {
     while j - at >= BLOCK
-      invariant i <= at && at <= j && s.used == 0
+      invariant at <= j && s.used == 0
       decreases j - at
     {
       for m in 0..16 {
@@ -317,7 +317,7 @@ pub fn sha256_equal(a: &text(n), b: &text(m)) -> (r: bool)
   } else {
     var d = 0;  // not 0 once a byte differed
     for i in 0..len(a)
-      invariant 0 <= d && d <= 255
+      invariant d <= 255
       invariant (d == 0) == (forall k :: 0 <= k && k < i ==> a[k] == b[k])
     {
       xor_zero(a[i], b[i]);

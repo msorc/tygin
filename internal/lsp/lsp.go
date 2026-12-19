@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -882,6 +883,24 @@ func deriveText(dd *syntax.DeriveDecl) string {
 		"  fn from_json(v: &" + q + "json) -> result[" + ty + ", " + q + "decode_error]\n}"
 }
 
+// loopHover lists the invariants the last check inferred for the loop
+// whose 'for' or 'while' is under the cursor.
+func loopHover(info *check.Info, t target) string {
+	if t.name != "for" && t.name != "while" {
+		return ""
+	}
+	var lines []string
+	ls := slices.DeleteFunc(info.Loops(), func(l *check.LoopFacts) bool { return l.Pos != t.at })
+	for _, l := range ls {
+		line := "inferred: `" + strings.Join(l.Inferred, "`, `") + "`"
+		if len(ls) > 1 {
+			line += " (in " + l.Decl + ")"
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n\n")
+}
+
 func (s *Server) hover(req request) {
 	var p textDocPos
 	json.Unmarshal(req.Params, &p)
@@ -896,7 +915,10 @@ func (s *Server) hover(req request) {
 		s.reply(req.ID, nil)
 		return
 	}
-	text := localHover(d.info, t)
+	text := loopHover(d.info, t)
+	if text == "" {
+		text = localHover(d.info, t)
+	}
 	if text != "" {
 		// the inferred type, from the checker
 	} else if dd := deriveAt(res, t); dd != nil {

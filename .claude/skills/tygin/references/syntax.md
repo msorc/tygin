@@ -227,7 +227,7 @@ fn triangle(n: nat) -> (r: int)
 // after the loop the invariant holds with i == hi (when lo <= hi).
 fn count_even(n: nat) -> (c: int) ensures 0 <= c && c <= n {
   var c = 0;
-  for i in 0..n invariant 0 <= c && c <= i {
+  for i in 0..n {  // 0 <= c && c <= i is inferred
     if i % 2 != 0 {
       continue;  // steps i too
     }

@@ -1,0 +1,138 @@
+// Loop bookkeeping the checker infers: the bounds of counters and
+// positions need no invariant. Write one for what a loop computes.
+
+// c moves with i: 0 <= c and c <= i, so it cannot overflow.
+fn count_over(a: &arr(int, n), lim: int) -> int {
+  var c = 0;
+  for x in a {
+    if x > lim {
+      c = c + 1;
+    }
+  }
+  c
+}
+
+// Two counters at their own speeds, one of them down.
+fn score(a: &arr(int, n)) -> (r: int)
+  requires n <= 1000000
+  ensures r <= 3 * n
+{
+  var won = 0;
+  var left = n;
+  for i in 0..n {
+    if a[i] > 0 {
+      won = won + 2;
+    } else {
+      left = left - 1;
+    }
+  }
+  won + left
+}
+
+// From the last index to the first: c <= n - 1 - i.
+fn trailing_zeros(a: &arr(int, n)) -> int {
+  var c = 0;
+  for i in 0..n rev {
+    if a[i] != 0 {
+      break;
+    }
+    c = c + 1;
+  }
+  c
+}
+
+// Every iteration adds the same, so the checker knows the value exactly.
+fn halves(n: nat) -> (c: int)
+  requires n % 2 == 0
+  ensures 2 * c == n
+{
+  var c = 0;
+  for i in 0..n step 2 {
+    c = c + 1;
+  }
+  c
+}
+
+// A search from the end: lo <= r and r < hi.
+fn last_slash(p: &arr(int, n), lo: int, hi: int) -> (r: int)
+  requires 0 <= lo && lo < hi && hi <= n
+  ensures lo <= r && r < hi
+{
+  var r = hi - 1;
+  while r > lo && p[r] != 47
+    decreases r
+  {
+    r = r - 1;
+  }
+  r
+}
+
+// Binary search: the bounds of lo and hi are inferred, not what they mean.
+fn lower_bound(a: &arr(int, n), x: int) -> (r: int)
+  ensures 0 <= r && r <= n
+{
+  var lo = 0;
+  var hi = n;
+  while lo < hi
+    decreases hi - lo
+  {
+    let mid = lo + (hi - lo) / 2;
+    if a[mid] < x {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  lo
+}
+
+// A copy of the counter stays an index: -1 <= at and at < i.
+fn last_over(a: &arr(int, n), lim: int) -> int {
+  var at = -1;
+  for i in 0..n {
+    if a[i] > lim {
+      at = i;
+    }
+  }
+  if at < 0 { lim } else { a[at] }
+}
+
+// The inner loop changes w. It is offered what the outer loop says of w.
+fn squeeze(a: &arr(int, n), out: &arr(int, n)) -> (w: int)
+  ensures 0 <= w && w <= n
+{
+  var w = 0;
+  var i = 0;
+  while i < n
+    invariant w <= i
+    decreases n - i
+  {
+    while w > 0 && out[w - 1] == a[i]
+      decreases w
+    {
+      w = w - 1;
+    }
+    out[w] = a[i];
+    w = w + 1;
+    i = i + 1;
+  }
+  w
+}
+
+fn main() {
+  let a = arr_new(6, 0);
+  a[0] = 4;
+  a[1] = 47;
+  a[3] = 9;
+  println(count_over(a, 3));
+  println(score(a));
+  println(trailing_zeros(a));
+  println(halves(10));
+  println(last_slash(a, 0, 6));
+  println(last_over(a, 4));
+  println(lower_bound(a, 5));
+  let out = arr_new(6, 0);
+  println(squeeze(a, out));
+  free(a);
+  free(out);
+}

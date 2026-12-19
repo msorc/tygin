@@ -353,7 +353,6 @@ fn skip_digits(t: &text(n), i: int) -> (j: int)
 {
   var j = i;
   while j < n && is_digit(byte_at(t, j))
-    invariant i <= j && j <= n
     decreases n - j
   {
     j = j + 1;

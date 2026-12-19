@@ -1,0 +1,13 @@
+// expect: the checker found these invariants itself for the loop on line 5: 0 <= c
+// The inner loop adds too: the outer one is offered no bound on 'c'.
+fn main() {
+  var c = 0;
+  for i in 0..10 {
+    for j in 0..3 {
+      c = c + 1;
+    }
+    c = c + 1;
+  }
+  assert c <= 10;
+  println(c);
+}

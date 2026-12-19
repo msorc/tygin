@@ -10,8 +10,7 @@ the numbers are its sections.
 
 1. **Language.** Approved, being built: [borrowed
    slices](BORROWED_SLICES_DESIGN.md) (3.4; a `str` as a `&text` argument is
-   done, views are next) and [inferred loop
-   bookkeeping](LOOP_INFERENCE_DESIGN.md) (3.1).
+   done, views are next).
 2. **What the reference service ran into** (`apps/stockroom`), by how much it
    hurt. Needs a
    design: a run-time test for a variant with fields; invariants over the bytes of a

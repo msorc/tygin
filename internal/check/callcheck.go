@@ -70,6 +70,7 @@ func (fs *fstate) proveReq(e *syntax.CallE, callee *Sig, h, sub static.Term, m m
 		if why != "" {
 			rmsg = fmt.Sprintf("argument of '%s' is outside the range of its type: %s", e.Name, why)
 		}
+		fs.pass.tested()
 		addReqCheck(e, syntax.ReqCheck{Cond: ct, Pos: e.Pos, Msg: rmsg})
 		fs.assume(sc) // the program stops when the test fails
 	}
@@ -109,6 +110,7 @@ func (fs *fstate) builtinCheck(e *syntax.CallE, goal static.Term, pos diag.Pos, 
 	if fs.cheaplyValid(goal, pos, msg) {
 		return
 	}
+	fs.pass.tested()
 	addReqCheck(e, syntax.ReqCheck{Cond: cond, Pos: pos, Msg: rmsg})
 	fs.assume(goal)
 }

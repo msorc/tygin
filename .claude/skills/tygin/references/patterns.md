@@ -363,7 +363,7 @@ fn ship_at(book: &arr(slot, n), i: int) -> (ok: bool, gain: int)
 // book[i] borrows the element in place: a read-only look.
 fn count(book: &arr(slot, n), s: State) -> int {
   var k = 0;
-  for i in 0..n invariant 0 <= k && k <= i {
+  for i in 0..n {
     match book[i] {
       Empty => {}
       Full(o) => {

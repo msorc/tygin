@@ -243,15 +243,16 @@ test fn lower_text_keeps_the_length() {
 1. Prefer `for i in lo..hi invariant P { }` (also `for x in a`, `for i, x in
    a`, `rev`, `step k`). It knows `lo <= i < hi`, always ends and takes no
    `decreases`; after it `P` holds with `i == hi`.
-2. Otherwise `while c invariant P decreases m { }`. State the counter's range,
-   `0 <= i && i <= n` with `decreases n - i`. The measure must shrink on
+2. Otherwise `while c invariant P decreases m { }`, for a counter `decreases n
+   - i`. The measure must shrink on
    **every** path to the next iteration: leave with `break;`, not by setting a
    flag and keeping the counter. A loop over input (`while going`) has no
    measure; leave `decreases` out.
 3. Write the invariant as the function's `ensures` with `n` replaced by `i`:
-   "done for all `k < i`". Add a range for each var that is an index or is
-   added to: `0 <= c && c <= i` for a counter, `0 <= s && s <= MAX * i` for a
-   sum, with `requires` or an earlier test bounding the elements.
+   "done for all `k < i`". **Leave out the bounds of counters and positions**
+   (`0 <= i && i <= n`, `0 <= c && c <= i`): they are inferred. Write the bound
+   of a sum, `0 <= s && s <= MAX * i`, with `requires` or an earlier test
+   bounding the elements.
 4. It must hold **before the first iteration**: put the start values in, with `n
    == 0` too. `0 <= lo && lo <= hi && hi < n` fails for `lo = 0, hi = n - 1`;
    half-open ranges (`lo <= hi && hi <= n`, start `hi = n`) avoid the trouble.

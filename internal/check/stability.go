@@ -18,7 +18,8 @@ type Obligation struct {
 }
 
 // Observe, when set, is called with every proof obligation (from the
-// goroutines that check bodies: it must be safe for concurrent use).
+// goroutines that check bodies: it must be safe for concurrent use),
+// once the body it is in has been checked.
 var Observe func(Obligation)
 
 // solve asks the solver whether the facts prove goal, the obligation
@@ -45,6 +46,6 @@ func (fs *fstate) cheaplyValid(goal static.Term, pos diag.Pos, msg string) bool 
 
 func (fs *fstate) observe(goal static.Term, pos diag.Pos, msg string, r static.Result, err error, start time.Time) {
 	if Observe != nil && err == nil {
-		Observe(Obligation{Pos: pos, Msg: msg, Goal: goal.String(), Result: r, Time: time.Since(start)})
+		fs.pass.obs = append(fs.pass.obs, Obligation{Pos: pos, Msg: msg, Goal: goal.String(), Result: r, Time: time.Since(start)})
 	}
 }

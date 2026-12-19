@@ -253,7 +253,7 @@ impl grid3 {
     let start = arr_new(cells + 1, 0);
     var sum = 0;
     for c in 0..cells
-      invariant 0 <= sum && sum <= n
+      invariant sum <= n
       invariant forall k {next[k]} :: 0 <= k && k < cells ==> 0 <= next[k] && next[k] <= n
       invariant forall k {start[k]} :: 0 <= k && k < c ==> 0 <= start[k] && start[k] <= sum
       invariant forall i, k {start[i], start[k]} :: 0 <= i && i <= k && k < c ==> start[i] <= start[k]

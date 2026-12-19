@@ -125,7 +125,7 @@ pub fn args_parse_from(a: args, argv: &vec[text](n, c)) -> result[args, args_err
   var only_rest = false;  // after "--"
   var i = 0;
   while i < vec_len(argv)
-    invariant 0 <= i && i <= n && problem == None
+    invariant problem == None
     decreases n - i
   {
     let kind = if only_rest { 0 } else { dashes(argv.data[i]) };
@@ -282,7 +282,7 @@ pub fn args_value_env(a: &args, name: str, env: str, fallback: str) -> text =
 pub fn args_usage(a: &args) -> text {
   var r = f"usage: {a.synopsis}\n\n{a.about}";
   var width = 0;
-  for k in 0..len(a.opts) invariant 0 <= width {
+  for k in 0..len(a.opts) {
     let l = left_column(a.opts[k]);
     width = if len(l) > width { len(l) } else { width };
     free(l);

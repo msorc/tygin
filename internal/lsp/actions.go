@@ -222,7 +222,8 @@ func addCopyBound(text string, toks []syntax.Token, p lspPos, param string) (tex
 }
 
 // invariantSkeleton adds an 'invariant' to the innermost 'while' around
-// the token that has none, shaped after a condition 'i < n'.
+// the token that has none. What to say is up to the writer: the checker
+// looks for the bounds of counters itself.
 func invariantSkeleton(text string, toks []syntax.Token, at int) (textEdit, bool) {
 	match := make([]int, len(toks))
 	var stack []int
@@ -271,16 +272,8 @@ func invariantSkeleton(text string, toks []syntax.Token, at int) (textEdit, bool
 			end = i
 		}
 	}
-	cond := toks[best+1 : end]
-	inv := "true"
-	if len(cond) >= 3 && cond[0].Kind == syntax.Ident && cond[1].Kind == syntax.Punct && cond[1].Text == "<" {
-		from := offset(text, lspPos{cond[2].Pos.Line - 1, byteColToUTF16(text, cond[2].Pos)})
-		last := cond[len(cond)-1]
-		to := offset(text, tokEnd(text, last))
-		inv = fmt.Sprintf("0 <= %s && %s <= %s", cond[0].Text, cond[0].Text, text[from:to])
-	}
 	p := tokEnd(text, toks[end-1])
-	return textEdit{lspRange{p, p}, " invariant " + inv}, true
+	return textEdit{lspRange{p, p}, " invariant true"}, true
 }
 
 // suggestions are the names near 'name' that are visible at token 'at'.

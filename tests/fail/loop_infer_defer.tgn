@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+// A deferred assignment is part of every iteration.
+fn main() {
+  var c = 0;
+  for i in 0..10 {
+    defer { c = c + 3; }
+    if i == 4 {
+      continue;
+    }
+    c = c + 1;
+  }
+  assert c <= 10;
+  println(c);
+}

@@ -29,7 +29,7 @@ is joined exactly once:
 // The task owns its part, frees it, and gives its count back.
 fn count_zeros(part: arr(int, n)) -> (r: int) ensures 0 <= r && r <= n {
   var c = 0;
-  for i, x in part invariant 0 <= c && c <= i {
+  for i, x in part {
     if x == 0 {
       c += 1;
     }

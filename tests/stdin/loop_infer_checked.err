@@ -1,0 +1,1 @@
+tests/stdin/loop_infer_checked.tgn:7:9: this '+' overflows int64

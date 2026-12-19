@@ -50,7 +50,7 @@ fn shout(t: &text(n)) -> text(n) {
 
 fn digits(t: &text(n)) -> int {
   var k = 0;
-  for i in 0..n invariant 0 <= k && k <= i {
+  for i in 0..n {
     if c_isdigit(byte_at(t, i)) != 0 {
       k = k + 1;
     }

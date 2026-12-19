@@ -538,9 +538,9 @@ fn f(a: &arr(int, n), k: nat) -> int requires k < n {
   - "unknown variable/function `coutn`" offers the closest visible names
     (locals, declarations, built-ins) within an edit distance of 2.
   - "array index may be out of bounds" in a `while` loop without an
-    `invariant` offers an `invariant` skeleton after the condition: for
-    `while i < n` it is `invariant 0 <= i && i <= n`, else
-    `invariant true`, for you to strengthen.
+    `invariant` offers `invariant true` after the condition, for you to
+    strengthen. (The bounds of counters are
+    [inferred](language/loops.md#what-you-need-not-write).)
 
 Possible int64 overflows ([overflow checking](language/overflow.md))
 are **errors** by default, like any other failed proof. In a file whose
@@ -935,7 +935,8 @@ comparable), so judge the slow list by ratios.
 
 - `tygin version` prints tygin's revision, the solver it found (`z3
   --version`) and the solver version the repository is tested with;
-  `tygin check -v FILE` prints the same on stderr. With a different
+  `tygin check -v FILE` prints the same on stderr (and, per loop, the
+  invariants it [inferred](language/loops.md#what-you-need-not-write)). With a different
   version, proofs may answer differently: check with `-stability`.
 - The repository's programs (`examples/`, `apps/`, `std/`) are checked
   with `-stability 5` and `-stability 10` on the tested version, and none is brittle

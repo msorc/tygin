@@ -411,7 +411,7 @@ fn count_if(a: &arr(int, n), keep: fn(int) -> bool) -> (k: int)
   ensures 0 <= k && k <= n
 {
   var k = 0;
-  for i in 0..n invariant 0 <= k && k <= i {
+  for i in 0..n {
     if keep(a[i]) {
       k = k + 1;
     }

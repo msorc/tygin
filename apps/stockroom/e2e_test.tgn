@@ -58,7 +58,7 @@ fn shipper(port: int, out: sender[int]) {
 // Of n answers, how many had this status? The others must be a 409.
 fn count(answers: receiver[int], n: int, status: int) -> int {
   var good = 0;
-  for i in 0..n invariant 0 <= good && good <= i {
+  for i in 0..n {
     let s = recv(answers);
     if s == status {
       good += 1;

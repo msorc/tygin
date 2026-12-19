@@ -355,7 +355,7 @@ fn prepare(db: &sql_db(d), sql: &text(n), from: int, only: bool) -> (o: result[s
     let start = now_ms();
     var slept = 0;
     while c_waited(st.h) && waiting(db, start, slept)
-      invariant 0 <= slept && slept <= MAX_WAIT + 50 && start >= 0 && st.db == d
+      invariant st.db == d
       decreases MAX_WAIT + 50 - slept
     {
       slept = pause(slept);
@@ -384,7 +384,7 @@ pub fn sql_exec(db: &sql_db(d), sql: str) -> result[int, sql_error] =
 pub fn sql_exec_dynamic(db: &sql_db(d), sql: &text(n)) -> result[int, sql_error] {
   let before = c_changed(db.h, 0);
   var at = 0;
-  while at < len(sql) invariant 0 <= at decreases len(sql) - at {
+  while at < len(sql) decreases len(sql) - at {
     let st = prepare(db, sql, at, false)?;
     defer free(st);
     while step(db, st.h)? {

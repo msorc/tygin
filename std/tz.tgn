@@ -525,7 +525,6 @@ fn p_name(t: &text(n), p: int, q: int) -> (r: int)
   if p < q && byte_at(t, p) == 60 {
     var i = p + 1;
     while i < q && byte_at(t, i) != 62
-      invariant p < i && i <= q
       decreases q - i
     {
       i = i + 1;
@@ -534,7 +533,6 @@ fn p_name(t: &text(n), p: int, q: int) -> (r: int)
   } else {
     var i = p;
     while i < q && is_alpha(byte_at(t, i))
-      invariant p <= i && i <= q
       decreases q - i
     {
       i = i + 1;
@@ -552,7 +550,7 @@ fn p_num(t: &text(n), p: int, q: int) -> (v: int, r: int)
   var i = p;
   var v = 0;
   while i < q && i < p + 4 && byte_at(t, i) >= 48 && byte_at(t, i) <= 57
-    invariant p <= i && i <= q && i <= p + 4 && 0 <= v && v <= 9999
+    invariant v <= 9999
     invariant (i <= p ==> v == 0) && (i <= p + 1 ==> v <= 9) && (i <= p + 2 ==> v <= 99) && (i <= p + 3 ==> v <= 999)
     decreases q - i
   {
@@ -791,7 +789,6 @@ fn tz_type_abbr(t: &text(n), ab: int, ch: int, ai: int) -> (r: int)
   } else {
     var q = ab + ai;
     while q < ab + ch && byte_at(t, q) != 0
-      invariant ab + ai <= q && q <= ab + ch
       decreases ab + ch - q
     {
       q = q + 1;

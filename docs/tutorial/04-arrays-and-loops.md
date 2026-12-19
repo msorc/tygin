@@ -117,8 +117,6 @@ fn best_day(sales: &arr(int, n)) -> (b: int)
   var b = 0;
   var i = 1;
   while i < n
-    invariant 1 <= i && i <= n
-    invariant 0 <= b && b < i
     invariant forall k :: 0 <= k && k < i ==> sales[k] <= sales[b]
     decreases n - i
   {
@@ -153,10 +151,15 @@ fn main() {
 400
 ```
 
-Read the three invariants as a description of the loop's progress:
-`i` stays in range, `b` is one of the days already seen, and no day
-seen so far beats day `b`. After the loop, `i == n` (from `i <= n` and
-`!(i < n)`), so the last invariant becomes the `ensures`.
+Read the invariant as a description of the loop's progress: no day seen
+so far beats day `b`. After the loop, `i == n`, so it becomes the
+`ensures`.
+
+That `i` stays in range (`1 <= i && i <= n`) and that `b` is one of the
+days already seen (`0 <= b && b < i`) are invariants too, and the proof
+needs them. But such bookkeeping the checker [finds
+itself](../language/loops.md#what-you-need-not-write): you may write it,
+and need not. What the loop *computes* is yours to say.
 
 `forall k :: P ==> Q` is a quantifier: "for every int `k`, if `P` then
 `Q`". It lives only in proofs. Always guard it with a range, as here;
@@ -305,7 +308,8 @@ Things to notice:
 
 ## When it goes wrong
 
-This file has four classic loop mistakes:
+This file has three classic loop mistakes (the errors below leave out
+the sums that may overflow):
 
 ```text
 fn growth(sales: &arr(int, n)) -> int {
@@ -318,14 +322,11 @@ fn growth(sales: &arr(int, n)) -> int {
 
 fn best_day(sales: &arr(int, n)) -> (b: int)
   requires n > 0
-  ensures 0 <= b && b < n
+  ensures forall k :: 0 <= k && k < n ==> sales[k] <= sales[b]
 {
   var b = 0;
   var i = 1;
-  while i < n
-    invariant 1 <= i && i <= n
-    decreases n - i
-  {
+  while i < n decreases n - i {
     if sales[i] > sales[b] {
       b = i;
     }
@@ -337,7 +338,7 @@ fn best_day(sales: &arr(int, n)) -> (b: int)
 fn count_zero_days(sales: &arr(int, n)) -> int {
   var i = 0;
   var c = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  while i < n decreases n - i {
     if sales[i] == 0 {
       c = c + 1;
       continue;
@@ -361,49 +362,42 @@ error: array index may be out of bounds
 error: postcondition may not hold
   --> loops.tgn:11:11
    |
-11 |   ensures 0 <= b && b < n
+11 |   ensures forall k :: 0 <= k && k < n ==> sales[k] <= sales[b]
    |           ^
   = the 'ensures' clause must hold for every value the function returns
-  = cannot prove: 0 <= b && b < n
-  = counterexample: b = -1, n = 1
-
-error: array index may be out of bounds
-  --> loops.tgn:19:25
-   |
-19 |     if sales[i] > sales[b] {
-   |                         ^
-  = 'sales' has length n
-  = cannot prove: 0 <= b && b < n
-  = counterexample: b = -1, n = 2
+  = cannot prove: forall k :: 0 <= k && k < n ==> sales[k] <= sales[b]
+  = counterexample: b = 1, n = 2, sales = [0: 2438, others: 2437]
+  = the checker found these invariants itself: 0 <= b, 1 <= i, i <= n, b <= i, b < i
 
 error: cannot show this loop terminates
-  --> loops.tgn:30:52
+  --> loops.tgn:27:25
    |
-30 |   while i < n invariant 0 <= i && i <= n decreases n - i {
-   |                                                    ^
-  = each iteration must keep the 'decreases' measure >= 0 and make it smaller (here: at the 'continue' on line 33)
+27 |   while i < n decreases n - i {
+   |                         ^
+  = each iteration must keep the 'decreases' measure >= 0 and make it smaller (here: at the 'continue' on line 30)
   = cannot prove: n - i >= 0 at the start of the iteration, and n - i smaller at its end than at its start
-  = counterexample: i = 8855, n = 8856
-  = the measure n - i is 1 at the start of the iteration and still 1 at the 'continue' on line 33
-  = 'i' is not changed before the 'continue' on line 33
+  = counterexample: i = 2437, n = 2438
+  = the measure n - i is 1 at the start of the iteration and still 1 at the 'continue' on line 30
+  = 'i' is not changed before the 'continue' on line 30
   = change 'i' on every path that goes on to the next iteration, or leave the loop on that path with 'break'
+  = the checker found these invariants itself: 0 <= i, 0 <= c, i <= n
 
-4 error(s)
 ```
 
 1. `growth` reads one past the end on the last day (`i = 0, n = 1`).
    Loop to `n - 1` instead: `for i in 0..n - 1`.
-2. and 3. `best_day` without the invariant on `b`: the loop forgets
-   what `b` is, so `b = -1` is possible as far as the checker knows.
-   The counterexample is not something the program can do, it is
-   something the *invariant* does not rule out. Add
-   `invariant 0 <= b && b < i`.
-4. `count_zero_days` never moves on from a zero day: the `continue`
+2. `best_day` without an invariant about the sales: the checker found the
+   ranges of `i` and `b`, but not what the loop does with them. So a `b`
+   that is not the best day is possible as far as it knows. The
+   counterexample is not something the program can do, it is something
+   the *invariant* does not rule out. Add `invariant forall k ::
+   0 <= k && k < i ==> sales[k] <= sales[b]`.
+3. `count_zero_days` never moves on from a zero day: the `continue`
    path does not change `i`, and the program would hang. Step `i` before
    `continue` (or drop the `continue`).
 
 A counterexample in a loop is often "impossible" at first sight, like
-`b = -1`. That is the sign of a missing invariant: the checker only
+`b = 1` here. That is the sign of a missing invariant: the checker only
 knows what the invariant says.
 
 Two more messages you will meet:
@@ -418,8 +412,8 @@ Two more messages you will meet:
 ## Exercises
 
 1. Write `fn count_above(sales: &arr(int, n), t: int) -> (c: int)
-   ensures 0 <= c && c <= n` using `for i, x in sales`. (Hint: the
-   invariant needs to relate `c` and `i`.)
+   ensures 0 <= c && c <= n` using `for i, x in sales`. (Which
+   invariant does it need, and do you have to write it?)
 2. Write `fn fill_ramp(a: &arr(int, n)) ensures forall k :: 0 <= k && k
    < n ==> a[k] == k`.
 3. Write `fn all_positive(a: &arr(int, n)) -> (ok: bool) ensures ok ==>
@@ -435,7 +429,7 @@ fn count_above(sales: &arr(int, n), t: int) -> (c: int)
   ensures 0 <= c && c <= n
 {
   var c = 0;
-  for i, x in sales invariant 0 <= c && c <= i {
+  for i, x in sales {  // c <= i is needed, and inferred
     if x > t {
       c = c + 1;
     }

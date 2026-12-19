@@ -20,6 +20,9 @@ invariants and `requires` until none do; then drop `checked`
 examples are [examples/checked.tgn](../../examples/checked.tgn) and
 [examples/prototype.tgn](../../examples/prototype.tgn).
 
+Loops get [inferred invariants](loops.md#what-you-need-not-write) first:
+the index and the counter of a plain loop are proved, not tested.
+
 ## Checked operations
 
 Three built-ins test their precondition at run time instead of needing

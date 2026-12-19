@@ -1,0 +1,19 @@
+// The index and the counter are proved with inferred invariants; the sum
+// keeps its runtime check, which stops the program.
+checked fn sum(a: &arr(int, n)) -> int {
+  var s = 0;
+  var i = 0;
+  while i < n {
+    s = s + a[i];
+    i = i + 1;
+  }
+  s
+}
+
+fn main() {
+  let a = arr_new(3, 1);
+  println(sum(a));
+  a[2] = 9223372036854775807;
+  println(sum(a));
+  free(a);
+}

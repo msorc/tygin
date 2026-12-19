@@ -232,6 +232,7 @@ func (fs *fstate) forList(s *syntax.ForS) {
 	zero := static.Int(0)
 	rb := forBounds{
 		start: zero,
+		by:    1,
 		head: func(iv static.Term) static.Term {
 			f := static.Bin("<=", zero, iv)
 			if ct, ok := c.ty.(TyEnum); ok && j >= 0 {
@@ -249,7 +250,7 @@ func (fs *fstate) forList(s *syntax.ForS) {
 	if hiddenIndex(s.Var) {
 		rb.startNote = "when the loop starts no element has been walked yet"
 	}
-	fs.loopStmt(nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
+	fs.loopStmt(s.Pos, nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
 	// The body is a statement of the checker's 'match' arm: say here
 	// what loopStmt says of other loop bodies.
 	arm := s.Body.Result.(*syntax.MatchE).Arms[1].Body.(*syntax.BlockE)
@@ -445,6 +446,7 @@ func placeExpr(e syntax.Expr) bool {
 // another iteration, the next value and what a note calls the step.
 type forBounds struct {
 	start           static.Term
+	by              int64 // the step, negative with rev (0: not a constant)
 	head            func(iv static.Term) static.Term
 	cond            func(iv static.Term) static.Term
 	next            func(iv static.Term) static.Term
@@ -469,6 +471,7 @@ func rangeBounds(name string, lo, hi, k static.Term, k1 int64, rev bool) forBoun
 		top := static.Ite(static.Bin("<=", lo, hi), hi, lo)
 		return forBounds{
 			start: lo,
+			by:    1,
 			head: func(iv static.Term) static.Term {
 				return static.And(static.Bin("<=", lo, iv), static.Bin("<=", iv, top))
 			},
@@ -488,6 +491,7 @@ func rangeBounds(name string, lo, hi, k static.Term, k1 int64, rev bool) forBoun
 	if !rev {
 		return forBounds{
 			start: lo,
+			by:    k1,
 			head: func(iv static.Term) static.Term {
 				return static.And(static.Bin("<=", lo, iv),
 					static.Or(static.Eq(iv, lo), static.Bin("<", iv, static.Bin("+", hi, k))),
@@ -502,6 +506,7 @@ func rangeBounds(name string, lo, hi, k static.Term, k1 int64, rev bool) forBoun
 	last := static.Bin("-", hi, one)
 	return forBounds{
 		start: last,
+		by:    -k1,
 		head: func(iv static.Term) static.Term {
 			return static.And(static.Bin("<=", iv, last),
 				static.Or(static.Eq(iv, last), static.Bin(">", iv, static.Bin("-", static.Bin("-", lo, one), k))),

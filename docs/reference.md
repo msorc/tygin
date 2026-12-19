@@ -251,7 +251,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `if c { .. } else { .. }` | an expression; each branch knows `c` or `!c` | [Basics](language/basics.md) |
 | `match e { V(x) => .., W => .., _ => .. }` | exhaustive: a missing arm must be proved unreachable | [Enums](language/enums.md#match) |
 | `x == V`, `x != V` | variant test (also on linear enums and `a[i]`) | [Recursive enums](language/recursive-types.md) |
-| `while c invariant I decreases m { .. }` | a loop (several `invariant`s allowed) | [Loops](language/loops.md#while) |
+| `while c invariant I decreases m { .. }` | a loop (several `invariant`s allowed; the bounds of counters are [inferred](language/loops.md#what-you-need-not-write)) | [Loops](language/loops.md#while) |
 | `for i in lo..hi invariant I { .. }` | a counted loop; `rev`, `step s` | [Loops](language/loops.md#for) |
 | `parallel for i in lo..hi owns a[i], b[l..h] ensures P { .. }` | iterations on every core, each touching only the parts it owns (proved disjoint); `P` holds for every iteration afterwards; `old(a)` is `a` when the loop started | [Parallel loops](language/parallel.md) |
 | `parallel for i in lo..hi reduce s with +, m with max ensures P { s += e; m = max(m, e2); }` | a reduction: in the body `s` is the iteration's share (from the identity), updated only as `s = s op e`; combined in fixed blocks and a fixed tree, so the result does not depend on the threads (float rounding may differ from the ordinary loop's); int/u64 `+` proved not to overflow for any grouping; afterwards bounds of the share in `P` bound the sum, `min`/`max`/`&&`/`\|\|` are exact, floats only typed | [Reductions](language/parallel.md#reductions) |
@@ -585,7 +585,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 |---|---|
 | `tygin init [-name NAME] [DIR]` | start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and the skill for coding agents; keeps files that exist ([Tooling](tooling.md#starting-a-project)) |
 | `tygin init -skill [DIR]` | write or update only the skill, `.claude/skills/tygin/` |
-| `tygin check [-json] [FILE...]` | verify the files, or without one the package (a file without `fn main` is checked as a library); exit 1 if any fails; `-json` prints one object per diagnostic and a summary ([Tooling](tooling.md#checking)); `-v` prints the solver's version |
+| `tygin check [-json] [FILE...]` | verify the files, or without one the package (a file without `fn main` is checked as a library); exit 1 if any fails; `-json` prints one object per diagnostic and a summary ([Tooling](tooling.md#checking)); `-v` prints the solver's version and the [invariants it inferred](language/loops.md#what-you-need-not-write) for each loop |
 | `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones; the errors of a plain check are shown too (exit 1) ([Tooling](tooling.md#proof-stability)) |
 | `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`, `todo`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
 | `tygin version` | tygin's revision, the solver's version and the version tested |

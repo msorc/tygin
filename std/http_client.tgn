@@ -95,9 +95,7 @@ fn send_all(r: http_request, next: option[own fn() -> option[text]], o: http_cli
   let until = http_deadline(not_negative(o.total_ms));
   var hops = 0;
   var out: option[result[http_response, http_failure]] = None;
-  while out == None
-    invariant 0 <= hops && hops <= 1000000
-  {
+  while out == None {
     match exchange(r, next, o, until) {
       Err(e) => {
         free(out);

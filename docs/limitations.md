@@ -281,6 +281,15 @@ See [Loops](language/loops.md).
 - `break` and `continue` are statements only (not inside expressions),
   and a `break` cannot use up an outside linear value (free it after the
   loop).
+- [Inferred loop invariants](language/loops.md#what-you-need-not-write)
+  are bounds of `int` vars that the body assigns: not of fields, ghost
+  vars, `u64`, `i128` or floats, not of sums, array contents or lengths, and
+  no relation between two vars unless one of them counts the iterations or
+  is copied from the other. A counter that also moves in a nested loop gets
+  only its start value as a bound, and a step that is not a constant
+  (`i = i + k`) none from the number of iterations. A function that needs
+  inference is checked about three times. A candidate the solver cannot
+  decide within its short limit is not used.
 - `for` steps by a positive amount (`step k`, down with `rev`), and with
   a computed step the counter's congruence modulo `k` is not known. Its
   invariants are proved at the first value (`lo`, `hi - 1` with `rev`)

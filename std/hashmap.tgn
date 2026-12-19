@@ -365,7 +365,7 @@ fn hashmap_free_slot(sl: &arr(int, c), hk: int) -> (at: int)
   var i = h;
   var at = -1;
   for t in 0..c
-    invariant 0 <= i && i < c && i == (if h + t < c { h + t } else { h + t - c })
+    invariant i == (if h + t < c { h + t } else { h + t - c })
     invariant at == -1
     invariant forall j :: 0 <= j && j < c && hashmap_dist(h, j, c) < t ==> sl[j] > 0
   {

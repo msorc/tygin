@@ -5,11 +5,13 @@ enum list(n: nat) {
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
-// Without the invariant the loop forgets what it did to 'c'.
+// The loop runs n times, but not every time adds to 'c'.
 fn count(l: &list(n)) -> int(n) {
   var c = 0;
   for x in l {
-    c = c + 1;
+    if x != 0 {
+      c = c + 1;
+    }
   }
   c
 }

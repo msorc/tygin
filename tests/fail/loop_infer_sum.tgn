@@ -1,0 +1,17 @@
+// expect: the checker found these invariants itself: 0 <= i, 0 <= k, k <= i, i <= n
+// The counters are inferred, but nothing bounds a sum of any ints.
+fn sum(a: &arr(int, n)) -> int {
+  var s = 0;
+  var i = 0;
+  var k = 0;
+  while i < n {
+    s = s + a[i];
+    if a[i] > 0 {
+      k = k + 1;
+    }
+    i = i + 1;
+  }
+  s + k
+}
+
+fn main() {}

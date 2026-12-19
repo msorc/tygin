@@ -573,7 +573,7 @@ fn pf_grow(h: arr(float, n), b: float) -> (r: arr(float, _))
   var h = h;
   var q = b;
   var m = 0;
-  for i in 0..n invariant 0 <= m && m <= i && len(h) == n {
+  for i in 0..n invariant len(h) == n {
     let x = h[i];
     let s = q + x;
     let v = s - q;
@@ -584,7 +584,7 @@ fn pf_grow(h: arr(float, n), b: float) -> (r: arr(float, _))
       m = m + 1;
     }
   }
-  while len(h) > m invariant len(h) >= m && m >= 0 decreases len(h) {
+  while len(h) > m decreases len(h) {
     let (_, rest) = arr_pop(h);
     h = rest;
   }

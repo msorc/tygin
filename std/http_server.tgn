@@ -318,7 +318,7 @@ fn told(stop: &receiver[bool]) -> bool =
 // and say by over that a connection has ended.
 fn serve_until(l: listener, mode: http_mode, o: http_options, stop: receiver[bool], down: sender[bool], up: receiver[bool], over: sender[int], ended: receiver[int], jobs: sender[http_job]) {
   var live = 0;
-  while !told(stop) invariant 0 <= live {
+  while !told(stop) {
     live = settle(ended, live);
     if live >= o.conns && live > 0 {
       // Full: wait until one ends.
@@ -351,7 +351,7 @@ fn serve_until(l: listener, mode: http_mode, o: http_options, stop: receiver[boo
   close_listener(l);
   close(stop);
   close(up);  // the connections see it
-  while live > 0 invariant 0 <= live decreases live {
+  while live > 0 decreases live {
     recv(ended);
     live = live - 1;
   }
@@ -369,7 +369,6 @@ fn settle(ended: &receiver[int], live: int) -> (r: int)
   var left = live;
   var more = true;
   while more && left > 0
-    invariant 0 <= left
     decreases left, if more { 1 } else { 0 }
   {
     select {

@@ -189,7 +189,7 @@ before implementation, except 3.2.
 
 ### 3.1 Inferred loop bookkeeping
 
-Design, waiting for approval: [LOOP_INFERENCE_DESIGN.md](LOOP_INFERENCE_DESIGN.md).
+Done: see "Inferred invariants" in [DESIGN.md](DESIGN.md#inferred-invariants).
 
 Today a counter needs a hand-written invariant, and a `while` loop needs
 `0 <= i && i <= n` as well. Infer these, only when a proof in or after the

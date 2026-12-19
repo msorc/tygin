@@ -1,0 +1,15 @@
+// expect: assertion may not hold
+// The closure keeps 'n' between its calls: it does not start at 0 again.
+fn main() {
+  var n = 0;
+  let f: own fn() -> int = || {
+    for i in 0..3 {
+      n = n + 1;
+    }
+    assert n <= 3;
+    n
+  };
+  println(f());
+  println(f());
+  free(f);
+}

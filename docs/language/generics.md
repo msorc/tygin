@@ -53,7 +53,7 @@ fn max[T: Ord](a: T, b: T) -> T {
 
 fn count[T: Eq](a: &arr(T, n), x: &T) -> (k: int) ensures 0 <= k && k <= n {
   var k = 0;
-  for i in 0..n invariant 0 <= k && k <= i {
+  for i in 0..n {
     if a[i] == x {
       k = k + 1;
     }

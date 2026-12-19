@@ -1,5 +1,75 @@
 # Loops and mutable locals
 
+## What you need not write
+
+Where a counter or a position can be is for the checker to find. These
+loops need no `invariant`:
+
+```tygin
+fn count_over(a: &arr(int, n), lim: int) -> int {
+  var c = 0;
+  for x in a {
+    if x > lim {
+      c = c + 1;  // cannot overflow: c is at most the number of iterations
+    }
+  }
+  c
+}
+
+fn last_slash(p: &arr(int, n)) -> (r: int)
+  requires n > 0
+  ensures 0 <= r && r < n
+{
+  var r = n - 1;
+  while r > 0 && p[r] != 47
+    decreases r
+  {
+    r = r - 1;
+  }
+  r
+}
+
+fn main() {
+  let a = arr_new(5, 47);
+  println(count_over(a, 3));
+  println(last_slash(a));
+  free(a);
+}
+```
+
+When a proof in a function with loops fails, the checker tries simple
+invariants at all of its loops, keeps those that it can prove, and checks
+the function again. It tries, for each `int` var the loop assigns:
+
+| What | When |
+|---|---|
+| `v` never goes below, or above, its value before the loop | always |
+| `v` has moved by at most `K` per iteration so far (by exactly `K` if every iteration adds the same) | the body only adds constants to `v`, at most `K` on any path, and not in a nested loop |
+| the bound that the condition implies: `x <= e` from `while x < e { x = x + 1; }` | the condition compares a var that moves by constants |
+| `r <= i`, `r < i` | the body stores the counter: `r = i` |
+| each invariant written on a loop around this one | it names something that this loop changes |
+
+What is left to you is **what the loop computes**: the bound of a sum
+(`0 <= s && s <= 1000 * i`), facts about the contents of an array
+(`forall k :: ..`), how long a growing array is (`len(t) == i`), relations
+between vars (`2 * s == i * (i - 1)`). `decreases` is not inferred either.
+
+- Invariants that you write are checked as always, and the inferred ones are
+  added to them. A function that verifies without help is checked once, with
+  no extra work.
+- An error says what was found, so that nobody writes it again: `the checker
+  found these invariants itself: 0 <= i, i <= n`. `tygin check -v` prints it
+  for every loop, and an editor shows it on `for` and `while`.
+- In a [`checked fn`](gradual.md) the checker infers first, and puts in only
+  the run-time checks that are then still needed.
+- The counter of an endless loop (`while true { n = n + 1; }`) can overflow
+  in theory and stays an error: test it (`if n < MAX`), count in a `checked
+  fn` or wrap.
+- At most 64 invariants and 8 rounds are tried for one function; an error then
+  says that the checker gave up.
+
+More in [examples/loop_inference.tgn](../../examples/loop_inference.tgn).
+
 ## `var`
 
 ```tygin
@@ -97,6 +167,9 @@ fn main() {
 }
 ```
 
+Only the bounds of `s` have to be written here: see [What you need not
+write](#what-you-need-not-write).
+
 A loop is checked once, for an arbitrary iteration:
 
 1. Every `invariant` is proved when the loop is reached.
@@ -108,7 +181,7 @@ A loop is checked once, for an arbitrary iteration:
 4. After the loop the checker knows the invariant and the negated
    condition, and nothing else about the assigned vars.
 
-So **whatever you need after the loop must be in the invariant**:
+So **what the loop computes must be in the invariant**:
 
 ```tygin
 fn triangle(n: nat) -> (r: int)

@@ -858,7 +858,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 			cc.mut[n.name] = true
 		}
 	}
-	in := &fstate{c: fs.c, sig: cs, consumed: map[*binding]diag.Pos{}, clo: cc,
+	in := &fstate{c: fs.c, sig: cs, pass: fs.pass, consumed: map[*binding]diag.Pos{}, clo: cc,
 		checked: fs.checked, trusted: fs.trusted,
 		vars: append([]*static.Var(nil), fs.vars...), hyps: append([]static.Term(nil), fs.hyps...)}
 	if len(fs.poison) > 0 {

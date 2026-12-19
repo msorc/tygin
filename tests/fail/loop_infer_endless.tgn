@@ -1,0 +1,9 @@
+// expect: this '+' may overflow int64
+// Nothing ends the loop, so its counter has no bound.
+fn main() {
+  var served = 0;
+  while true {
+    served = served + 1;
+    println(served);
+  }
+}

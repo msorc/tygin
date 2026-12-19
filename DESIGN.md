@@ -1779,6 +1779,62 @@ trait method's business. `iter_chain` needs both items to be one type,
 an equality constraint on its impl (Generics); its `left` saturates at
 int64's largest, which at worst stops a loop early.
 
+### Inferred invariants
+
+`0 <= c && c <= i` says nothing that a reader does not know, and writing
+such lines was the most common repair of a rejected program. So the checker
+finds them (`check/loopinfer.go`, `check/loopcand.go`), by the Houdini
+algorithm (known from ESC/Java): guess a fixed set of candidates from the
+syntax, assume them all at the loop heads, drop those that do not hold on
+entry or after an iteration, and repeat until nothing is dropped.
+
+- **Only after a failure.** A declaration is checked as written first. If a
+  proof failed after a loop head, or a `checked fn` would get a run-time
+  check there, it is checked again from the original tree. Verified code
+  thus sends not one query more, and its proofs do not rest on facts
+  nobody asked for. The unit is the whole declaration with its closures,
+  since an error after one loop may need a fact from another.
+- **Sound by construction.** In the last pass an inferred invariant is proved
+  like a written one, on entry, at the end and at every `continue`, and
+  everything assumed was proved in that same pass; a candidate that fails
+  there starts another pass. The syntactic part (`stepOf`: how much an
+  iteration adds to a var) only chooses what to try, so a mistake in it
+  costs a candidate and not soundness.
+- **Search passes** skip every ordinary proof: they ask only about
+  candidates. The pass that counts comes after them. Its errors are the
+  ones reported, with a note of what was found, and its tree goes to cgen,
+  because the checker leaves marks in it. If it does worse than the plain
+  one, the plain result stands.
+- **Deterministic.** Candidates have a fixed order and the solver's work
+  limit (`Solver.Cheap`, a count of steps, not time), so neither `-j`, nor
+  the load of the machine, nor the cache changes what is found. 64
+  candidates and 8 passes are the limit for a declaration.
+
+The candidates: the value before the loop as a bound; the number of
+iterations times the largest step (in a `while` the clock is another var
+that moves by constants, preferably one the condition names); the bound
+that the negated condition implies; a copy of the counter; the
+invariants written on the loops around. The last needs no framing rule: a
+loop forgets only what its body assigns, so an outer `keep <= w` is lost
+in an inner loop because that loop changes `w`, and must be proved there
+again, which is what offering it does.
+
+Tried on the 1019 clauses that `std/`, `examples/` and `apps/` had, this
+set made 40% of the needed ones needless, 63% of the simple comparisons.
+What is left are sums, lengths of growing arrays, contents: what the loop
+means. Rejected: all pairs of vars (three times the candidates for 5% more
+clauses, and a proof of `examples/delaunay.tgn` broke under the extra
+facts); intervals or octagons (a second model of every operation, next to
+the solver's); templates with unknown coefficients (time and result hard
+to predict); trying candidates always (every verified loop would pay); an
+axiom that no loop runs 2^63 times, which would allow the counter of a
+server loop: the C compiler may replace a loop by its result, so it is
+false of simple loops, and `checked` or `wrap_u64` says what is meant; a
+command that writes the invariants into the source, which would bring the
+noise back.
+
+### Mutable arrays, lists and records
+
 A `var` may hold an array, a list or a record; all three stay linear (a
 new value only after the old one is used up), and a loop that reassigns
 one forgets its indices, keeping the type's invariant. In invariants

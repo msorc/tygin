@@ -547,6 +547,9 @@ type loopCtx struct {
 	scope *scope                // the scope outside the body
 	mark  int                   // len(fs.hyps) before the iteration's own facts
 	exits []exitState           // one per 'break'
+	outer *loopCtx              // the loop around it
+	invs  []syntax.Expr         // its written invariants
+	found *LoopFacts            // and those inferred (loopinfer.go)
 	end   func(cont string)     // proves the invariant and the measure step (cont: "the 'continue' on line N", or "")
 	paths [][]loopPath          // the alternatives of each if/match/select in the body
 	par   bool                  // a parallel loop (parallel.go): no 'break'
@@ -658,7 +661,7 @@ func (fs *fstate) while(s *syntax.WhileS) {
 		}
 		return c
 	}
-	fs.loopStmt(s.Cond, cond, s.Invs, s.Decreases, s.Body, nil)
+	fs.loopStmt(s.Pos, s.Cond, cond, s.Invs, s.Decreases, s.Body, nil)
 }
 
 // forCtr is the counter of a 'for' loop: its binding and its range.
@@ -711,12 +714,12 @@ func (fs *fstate) forLoop(s *syntax.ForS) {
 	rb := rangeBounds(s.Var, lo, hi, k, k1, s.Rev)
 	b := fs.bind(s.Var, TyInt{Idx: rb.start}, false, s.VarPos)
 	b.counter = true
-	fs.loopStmt(nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
+	fs.loopStmt(s.Pos, nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
 }
 
 // loopStmt checks a loop: a 'while' (cond evaluates its condition test) or a
 // 'for' (ctr is its counter, in scope, bound to lo).
-func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syntax.Expr, decs []syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
+func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Term, invs []syntax.Expr, decs []syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
 	conv := func(e syntax.Expr) static.Term {
 		fs.pure(e)
 		fs.fieldsVisibleIn(e) // fieldvis.go
@@ -731,17 +734,21 @@ func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syn
 	if ctr != nil {
 		entryNotes = []string{ctr.startNote}
 	}
+	names := map[string]bool{}
+	fs.markIters(body)
+	fs.c.assignedIn(body, names)
+	fs.c.assignedIn(test, names) // it may send and receive
 	// 1. The invariant holds on entry.
+	var cands []*cand
+	if fs.pass.infer && fs.dead == alive {
+		cands = fs.enter(fs.candidates(pos, test, body, invs, names, ctr)) // loopinfer.go
+	}
 	for _, inv := range invs {
 		fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not hold when the loop starts", entryNotes...)
 	}
 	// 2. Forget what the loop may change, keeping the invariant.
 	line := fs.lastBirth().line
 	fs.born(line, bornLoop)
-	fs.markIters(body)
-	names := map[string]bool{}
-	fs.c.assignedIn(body, names)
-	fs.c.assignedIn(test, names) // it may send and receive
 	re := map[string]bool{}
 	reassignedIn(body, re)
 	fw := map[string]map[string]bool{}
@@ -777,6 +784,7 @@ func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syn
 		fs.sliceBounds(inv) // its slices, after the invariants before it (spec.go)
 		fs.assume(conv(inv))
 	}
+	found := fs.assumeCands(cands, pos)
 	start := copyConsumed(fs.consumed)
 	loopTy := map[*binding]Ty{} // each var at the loop head, before the condition
 	for b := range entryTy {
@@ -814,7 +822,7 @@ func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syn
 	for k, b := range muts {
 		headTy[k] = b.ty
 	}
-	l := &loopCtx{muts: muts, start: start, scope: fs.scope, mark: mark}
+	l := &loopCtx{muts: muts, start: start, scope: fs.scope, mark: mark, outer: fs.loop, invs: invs, found: found}
 	l.end = func(cont string) {
 		at := ""
 		if cont != "" {
@@ -836,6 +844,7 @@ func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syn
 				notes = append(notes, fmt.Sprintf("the next iteration has '%s' %s", ctr.b.name, ctr.step))
 			}
 		}
+		fs.proveCands(cands, atEnd)
 		for _, inv := range invs {
 			fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",
 				append([]string{"it must hold again at the end of every iteration" + at}, notes...)...)
@@ -873,7 +882,6 @@ func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syn
 	outer, wasDead := fs.loop, fs.dead
 	fs.loop = l
 	bt := fs.inferExpect(body, wantVal(TyUnit{}))
-	fs.loop = outer
 	if _, ok := bt.(TyUnit); !ok {
 		errf(body.Pos, "a loop body must produce unit, but this one produces %s", shape(bt))
 	}
@@ -881,6 +889,8 @@ func (fs *fstate) loopStmt(test syntax.Expr, cond func() static.Term, invs []syn
 		fs.loopLinear(l, body.Pos)
 		l.end("")
 	}
+	fs.loop = outer
+	found.done = true
 	// 4. After the loop: the invariant and the negated condition, or the
 	// state at one of the breaks.
 	fs.hyps = fs.hyps[:mark]

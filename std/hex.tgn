@@ -69,7 +69,7 @@ pub fn hex_decode(t: &text(n)) -> (r: result[text, hex_error])
   var bad = -1;
   var i = 0;
   while i + 1 < len(t)
-    invariant 0 <= i && i <= n && i == 2 * len(r) && bad == -1
+    invariant i == 2 * len(r) && bad == -1
     invariant forall k :: 0 <= k && k < len(r) ==> r[k] == 16 * hex_value(t[2 * k]) + hex_value(t[2 * k + 1])
     decreases n - i
   {

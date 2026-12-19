@@ -50,6 +50,7 @@ func (fs *fstate) proveCheck(goal static.Term, pos diag.Pos, msg string, flag *b
 		return true
 	}
 	*flag = true
+	fs.pass.tested()
 	fs.assume(goal) // the program stops when the test fails
 	return true
 }

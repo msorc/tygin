@@ -86,7 +86,6 @@ fn element_end(p: &text(n), i: int) -> (r: int)
 {
   var r = i;
   while r < len(p) && p[r] != 47
-    invariant i <= r && r <= n
     invariant forall k :: i <= k && k < r ==> p[k] != 47
     decreases n - r
   {
@@ -102,7 +101,6 @@ fn last_slash(out: &arr(u8, n), lo: int, hi: int) -> (r: int)
 {
   var r = hi - 1;
   while r > lo && out[r] != 47
-    invariant lo <= r && r < hi
     decreases r
   {
     r = r - 1;
@@ -118,7 +116,6 @@ fn last_start(p: &text(n)) -> (r: int)
 {
   var r = len(p);
   while r > 0 && p[r - 1] != 47
-    invariant 0 <= r && r <= n
     invariant forall k :: r <= k && k < n ==> p[k] != 47
     decreases r
   {
@@ -168,7 +165,6 @@ pub fn path_base(p: &text(n)) -> (r: text)
 {
   var j = len(p);
   while j > 0 && p[j - 1] == 47
-    invariant 0 <= j && j <= n
     decreases j
   {
     j = j - 1;
@@ -180,7 +176,6 @@ pub fn path_base(p: &text(n)) -> (r: text)
   } else {
     var i = j - 1;
     while i > 0 && p[i - 1] != 47
-      invariant 0 <= i && i < j
       invariant forall k :: i <= k && k < j ==> p[k] != 47
       decreases i
     {
@@ -201,7 +196,6 @@ pub fn path_ext(p: &text(n)) -> (r: text)
   var i = len(p);
   let start = last_start(p);
   while i > start && p[i - 1] != 46
-    invariant start <= i && i <= n
     decreases i
   {
     i = i - 1;

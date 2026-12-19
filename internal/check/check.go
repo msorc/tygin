@@ -639,6 +639,8 @@ type fstate struct {
 	clo *closureCtx
 	// par is the parallel loop whose body is being checked (parallel.go).
 	par *parCtx
+	// pass is the check of the whole declaration this is part of.
+	pass *declPass
 }
 
 // MaxErrors caps the errors reported for one declaration.
@@ -735,7 +737,7 @@ func (fs *fstate) noOverflow(pos diag.Pos, op string, flag *bool, result static.
 // range. A checked fn (flag: where the C code can record the test) helps
 // only where a failed proof is an error (gradual.go).
 func (fs *fstate) boundNote(mode overflowMode, flag *bool) string {
-	fix := "bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a counter: 0 <= c && c <= i)"
+	fix := "bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a sum: s <= 1000 * i)"
 	if d := fs.sig.Decl; mode == overflowError && flag != nil && !d.Checked && !d.Trusted {
 		fix += "; or let a 'checked fn' test the result at run time"
 	}
@@ -905,6 +907,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	if fs.trusted && fs.contract {
 		return false // a trusted fn's own contract: not proved, not reported, trusted by callers
 	}
+	if fs.pass.search {
+		return true // a pass that only looks for loop invariants (loopinfer.go)
+	}
 	r, model, err := fs.solve(goal, pos, msg) // stability.go
 	if err != nil {
 		throw(diag.Errorf(pos, "SMT solver error: %v", err))
@@ -993,6 +998,7 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	}
 	// Report it, assume it, and go on: the rest of the body is checked
 	// as if this obligation held, which finds the next independent error.
+	fs.aboutLoops(e)
 	fs.report(e)
 	fs.assumeIfConsistent(goal)
 	return false
@@ -1003,6 +1009,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 // v is 5): assuming it would make the rest of the body vacuously true
 // and hide its errors.
 func (fs *fstate) assumeIfConsistent(goal static.Term) {
+	if fs.pass.search {
+		return
+	}
 	r, _, err := fs.c.solver.Check(fs.vars, append(fs.hyps[:len(fs.hyps):len(fs.hyps)], goal), static.Bool(false))
 	if err == nil && r != static.Valid {
 		fs.assume(goal)
@@ -1067,14 +1076,15 @@ func copyConsumed(m map[*binding]diag.Pos) map[*binding]diag.Pos {
 
 // ---- declarations ----
 
-// checkDecl checks a body and returns its errors in source order: the
-// failed proof obligations, then perhaps the error that ended the check.
-func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
+// checkBody checks a body once, as pass p says (loopinfer.go), and
+// returns its errors in source order: the failed proof obligations, then
+// perhaps the error that ended the check.
+func (c *checker) checkBody(sig *Sig, p *declPass) (errs []*diag.Error) {
 	d := sig.Decl
 	if (d.Kind == syntax.KAxiom || d.Extern || d.Trait != "" && d.For == nil) && len(sig.Slices) == 0 {
 		return nil // trusted: an axiom, a C function (ffi.go) or a trait's contract
 	}
-	fs := &fstate{c: c, sig: sig, ghost: d.Kind == syntax.KLemma, consumed: map[*binding]diag.Pos{},
+	fs := &fstate{c: c, sig: sig, pass: p, ghost: d.Kind == syntax.KLemma, consumed: map[*binding]diag.Pos{},
 		checked: d.Checked || d.Trusted, trusted: d.Trusted}
 	defer func() {
 		if r := recover(); r != nil {

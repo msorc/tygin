@@ -586,7 +586,7 @@ error: file 'f' is never closed
 fn words(t: &text(n)) -> (k: int) ensures 0 <= k && k <= n {
   var k = 0;
   var inside = false;
-  for i in 0..n invariant 0 <= k && k <= i {
+  for i in 0..n {
     if byte_at(t, i) == 32 {
       inside = false;
     } else {

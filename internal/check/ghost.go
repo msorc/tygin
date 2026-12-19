@@ -226,6 +226,6 @@ func (fs *fstate) recordGhost(name string, shown, bound Ty, pos diag.Pos) {
 	if !fs.records() {
 		return
 	}
-	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: fs.c.typeText(shown), Facts: fs.factsAbout("", shown, bound),
+	fs.pass.info.add(&Entry{Pos: pos, Name: name, Type: fs.c.typeText(shown), Facts: fs.factsAbout("", shown, bound),
 		Decl: fs.fnName(), Binding: true, Ghost: true})
 }

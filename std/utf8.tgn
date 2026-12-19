@@ -271,7 +271,6 @@ pub fn utf8_check(t: &text(n)) -> bool(utf8_valid(t, n)) {
   var i = 0;
   var ok = true;
   while ok && i < n
-    invariant 0 <= i && i <= n
     invariant utf8_valid(t, n) == (ok && utf8_valid_from(t, n, i))
     decreases n - i, if ok { 1 } else { 0 }
   {
@@ -298,7 +297,7 @@ pub fn utf8_count(t: &text(n)) -> (r: int)
   var i = 0;
   var r = 0;
   while i < n
-    invariant 0 <= i && i <= n && 0 <= r && r <= i
+    invariant r <= i
     invariant utf8_length(t, n) == r + utf8_count_from(t, n, i)
     decreases n - i
   {

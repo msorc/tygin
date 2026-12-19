@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/msorc/tygin/internal/check"
 )
 
 func TestApplyChange(t *testing.T) {
@@ -174,5 +176,33 @@ func TestCompletionVisibility(t *testing.T) {
 		if _, ok := got[n]; ok {
 			t.Errorf("completion offers %q, which main.tgn cannot see", n)
 		}
+	}
+}
+
+// TestLoopHover: hover on a loop's keyword lists what the checker inferred.
+func TestLoopHover(t *testing.T) {
+	needZ3(t)
+	check.NoCheckOverflow = false
+	defer func() { check.NoCheckOverflow = true }()
+	src := "fn f(a: &arr(int, n)) -> int {\n  var c = 0;\n  for x in a {\n    if x > 3 { c = c + 1; }\n  }\n  for i in 0..3 {}\n  c\n}\nfn main() {}\n"
+	uri := pathToURI(filepath.Join(t.TempDir(), "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, src)
+	if ds := c.diagnostics(uri); len(ds) != 0 {
+		t.Fatalf("diagnostics: %v", ds)
+	}
+	hover := func(line, char int) any {
+		h := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(line, char)})
+		if h == nil {
+			return nil
+		}
+		return get(h, "contents", "value")
+	}
+	if v := hover(2, 3); v != "inferred: `0 <= c`, `c <= (index of x)`" {
+		t.Errorf("hover on the first loop: %v", v)
+	}
+	if v := hover(5, 3); v != nil {
+		t.Errorf("hover on a loop with nothing inferred: %v", v)
 	}
 }

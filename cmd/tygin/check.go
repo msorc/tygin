@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/msorc/tygin/internal/check"
 	"github.com/msorc/tygin/internal/diag"
@@ -251,7 +252,15 @@ func (c *checkCmd) file(file string, solver *static.Solver) (r jsonFile) {
 	}
 	setLineFix(res)
 	before := solver.Queries()
-	errs, warns := check.CheckWarn(res.Prog, solver)
+	var errs, warns []*diag.Error
+	var loops []*check.LoopFacts
+	if c.cmd == "check" && c.verbose {
+		var info *check.Info
+		errs, info = check.CheckWithInfo(res.Prog, solver)
+		warns, loops = info.Warnings, info.Loops()
+	} else {
+		errs, warns = check.CheckWarn(res.Prog, solver)
+	}
 	lib := !hasMain(res.Root)
 	if lib { // check its declarations, there is nothing to run
 		errs = withoutMainError(errs)     // audit.go
@@ -265,6 +274,9 @@ func (c *checkCmd) file(file string, solver *static.Solver) (r jsonFile) {
 	}
 	r.OK, r.Errors, r.Warnings = len(errs) == 0, len(errs), len(warns)
 	r.Obligations, r.Todos = solver.Queries()-before, len(check.Todos(res.Prog))
+	for _, l := range loops { // with -v: the loop invariants the checker found itself
+		fmt.Fprintf(c.errw, "%s:%s: inferred: %s\n", res.File(l.Pos.File).Path, l.Pos, strings.Join(l.Inferred, ", "))
+	}
 	c.diagnostics(res, errs, warns)
 	switch {
 	case !r.OK:

@@ -402,13 +402,22 @@ type gen struct {
 	// what kind.writes gives: three only, for with all of them in use
 	// one that the checker sees hides one that it misses.
 	forms    map[string][3]int
-	extra    []place // the loop counters in scope
+	extra    []place   // the loop counters in scope
+	counters []counter // of the bare loops around
 	nprobes  int
 	depth    int
+	loops    int // how many loops are around
 	inLoop   bool
 	deferred bool // inside a 'defer'
 	noTry    int  // inside code that owns something a '?' would leak
 	uid      int
+}
+
+// counter is a var of a loop without an invariant (bareLoop).
+type counter struct {
+	name, clock string
+	tight       bool // it moves by constants, at the top level of its loop only
+	loops       int  // where that is
 }
 
 func (g *gen) val() int { return g.r.Intn(4) }
@@ -492,9 +501,56 @@ func (g *gen) some() *node {
 }
 
 func (g *gen) write() *node {
+	if n := len(g.counters); n > 0 && g.r.Intn(3) == 0 {
+		if w := g.count(g.counters[g.r.Intn(n)]); w != "" {
+			return text(w)
+		}
+	}
 	k := g.pick(g.state)
 	all := kinds[k].writes(g, g.val())
 	return text(all[g.forms[k][g.r.Intn(3)]%len(all)])
+}
+
+// count writes a counter. Overflow would be an error if the checker did not
+// find a bound: one that may move in an inner loop tests for it.
+func (g *gen) count(c counter) string {
+	k, d := c.name, 1+g.r.Intn(3)
+	if c.tight {
+		if c.loops != g.loops {
+			return ""
+		}
+		return g.pick([]string{sf("%s = %s + %d;", k, k, d), sf("%s = %s - %d;", k, k, d), sf("%s = if c == %d { %s + %d } else { %s };", k, g.val(), k, d, k),
+			sf("if yes(c, %d) { %s = %s + %d; }", g.val(), k, k, d), sf("{ var %s = %d; %s = %s + 1; }", k, d, k, k)})
+	}
+	return g.pick([]string{sf("if %s < 50 { %s = %s + %d; }", k, k, k, d), sf("if %s > -50 { %s = %s - %d; }", k, k, k, d), sf("%s = %d;", k, d),
+		sf("%s = %s;", k, c.clock), sf("if c == %d { %s = %s; }", g.val(), k, c.clock), sf("{ let %s = %d; }", k, d)})
+}
+
+// bareLoop is a loop that counts in two vars and says nothing about them:
+// what the checker then knows, it inferred.
+func (g *gen) bareLoop() *node {
+	i := g.id()
+	clock, k, l := sf("i%d", i), sf("k%d", i), sf("l%d", i)
+	from, to, step := g.r.Intn(6)-2, g.r.Intn(7), 1+g.r.Intn(2)
+	head := sf("{ var %s = %d; var %s = %d; ", k, g.val()-1, l, g.val()-1)
+	switch g.r.Intn(4) {
+	case 0:
+		head += sf("for %s in %d..%d%s", clock, from, to, g.invariant(""))
+	case 1:
+		head += sf("for %s in %d..%d %s%s", clock, from, to, g.pick([]string{"rev", "step 2", "rev step 3"}), g.invariant(""))
+	case 2:
+		head += sf("var %s = %d; while %s < %d%s %s = %s + %d;", clock, from, clock, to, g.invariant(""), clock, clock, step)
+	case 3:
+		head += sf("var %s = %d; while %s >= %d%s %s = %s - %d;", clock, to, clock, from, g.invariant(""), clock, clock, step)
+	}
+	ne, nc := len(g.extra), len(g.counters)
+	g.extra = append(g.extra, intPlace(k, k, ""), intPlace(l, l, ""))
+	g.counters = append(g.counters, counter{k, clock, true, g.loops + 1}, counter{l, clock, false, g.loops + 1})
+	body := g.loop()
+	g.counters = g.counters[:nc]
+	after := g.some()
+	g.extra = g.extra[:ne]
+	return branch([]string{head, "}", "}"}, body, []*node{after})
 }
 
 // cleanup is what a 'defer' runs.
@@ -554,13 +610,14 @@ func (g *gen) maybe() []*node {
 func (g *gen) loop() []*node {
 	in := g.inLoop
 	g.inLoop = true
-	defer func() { g.inLoop = in }()
+	g.loops++
+	defer func() { g.inLoop = in; g.loops-- }()
 	return append(append(g.maybe(), g.few()...), g.maybe()...)
 }
 
 func (g *gen) compound() *node {
 	v := g.val()
-	switch g.r.Intn(18) {
+	switch g.r.Intn(21) {
 	case 0, 1:
 		return branch([]string{sf("if c == %d {", v), "}"}, g.few())
 	case 2, 3:
@@ -624,6 +681,8 @@ func (g *gen) compound() *node {
 		}
 	case 17:
 		return branch([]string{sf("if c == %d { ", 70+v), " abort(\"no\"); }"}, []*node{g.write()})
+	case 18, 19, 20:
+		return g.bareLoop()
 	}
 	return branch([]string{"{", "}"}, g.few())
 }

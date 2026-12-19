@@ -176,7 +176,7 @@ fn unpadded_encode(t: &text(n), url: bool) -> (r: text)
   var i = 0;
   ghost var g = 0;  // groups written
   while len(t) - i >= 3
-    invariant 0 <= i && i <= n && i == 3 * g && len(r) == 4 * g
+    invariant i <= n && i == 3 * g && len(r) == 4 * g
     invariant base64_of(r, t[0..i], url)
     invariant forall k :: 0 <= k && k < len(r) ==> base64_value(r[k], url) >= 0
     decreases n - i

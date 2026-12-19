@@ -448,7 +448,7 @@ fn write_squares(f: &file, n: u8) -> bool {
   let b = arr_new[T = u8](1, 0);
   var ok = write_bytes(f, b);
   var count = 0;
-  for i in 0..n invariant 0 <= count && count <= i {
+  for i in 0..n {
     if i < 16 {
       b[0] = i * i;
       ok = write_bytes(f, b) && ok;

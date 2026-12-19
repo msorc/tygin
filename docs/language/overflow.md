@@ -599,7 +599,7 @@ and the first note says that the file's `overflow warn` made it one):
 ```
 error: this '*' may overflow int64
   = every runtime result must fit in [-2^63, 2^63 - 1]
-  = bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a counter: 0 <= c && c <= i); or let a 'checked fn' test the result at run time
+  = bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a sum: s <= 1000 * i); or let a 'checked fn' test the result at run time
   = cannot prove: n * r >= -9223372036854775808 && n * r <= 9223372036854775807
   = counterexample: n = 2, r = 4611686018427387904
 ```
@@ -609,8 +609,9 @@ Ways to fix it:
 - bound the inputs with `requires`;
 - test the bound at runtime and handle the big case separately (see
   `add_sat` in `examples/overflow.tgn`);
-- carry a bound in a loop invariant (`0 <= c && c <= i` for a counter
-  `c` in a loop over `i`) or an `ensures`;
+- carry a bound in a loop invariant (`0 <= s && s <= 1000 * i` for a sum
+  in a loop over `i`) or an `ensures`. The bounds of a counter are
+  [inferred](loops.md#what-you-need-not-write);
 - compute in [`i128`](#i128-signed-128-bit-integers), where a product of
   two ints always fits;
 - wrap on purpose where the arithmetic is meant to wrap (`wrap_u32(h *

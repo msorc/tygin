@@ -49,7 +49,7 @@ func (fs *fstate) pickOverload(e *syntax.CallE) {
 		e.Name = fits[0]
 		if fs.records() {
 			if d := fs.c.overloadDecl(fits[0]); d != nil {
-				fs.c.info.addPick(Pick{Call: e.Pos, Name: bare, Decl: d.Pos, Spelling: fits[0]})
+				fs.pass.info.addPick(Pick{Call: e.Pos, Name: bare, Decl: d.Pos, Spelling: fits[0]})
 			}
 		}
 	case 0:

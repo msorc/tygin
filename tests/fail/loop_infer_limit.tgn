@@ -1,0 +1,140 @@
+// expect: the checker looked for loop invariants itself but gave up: there are more than 64 to try in 'many'
+// Each loop has three candidates.
+fn many(a: &arr(int, n)) -> int {
+  var t = 0;
+  var c0 = 0;
+  for i in 0..n {
+    if a[i] == 0 {
+      c0 = c0 + 1;
+    }
+  }
+  var c1 = 0;
+  for i in 0..n {
+    if a[i] == 1 {
+      c1 = c1 + 1;
+    }
+  }
+  var c2 = 0;
+  for i in 0..n {
+    if a[i] == 2 {
+      c2 = c2 + 1;
+    }
+  }
+  var c3 = 0;
+  for i in 0..n {
+    if a[i] == 3 {
+      c3 = c3 + 1;
+    }
+  }
+  var c4 = 0;
+  for i in 0..n {
+    if a[i] == 4 {
+      c4 = c4 + 1;
+    }
+  }
+  var c5 = 0;
+  for i in 0..n {
+    if a[i] == 5 {
+      c5 = c5 + 1;
+    }
+  }
+  var c6 = 0;
+  for i in 0..n {
+    if a[i] == 6 {
+      c6 = c6 + 1;
+    }
+  }
+  var c7 = 0;
+  for i in 0..n {
+    if a[i] == 7 {
+      c7 = c7 + 1;
+    }
+  }
+  var c8 = 0;
+  for i in 0..n {
+    if a[i] == 8 {
+      c8 = c8 + 1;
+    }
+  }
+  var c9 = 0;
+  for i in 0..n {
+    if a[i] == 9 {
+      c9 = c9 + 1;
+    }
+  }
+  var c10 = 0;
+  for i in 0..n {
+    if a[i] == 10 {
+      c10 = c10 + 1;
+    }
+  }
+  var c11 = 0;
+  for i in 0..n {
+    if a[i] == 11 {
+      c11 = c11 + 1;
+    }
+  }
+  var c12 = 0;
+  for i in 0..n {
+    if a[i] == 12 {
+      c12 = c12 + 1;
+    }
+  }
+  var c13 = 0;
+  for i in 0..n {
+    if a[i] == 13 {
+      c13 = c13 + 1;
+    }
+  }
+  var c14 = 0;
+  for i in 0..n {
+    if a[i] == 14 {
+      c14 = c14 + 1;
+    }
+  }
+  var c15 = 0;
+  for i in 0..n {
+    if a[i] == 15 {
+      c15 = c15 + 1;
+    }
+  }
+  var c16 = 0;
+  for i in 0..n {
+    if a[i] == 16 {
+      c16 = c16 + 1;
+    }
+  }
+  var c17 = 0;
+  for i in 0..n {
+    if a[i] == 17 {
+      c17 = c17 + 1;
+    }
+  }
+  var c18 = 0;
+  for i in 0..n {
+    if a[i] == 18 {
+      c18 = c18 + 1;
+    }
+  }
+  var c19 = 0;
+  for i in 0..n {
+    if a[i] == 19 {
+      c19 = c19 + 1;
+    }
+  }
+  var c20 = 0;
+  for i in 0..n {
+    if a[i] == 20 {
+      c20 = c20 + 1;
+    }
+  }
+  var c21 = 0;
+  for i in 0..n {
+    if a[i] == 21 {
+      c21 = c21 + 1;
+    }
+  }
+  t
+}
+
+fn main() {}

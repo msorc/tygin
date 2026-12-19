@@ -249,7 +249,7 @@ fn bvhf_left(m: int) -> (r: int)
 {
   var p = 2;
   while p <= m - p
-    invariant 2 <= p && p <= m
+    invariant p <= m
     decreases m - p
   {
     p = p + p;
@@ -284,7 +284,7 @@ fn bvhf_select(keys: &arr(f32, n), order: &arr(int, n), lo: int, hi: int, mid: i
   var r = hi;
   var work = 8 * (hi - lo);
   while r - l > 1 && work > 0
-    invariant lo <= l && l <= r && r <= hi && work <= 8 * (hi - lo)
+    invariant l <= r
     invariant forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
     decreases work
   {
@@ -296,7 +296,7 @@ fn bvhf_select(keys: &arr(f32, n), order: &arr(int, n), lo: int, hi: int, mid: i
     var i = l;
     var j = r - 1;
     while i <= j
-      invariant l <= i && i <= r && l - 1 <= j && j < r
+      invariant i <= r && l - 1 <= j
       invariant forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
       decreases j - i + 1
     {

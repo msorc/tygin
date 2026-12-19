@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -23,6 +24,8 @@ type Info struct {
 	// picks: the calls of a method name several owners share, with the
 	// declaration each one runs (overload.go).
 	picks []Pick
+	// loops: the loop invariants the checker inferred (loopinfer.go).
+	loops []*LoopFacts
 	// Warnings are the diagnostics that do not fail the check (CheckWarn).
 	Warnings []*diag.Error
 	// audit, when set, is called once the bodies have been checked
@@ -68,6 +71,51 @@ func (in *Info) addPick(p Pick) {
 		}
 	}
 	in.picks = append(in.picks, p)
+}
+
+// Loops lists the loops for which the checker inferred invariants, in
+// source order; a loop of a generic function may have one per instance.
+func (in *Info) Loops() []*LoopFacts {
+	if in == nil {
+		return nil
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	out := append([]*LoopFacts(nil), in.loops...)
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Pos != b.Pos {
+			return a.Pos.File < b.Pos.File || a.Pos.File == b.Pos.File && a.Pos.Before(b.Pos)
+		}
+		return a.Decl < b.Decl
+	})
+	return out
+}
+
+func (in *Info) addLoop(l *LoopFacts) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for i, o := range in.loops {
+		if o.Pos == l.Pos && slices.Equal(o.Inferred, l.Inferred) {
+			if l.Decl < o.Decl { // another instance: the same one every time
+				in.loops[i] = l
+			}
+			return
+		}
+	}
+	in.loops = append(in.loops, l)
+}
+
+// take adds what one check of a declaration learned.
+func (in *Info) take(p *Info) {
+	for _, es := range p.at {
+		for _, e := range es {
+			in.add(e)
+		}
+	}
+	for _, x := range p.picks {
+		in.addPick(x)
+	}
 }
 
 // String renders the entry as Tygin-like text: "x: int(n + 1)".
@@ -169,7 +217,7 @@ func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
 			ts = ts[:i]
 		}
 	}
-	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: ts, Facts: fs.factsAbout(skip, shown, bound),
+	fs.pass.info.add(&Entry{Pos: pos, Name: name, Type: ts, Facts: fs.factsAbout(skip, shown, bound),
 		Decl: fs.fnName(), Binding: true})
 }
 
@@ -178,7 +226,7 @@ func (fs *fstate) recordParam(b *binding) {
 	if !fs.records() {
 		return
 	}
-	fs.c.info.add(&Entry{Pos: b.pos, Name: b.name, Type: fs.c.bindingType(b), Facts: fs.factsAbout("", b.ty),
+	fs.pass.info.add(&Entry{Pos: b.pos, Name: b.name, Type: fs.c.bindingType(b), Facts: fs.factsAbout("", b.ty),
 		Decl: fs.fnName(), Binding: true})
 }
 
@@ -187,7 +235,7 @@ func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
 	if !fs.records() || strings.Contains(e.Name, "?") || strings.HasPrefix(e.Name, "index of ") {
 		return
 	}
-	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: fs.c.bindingType(b), Facts: fs.factsAbout("", b.ty),
+	fs.pass.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: fs.c.bindingType(b), Facts: fs.factsAbout("", b.ty),
 		Decl: fs.fnName(), Ghost: b.ghost})
 }
 

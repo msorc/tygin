@@ -334,7 +334,7 @@ fn reversed(a: &arr(int, n)) -> arr(int, n) {
 
 fn count_positive(a: &arr(int, n)) -> (c: int) ensures 0 <= c && c <= n {
   var c = 0;
-  for i, x in a invariant 0 <= c && c <= i {
+  for i, x in a {
     if x > 0 {
       c = c + 1;
     }

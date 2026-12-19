@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// What is inferred for a lemma's loop is proved like the rest of it.
+lemma small(n: nat) ensures n <= 5 {
+  var i = 0;
+  while i < n decreases n - i {
+    i = i + 1;
+  }
+}
+
+fn main() {
+  small(9);
+}
