@@ -25,32 +25,32 @@ static _Noreturn void tl_check_stop(const char *msg) { tl_stop(4, msg); }
 `
 
 const checkCommon = `
-static _Noreturn void tl_check_index(const char *at, int64_t i, int64_t n) {
+static _Noreturn TL_COLD void tl_check_index(const char *at, int64_t i, int64_t n) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: index %" PRId64 " is out of bounds for length %" PRId64 "\n", at, i, n);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_check_range(const char *at, int64_t i, int64_t j, int64_t n) {
+static _Noreturn TL_COLD void tl_check_range(const char *at, int64_t i, int64_t j, int64_t n) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %" PRId64 "..%" PRId64 " is not a range of an array of length %" PRId64 "\n", at, i, j, n);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_check_div(const char *at) {
+static _Noreturn TL_COLD void tl_check_div(const char *at) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: division by zero\n", at);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_abort(const char *why) {
+static _Noreturn TL_COLD void tl_abort(const char *why) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: aborted: %s\n", why);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_todo(const char *at, const char *why) {
+static _Noreturn TL_COLD void tl_todo(const char *at, const char *why) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: todo at %s: %s\n", at, why);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_check_shift(const char *at, int64_t k) {
+static _Noreturn TL_COLD void tl_check_shift(const char *at, int64_t k) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: shift amount %" PRId64 " is out of range (0..63)\n", at, k);
 	tl_check_stop(msg);
@@ -69,32 +69,63 @@ static void tl_req_val(char *b, size_t n, const char *name, __int128 v, int isbo
 	s[m] = 0;
 	snprintf(b + k, n - k, "%s%s = %s", k ? ", " : "", name, s);
 }
-static _Noreturn void tl_check_requires(const char *at, const char *what, const char *vals) {
-	char msg[1536];
+/* The n named values a failed precondition reads follow: name, value
+   (__int128), is it a bool. */
+static _Noreturn TL_COLD void tl_check_requires(const char *at, const char *what, int n, ...) {
+	char msg[1536], vals[512];
+	vals[0] = 0;
+	va_list ap;
+	va_start(ap, n);
+	for (int i = 0; i < n; i++) {
+		const char *name = va_arg(ap, const char *);
+		__int128 v = va_arg(ap, __int128);
+		tl_req_val(vals, sizeof vals, name, v, va_arg(ap, int));
+	}
+	va_end(ap);
 	if (vals[0]) snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s (%s)\n", at, what, vals);
 	else snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s\n", at, what);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_check_overflow(const char *at, const char *what) {
+static _Noreturn TL_COLD void tl_check_overflow(const char *at, const char *what) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s\n", at, what);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_check_fit(const char *at, const char *what, const char *v, const char *ty) {
+static _Noreturn TL_COLD void tl_check_fit(const char *at, const char *what, const char *v, const char *ty) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s%s does not fit in %s\n", at, what, v, ty);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_check_match(const char *at, const char *variant) {
+static _Noreturn TL_COLD void tl_check_match(const char *at, const char *variant) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: no arm of this 'match' covers '%s'\n", at, variant);
 	tl_check_stop(msg);
+}
+static _Noreturn TL_COLD void tl_check_fit_int(const char *at, const char *what, int64_t v, const char *ty) {
+	char b[24];
+	snprintf(b, sizeof b, "%" PRId64, v);
+	tl_check_fit(at, what, b, ty);
+}
+static _Noreturn TL_COLD void tl_check_fit_u64(const char *at, const char *what, uint64_t v, const char *ty) {
+	char b[24];
+	snprintf(b, sizeof b, "%" PRIu64, v);
+	tl_check_fit(at, what, b, ty);
+}
+`
+
+const checkFitI128 = `static _Noreturn TL_COLD void tl_check_fit_i128(const char *at, const char *what, tl_i128 v, const char *ty) {
+	char b[48];
+	tl_i128_fmt(b, v);
+	tl_check_fit(at, what, b, ty);
 }
 `
 
 func (g *gen) checkSupport() string {
 	if !g.checks {
 		return ""
+	}
+	if g.i128 {
+		return checkC + checkCommon + checkFitI128
 	}
 	return checkC + checkCommon
 }
@@ -342,8 +373,8 @@ func (g *gen) reqCheckedCall(e *syntax.CallE, args []string, prts []*syntax.RTyp
 		}
 	}
 	for _, rc := range e.ReqChecks {
-		fmt.Fprintf(&b, "if (!(%s)) { char vb[512]; vb[0] = 0; %stl_check_requires(%s, %s, vb); } ",
-			g.checkTerm(rc.Cond, vals), g.reqValues(rc.Cond, vals), g.at(rc.Pos), cstring(rc.Msg))
+		fmt.Fprintf(&b, "if (!(%s)) tl_check_requires(%s, %s, %s); ",
+			g.checkTerm(rc.Cond, vals), g.at(rc.Pos), cstring(rc.Msg), g.reqValues(rc.Cond, vals))
 	}
 	fmt.Fprintf(&b, "%s; })", g.callArgs(e, args))
 	return b.String()
@@ -407,8 +438,8 @@ func (g *gen) checkedFit(e syntax.Expr, w string) string {
 	n := g.counter
 	lo, hi, _, _ := syntax.FixedRange(w)
 	v := fmt.Sprintf("cf_%d", n)
-	return fmt.Sprintf("({ int64_t %s = %s; if (%s < INT64_C(%d) || %s > INT64_C(%d)) { char fb_%d[24]; snprintf(fb_%d, sizeof fb_%d, \"%%\" PRId64, %s); tl_check_fit(%s, \"value \", fb_%d, %s); } %s; })",
-		v, g.expr0(e), v, lo, v, hi, n, n, n, v, g.at(e.Info().Pos), n, cstring(w), v)
+	return fmt.Sprintf("({ int64_t %s = %s; if (%s < INT64_C(%d) || %s > INT64_C(%d)) tl_check_fit_int(%s, \"value \", %s, %s); %s; })",
+		v, g.expr0(e), v, lo, v, hi, g.at(e.Info().Pos), v, cstring(w), v)
 }
 
 // checkedConv is the conversion e (to_u8(x), ..., to_u64(x), to_int(x))
@@ -419,14 +450,13 @@ func (g *gen) checkedConv(e *syntax.CallE, args []string) string {
 	g.counter++
 	n := g.counter
 	q := fmt.Sprintf("cq_%d", n)
-	fb := fmt.Sprintf("fb_%d", n)
 	rt := e.Args[0].Info().RT
 	target := strings.TrimPrefix(e.Name, "to_")
-	var bad, show string
+	var bad, kind string // kind: tl_check_fit_KIND prints the value
 	switch {
 	case rt.Kind == syntax.RU64: // to_int
 		bad = fmt.Sprintf("%s > (uint64_t)INT64_MAX", q)
-		show = fmt.Sprintf("snprintf(%s, sizeof %s, \"%%\" PRIu64, %s);", fb, fb, q)
+		kind = "u64"
 		target = "int"
 	case isI128(rt):
 		g.i128 = true
@@ -436,23 +466,25 @@ func (g *gen) checkedConv(e *syntax.CallE, args []string) string {
 			bad = fmt.Sprintf("%s < (tl_i128)INT64_MIN || %s > (tl_i128)INT64_MAX", q, q)
 			target = "int"
 		}
-		show = fmt.Sprintf("tl_i128_fmt(%s, %s);", fb, q)
+		kind = "i128"
 	default: // an int
-		show = fmt.Sprintf("snprintf(%s, sizeof %s, \"%%\" PRId64, %s);", fb, fb, q)
+		kind = "int"
 		if lo, hi, _, ok := syntax.FixedRange(target); ok {
 			bad = fmt.Sprintf("%s < INT64_C(%d) || %s > INT64_C(%d)", q, lo, q, hi)
 		} else { // to_u64
 			bad = fmt.Sprintf("%s < 0", q)
 		}
 	}
-	return fmt.Sprintf("({ __auto_type %s = %s; if (%s) { char %s[48]; %s tl_check_fit(%s, %s, %s, %s); } %s; })",
-		q, args[0], bad, fb, show, g.at(e.Pos), cstring(e.Name+"(...): "), fb, cstring(target), g.callArgs(e, []string{q}))
+	return fmt.Sprintf("({ __auto_type %s = %s; if (%s) tl_check_fit_%s(%s, %s, %s, %s); %s; })",
+		q, args[0], bad, kind, g.at(e.Pos), cstring(e.Name+"(...): "), q, cstring(target), g.callArgs(e, []string{q}))
 }
 
-// reqValues is the C that writes the named argument values a failed
-// condition mentions into vb ("i = 5, j = 3").
+// reqValues is the last arguments of tl_check_requires: the number of
+// named argument values the failed condition mentions, then each one's
+// name, value and whether it is a bool (shown as "i = 5, j = 3").
 func (g *gen) reqValues(t *syntax.CheckTerm, vals []string) string {
 	var b strings.Builder
+	n := 0
 	seen := map[string]bool{}
 	var walk func(*syntax.CheckTerm)
 	walk = func(t *syntax.CheckTerm) {
@@ -462,12 +494,13 @@ func (g *gen) reqValues(t *syntax.CheckTerm, vals []string) string {
 			if t.Get == "bool" {
 				isb = 1
 			}
-			fmt.Fprintf(&b, "tl_req_val(vb, sizeof vb, %s, (__int128)(%s), %d); ", cstring(t.Label), g.checkTerm(t, vals), isb)
+			n++
+			fmt.Fprintf(&b, ", %s, (__int128)(%s), %d", cstring(t.Label), g.checkTerm(t, vals), isb)
 		}
 		for _, a := range t.Args {
 			walk(a)
 		}
 	}
 	walk(t)
-	return b.String()
+	return fmt.Sprint(n) + b.String()
 }

@@ -600,3 +600,48 @@ func (g *gen) walkCode(e syntax.Expr, call func(*syntax.CallE)) bool {
 	w(e)
 	return bad
 }
+
+// parentFirst reports whether the heap node of the constructor call e is
+// allocated before its payload is evaluated: a payload that calls
+// functions may build a tree, and a parent in front of its children
+// lies in memory in the order in which a walk from the root reads it
+// (summing a tree of 2^25 nodes took half the time). The program cannot
+// tell. An expression that may leave through a break or '?' would leak
+// the node, so a payload has to consist of calls and operators.
+func parentFirst(e *syntax.CallE) bool {
+	calls := false
+	var plain func(x syntax.Expr) bool
+	plain = func(x syntax.Expr) bool {
+		switch x := x.(type) {
+		case *syntax.IntE, *syntax.BoolE, *syntax.StrE, *syntax.FloatE, *syntax.UnitE, *syntax.VarE:
+			return true
+		case *syntax.UnE:
+			return plain(x.X)
+		case *syntax.BinE:
+			return plain(x.L) && plain(x.R)
+		case *syntax.FieldE:
+			return plain(x.X)
+		case *syntax.IndexE:
+			return plain(x.Arr) && plain(x.Idx)
+		case *syntax.SliceE:
+			return plain(x.Arr) && plain(x.Lo) && plain(x.Hi)
+		case *syntax.CallE:
+			if x.Ctor == nil {
+				calls = true
+			}
+			for _, a := range x.Args {
+				if !plain(a) {
+					return false
+				}
+			}
+			return true
+		}
+		return false
+	}
+	for _, a := range e.Args {
+		if !plain(a) {
+			return false
+		}
+	}
+	return calls
+}

@@ -3244,6 +3244,26 @@ vectorization, but its loop interchange made a repeated array update
 so `tygin` asks the compiler for its predefined macros to tell them
 apart.
 
+**Layout and calls.** Four choices were measured on the programs of the
+Goose suite (trees, arenas, interpreters):
+
+- The node of a linear enum is a union of its variants' structs, each
+  opened by the tag, so a small first field shares the tag's word:
+  `Node(v: i32, l: tree, r: tree)` takes 24 bytes and not 32 (a third less
+  memory with glibc's `malloc`).
+- The node of `Node(v, build(a), build(b))` is allocated before the calls in
+  its payload run (`parentFirst` in `cgen/order.go`), so a tree lies in
+  memory as a walk from its root reads it; summing one took half the time.
+  With `let l = build(a); let r = build(b); Node(v, l, r)` the parent still
+  comes last. A payload with a block in it is evaluated first, since a
+  `break` or `?` there would leak the node.
+- An array struct has three words, which the calling conventions pass in
+  memory. A function that borrows arrays takes them as two words in
+  registers (`tlv_f`, with an inline `f` around it). Only for clang: gcc
+  splits such arguments by itself, and the wrapper made its inlining worse.
+- What formats the message of a failed check is out of line (`TL_COLD`), so
+  its buffers are not in the frame of every function that tests something.
+
 ## Tooling
 
 Imports are resolved before checking (`std/...` paths come from the
