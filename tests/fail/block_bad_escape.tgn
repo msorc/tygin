@@ -1,0 +1,8 @@
+// expect: unknown escape \q
+fn main() {
+  let s = """
+    line one
+    line \q two
+    """;
+  println(s);
+}

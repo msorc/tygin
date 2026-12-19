@@ -1148,6 +1148,9 @@ type Layout struct {
 	Parens map[Expr]bool
 	// IntText is the spelling of integer literals written with '_'.
 	IntText map[*IntE]string
+	// StrText is the source of the str and f-text literals written
+	// between """ quotes, which the formatter keeps.
+	StrText map[Expr]string
 	// EqBody marks functions whose body was written '= expr'.
 	EqBody map[*FnDecl]bool
 	// Opens maps a *TypeDecl to the position of the '{' of its fields.

@@ -38,6 +38,7 @@ func ParseFile(file, src string) (*Program, *diag.Error) {
 		Ends:    map[any]diag.Pos{},
 		Parens:  map[Expr]bool{},
 		IntText: map[*IntE]string{},
+		StrText: map[Expr]string{},
 		EqBody:  map[*FnDecl]bool{},
 		Opens:   map[any]diag.Pos{},
 	}}
@@ -54,10 +55,23 @@ func (p *parser) last() diag.Pos {
 	if p.i == 0 {
 		return p.toks[0].Pos
 	}
+	if t := p.toks[p.i-1]; t.End.Line > 0 {
+		return t.End
+	}
 	return p.toks[p.i-1].Pos
 }
 
 func (p *parser) end(n any) { p.lay.Ends[n] = p.last() }
+
+// plainStr is the string token t of an 'import', 'link' or 'extern': it
+// is written between "..." quotes only, as it names a file or a
+// C symbol.
+func (p *parser) plainStr(t Token) Token {
+	if t.Raw != "" && t.Kind == StrLit {
+		p.fail(t, "a path or a C name is written \"...\", not between \"\"\" quotes")
+	}
+	return t
+}
 
 type bail struct{ err *diag.Error }
 
@@ -193,7 +207,7 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		}
 		if p.isLink() {
 			t := p.next()
-			path := p.next()
+			path := p.plainStr(p.next())
 			if path.Text == "" || path.Text[0] == '-' || strings.ContainsAny(path.Text, " \t\n") {
 				p.fail(path, "'link' takes a library name like \"m\" or a file like \"glue.c\", found %s", path)
 			}
@@ -210,7 +224,7 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		if path.Kind != StrLit {
 			p.fail(path, "expected a file path in quotes after 'import', found %s", path)
 		}
-		p.next()
+		p.plainStr(p.next())
 		im := Import{Path: path.Text, Pos: t.Pos, Pub: pub}
 		if a := p.peek(); a.Kind == Ident && a.Text == "as" {
 			if pub {
@@ -567,7 +581,7 @@ func (p *parser) externType() *ExternTypeDecl {
 			Note("a handle is linear and free(h) must release it: name the C function 'void f(void *)' that does, e.g. extern type %s drop \"%s_free\"", name.Text, name.Text)})
 	}
 	p.next()
-	xd.Drop = p.next().Text
+	xd.Drop = p.plainStr(p.next()).Text
 	if !cIdent(xd.Drop) {
 		p.fail(p.toks[p.i-1], "the drop function %q is not a C identifier", xd.Drop)
 	}
@@ -954,7 +968,7 @@ body:
 				Note("end the declaration after its clauses, optionally with '= \"c_symbol\"' to name the C function")})
 		}
 		if p.accept("=") {
-			sym := p.next()
+			sym := p.plainStr(p.next())
 			if !cIdent(sym.Text) {
 				p.fail(sym, "the C symbol %q is not a C identifier", sym.Text)
 			}
@@ -1867,10 +1881,18 @@ func (p *parser) primary() Expr {
 		return &FloatE{Node: Node{Pos: t.Pos}, Val: v, Text: spelling, F32: f32}
 	case t.Kind == FmtLit:
 		p.next()
-		return p.fmtLit(t)
+		e := p.fmtLit(t)
+		if t.Raw != "" {
+			p.lay.StrText[e] = t.Raw
+		}
+		return e
 	case t.Kind == StrLit:
 		p.next()
-		return &StrE{Node: Node{Pos: t.Pos}, Val: t.Text}
+		se := &StrE{Node: Node{Pos: t.Pos}, Val: t.Text}
+		if t.Raw != "" {
+			p.lay.StrText[se] = t.Raw
+		}
+		return se
 	case t.Kind == Keyword && (t.Text == "true" || t.Text == "false"):
 		p.next()
 		return &BoolE{Node: Node{Pos: t.Pos}, Val: t.Text == "true"}

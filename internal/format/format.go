@@ -287,7 +287,32 @@ func (p *printer) col() int {
 	if l.text == "" || l.blank || l.raw {
 		return 2 * p.indent
 	}
-	return 2*l.indent + len(l.text)
+	return textWidth(l)
+}
+
+// A literal over several lines is written into a line's text with its
+// line breaks: the opening line, each line of the text without the
+// indentation the source had, and the closing quotes with what follows
+// them. render indents the lines one level deeper than the line it is in.
+
+// flen is the length of s up to its first line break, the part that must
+// fit on the line.
+func flen(s string) int {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return i
+	}
+	return len(s)
+}
+
+// textWidth is the width of the widest line of l that matters for
+// alignment and breaking: its first line, or its closing line.
+func textWidth(l *oline) int {
+	i := strings.IndexByte(l.text, '\n')
+	if i < 0 {
+		return 2*l.indent + len(l.text)
+	}
+	last := l.text[strings.LastIndexByte(l.text, '\n')+1:]
+	return max(2*l.indent+i, 2*(l.indent+1)+len(last))
 }
 
 // lastCode is the last line holding text, for trailing comments.
@@ -367,20 +392,20 @@ func (p *printer) hasComment(from, to diag.Pos) bool {
 func (p *printer) render() string {
 	// Align runs of consecutive trailing comments.
 	for i := 0; i < len(p.lines); {
-		if p.lines[i].comment == "" || p.lines[i].text == "" {
+		if p.lines[i].comment == "" || p.lines[i].text == "" || strings.Contains(p.lines[i].text, "\n") {
 			i++
 			continue
 		}
 		j, w := i, 0
-		for j < len(p.lines) && p.lines[j].comment != "" && p.lines[j].text != "" && !p.lines[j].raw {
-			if n := 2*p.lines[j].indent + len(p.lines[j].text); n > w {
+		for j < len(p.lines) && p.lines[j].comment != "" && p.lines[j].text != "" && !p.lines[j].raw && !strings.Contains(p.lines[j].text, "\n") {
+			if n := textWidth(p.lines[j]); n > w {
 				w = n
 			}
 			j++
 		}
 		for k := i; k < j; k++ {
 			l := p.lines[k]
-			l.text += strings.Repeat(" ", w-2*l.indent-len(l.text))
+			l.text += strings.Repeat(" ", w-textWidth(l))
 		}
 		i = j
 	}
@@ -400,7 +425,7 @@ func (p *printer) render() string {
 		case l.text == "" && l.comment == "":
 			continue
 		}
-		s := strings.Repeat("  ", l.indent) + l.text
+		s := strings.Repeat("  ", l.indent) + indentBlock(l.text, l.indent+1)
 		if l.comment != "" {
 			if l.text != "" {
 				s += "  "
@@ -427,7 +452,50 @@ func (p *printer) sub(f func(q *printer)) (string, bool) {
 	return q.lines[0].text, true
 }
 
-func (p *printer) fits(s string) bool { return p.col()+len(s) <= Width }
+func (p *printer) fits(s string) bool { return p.col()+flen(s) <= Width }
+
+// indentBlock indents the lines after the first of a text written by
+// blockLit; an empty line stays empty and the others keep their spaces.
+func indentBlock(text string, indent int) string {
+	if !strings.Contains(text, "\n") {
+		return text
+	}
+	parts := strings.Split(text, "\n")
+	for i := 1; i < len(parts); i++ {
+		if parts[i] != "" {
+			parts[i] = strings.Repeat("  ", indent) + parts[i]
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// blockLit is a literal written between """ quotes, as the text a
+// printer line holds: the lines keep their content, and the closing
+// quotes stand one level deeper than the line the literal opens on.
+func blockLit(raw string) string {
+	q := strings.Index(raw, `"""`)
+	open, rest := raw[:q+3], raw[q+3:]
+	if !strings.Contains(rest, "\n") {
+		return raw
+	}
+	lines := strings.Split(rest, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimSuffix(l, "\r")
+	}
+	n := len(lines) - 1
+	indent := lines[n][:len(lines[n])-3]
+	parts := []string{open}
+	for _, l := range lines[1:n] {
+		switch {
+		case strings.HasPrefix(l, indent):
+			l = l[len(indent):]
+		case strings.Trim(l, " \t") == "":
+			l = ""
+		}
+		parts = append(parts, l)
+	}
+	return strings.Join(append(parts, `"""`), "\n")
+}
 
 // ---- declarations ----
 
@@ -848,7 +916,7 @@ func (p *printer) fnDecl(d *syntax.FnDecl) {
 			p.write(" " + s)
 			return
 		}
-		if ok && 2*(p.indent+1)+len(s) <= Width {
+		if ok && 2*(p.indent+1)+flen(s) <= Width {
 			p.indent++
 			p.nl()
 			p.write(s)
@@ -1475,7 +1543,7 @@ func (p *printer) chain(e syntax.Expr) {
 	p.expr(e)
 	long := false
 	for _, l := range p.lines[n-1:] {
-		long = long || !l.blank && !l.raw && 2*l.indent+len(l.text) > Width
+		long = long || !l.blank && !l.raw && textWidth(l) > Width
 	}
 	if !long {
 		return
@@ -1533,6 +1601,10 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.BoolE:
 		p.write(strconv.FormatBool(e.Val))
 	case *syntax.StrE:
+		if raw, ok := p.lay.StrText[e]; ok {
+			p.write(blockLit(raw))
+			break
+		}
 		p.write(quote(e.Val))
 	case *syntax.FloatE:
 		p.write(e.Text)
@@ -1573,6 +1645,10 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.CallE:
 		if e.Spawn {
 			p.write("spawn ")
+		}
+		if raw, ok := p.lay.StrText[e]; ok && e.Name == syntax.FmtName {
+			p.write(blockLit(raw))
+			break
 		}
 		if e.Name == syntax.FmtName { // e.Fmt is empty for f""
 			p.write(`f"`)

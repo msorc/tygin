@@ -1,0 +1,8 @@
+// expect: not indented as the closing quotes are
+fn main() {
+  let s = """
+      a
+    b
+      """;
+  println(s);
+}

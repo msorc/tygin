@@ -1,0 +1,6 @@
+// expect: a text over several lines goes between """ quotes
+fn main() {
+  let s = "abc
+  def";
+  println(s);
+}

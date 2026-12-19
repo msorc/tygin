@@ -1,0 +1,7 @@
+// expect: unterminated string literal
+fn main() {
+  let s = """
+    never closed
+    ;
+  println(s);
+}

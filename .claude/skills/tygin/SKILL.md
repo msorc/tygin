@@ -215,6 +215,13 @@ test fn lower_text_keeps_the_length() {
   `text_of("x")` makes one; `text_is(t, "x")` compares with a literal, `a ==
   b` two texts. `print`, `println`, `write_text` take both, and a temporary
   `f"{n} {x:.2}"` too. Bytes are ints: `t[i]`, 0..255, `65` for `A`.
+- Quotes or several lines in a literal (SQL, JSON, usage text): write it
+  between `"""`, with the opening `"""` ending its line and the closing one
+  alone on its line. The whitespace before the closing quotes is removed from
+  every line, the last line break is not part of the value, escapes still
+  work (`\n`, `\\`), and `f"""` has holes. On one line,
+  `"""{"a": 1}"""` needs no backslashes. Never put text after the opening
+  quotes or before the closing ones.
 - Keep a borrowed text by copying it: `slice(t, 0, len(t))`.
 - `append_text(a, b)` and `append_byte(a, x)` use up `a` and give the new text;
   `concat(a, b)` borrows both.

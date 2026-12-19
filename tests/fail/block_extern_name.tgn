@@ -1,0 +1,4 @@
+// expect: a path or a C name is written "...", not between """ quotes
+extern fn c_abs(x: int) -> int = """abs""";
+
+fn main() {}

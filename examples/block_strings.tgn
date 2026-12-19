@@ -1,0 +1,63 @@
+// Literals between triple quotes: quotes and line breaks without escapes.
+//
+// The whitespace before the closing quotes is removed from every line,
+// so a text can sit at any depth of the code. The last line break is not
+// part of the value. The checker knows a literal's length and bytes as
+// for "...".
+
+const SCHEMA = """
+  CREATE TABLE items (
+    sku TEXT PRIMARY KEY,
+    on_hand INTEGER NOT NULL
+  )
+  """
+
+const USAGE = """
+  usage: block_strings NAME [COUNT]
+
+    NAME    who to greet
+    COUNT   how many times (default 1)
+  """
+
+// A text with a trailing line break and a joined line.
+const PAGE = """
+  <p>one line, \
+  joined</p>
+
+  """
+
+fn main() {
+  println(SCHEMA);
+  println(USAGE);
+  print(PAGE);
+
+  // On one line, quotes need no backslash; a run of three or more ends the
+  // text, and the last three close it.
+  let json = """{"sku": "PEN", "units": 8}""";
+  println(json);
+  println("""say "hi"""");
+
+  // Escapes work as in "...", after the indentation is removed.
+  println("""
+    a\tb
+      "quoted" \\ backslash
+    """);
+
+  // The length is known: a proof can use it.
+  let t = text_of("""
+    ab
+    c
+    """);
+  assert len(t) == 4;
+  assert t[2] == 10;
+  free(t);
+
+  // f""" has holes and doubled braces, as f"...".
+  let n = 3;
+  let report = f"""
+    items: {n}
+    json: {{"units": {n * 2}}}
+    """;
+  println(report);
+  free(report);
+}

@@ -1,0 +1,5 @@
+// expect: unexpected character '`'
+fn main() {
+  let s = `abc`;
+  println(s);
+}

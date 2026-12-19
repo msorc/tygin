@@ -144,7 +144,8 @@ func fmtHoles(t syntax.Token) []syntax.Token {
 					if st.Kind == syntax.EOF || st.Pos.Line != 1 {
 						continue
 					}
-					st.Pos = diag.Pos{Line: t.Pos.Line, Col: t.Pos.Col + 2 + i + 1 + st.Pos.Col - 1}
+					at := t.At(i + 1)
+					st.Pos = diag.Pos{Line: at.Line, Col: at.Col + st.Pos.Col - 1}
 					st.Raw = holeMark(t.Pos)
 					out = append(out, st)
 				}

@@ -113,11 +113,7 @@ func ValidFmtSpec(s string) bool {
 // fmtLit builds the CallE for an f-text token.
 func (p *parser) fmtLit(t Token) Expr {
 	raw := t.Text
-	at := func(i int) diag.Pos {
-		q := t.Pos
-		q.Col += 2 + i
-		return q
-	}
+	at := t.At
 	fail := func(i int, note, format string, args ...any) {
 		e := diag.Errorf(at(i), format, args...)
 		if note != "" {

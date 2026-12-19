@@ -42,7 +42,7 @@ fn post(port: int, path: text, body: text) -> int {
 // Asks for EACH pens, one at a time.
 fn buyer(port: int, out: sender[int]) {
   for i in 0..EACH {
-    send(out, post(port, f"/reservations", f"{{\"sku\": \"PEN\", \"units\": 1}}"));
+    send(out, post(port, f"/reservations", f"""{{"sku": "PEN", "units": 1}}"""));
   }
   close(out);
 }
@@ -108,8 +108,8 @@ test fn no_pen_is_sold_twice() -> result[unit, text] {
     Listening(l) => {
       let port = local_port(l);
       let server = spawn app_run(app_new(db, log_new(LogError)), l);
-      expect_eq(post(port, f"/items", f"{{\"sku\": \"PEN\", \"name\": \"A pen\"}}"), 201);
-      expect_eq(post(port, f"/items/PEN/receipts", f"{{\"units\": {PENS}}}"), 200);
+      expect_eq(post(port, f"/items", f"""{{"sku": "PEN", "name": "A pen"}}"""), 201);
+      expect_eq(post(port, f"/items/PEN/receipts", f"""{{"units": {PENS}}}"""), 200);
 
       let (tx, answers) = channel[T = int](CLIENTS);
       for i in 0..CLIENTS {

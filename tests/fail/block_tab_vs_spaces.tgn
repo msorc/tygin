@@ -1,0 +1,7 @@
+// expect: a tab is not the same as spaces
+fn main() {
+  let s = """
+  	abc
+    """;
+  println(s);
+}

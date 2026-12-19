@@ -97,6 +97,59 @@ knows the contents of `text_of` literals, of `append_byte` results and
 of a `slice` (byte `k` of `slice(t, i, j)` is `t[i + k]`); `concat` and
 the others give texts whose length is known but whose bytes are not.
 
+## Strings over several lines
+
+A `"..."` string ends on its line and needs a backslash for each quote.
+Between `"""` quotes a literal may hold quotes and line breaks: it is for
+SQL, JSON, usage texts and the expected output of tests.
+
+```tygin
+const USAGE = """
+  usage: tool NAME [COUNT]
+
+    NAME    who to greet
+    COUNT   how many times
+  """
+
+fn main() {
+  println(USAGE);
+  println("""{"sku": "PEN", "units": 8}""");  // on one line: no backslashes
+  println("""say "hi"""");                     // the last three quotes close
+}
+```
+
+See [`examples/block_strings.tgn`](../../examples/block_strings.tgn).
+
+- **On one line** the value is the text between the quotes. A run of one
+  or two quotes is ordinary text; a run of three or more ends the literal and
+  its **last three** are the closing ones (`"""say "hi""""` is `say "hi"`).
+  For three quotes inside, write `\"""`.
+- **Over several lines** the opening `"""` ends its line and the closing
+  one stands alone on its line. The value is the lines between them, joined
+  by line breaks, so the **last line break is not part of it**: leave an
+  empty line at the end, or write `\n`, for one.
+- **Indentation:** the spaces or tabs before the closing `"""` are removed
+  from every line, so the text sits at any depth of the code and the
+  closing quotes set what is removed. A line that does not begin with
+  exactly them is an error that points at the line (a tab is not spaces); a
+  line of only spaces that is shorter is empty. Trailing spaces are part of
+  the value.
+- **Escapes** are the ones of `"..."`: `\n \t \r \" \\`, and an unknown
+  one is an error. They are replaced after the indentation is removed, so
+  `\t` at the start of a line is a tab in the value, not indentation. A
+  `\` at the end of a line joins it with the next one (the next line's
+  indentation is removed): `a \` and `b` make `a b`. There is no raw form.
+- **Windows files:** a line that ends in `\r\n` gives `\n`, so the value does
+  not depend on how git checked out the file. Write `\r` where it is meant.
+- **`f"""`** has holes and `{{` `}}` as `f"..."`; a hole opens and closes on
+  one line. JSON with holes needs doubled braces:
+  `f"""{{"units": {n}}}"""`.
+- The result is a `str` (or an owned `text` with `f`) like any other, with
+  its length and bytes known to the checker as for `"..."`: it may be a
+  `const` or the argument of `text_of`. `import`, `link` and the C names of
+  `extern` keep to `"..."`. `tygin fmt` keeps the form and indents the
+  block with the code around it; it never changes a `"..."` into a `"""`.
+
 ## Formatting: `f"..."`
 
 An `f` directly before a string literal makes an interpolated text: each
@@ -131,7 +184,8 @@ fn main() {
 - **Escapes:** `{{` and `}}` are literal braces; `\n`, `\t`, `\r`,
   `\"`, `\\` as in other strings (no `\0`: literals are C strings). An
   unterminated `{`, a single `}`, an empty hole and an unknown escape
-  are errors. A literal stays on one line.
+  are errors. A literal stays on one line; for several lines write it
+  between `"""` quotes ([above](#strings-over-several-lines)).
 - **Specs** follow a `:` in the hole: a width (`{n:5}` pads on the left to
   5 bytes, `{name:<8}` pads on the right) and, for floats, a precision
   (`{x:.3}`, as C's `%.3f`; at most 100). Without a precision a float

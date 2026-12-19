@@ -13,7 +13,7 @@ the numbers are its sections.
    JSON](JSON_DERIVE_DESIGN.md) (3.3), [inferred loop
    bookkeeping](LOOP_INFERENCE_DESIGN.md) (3.1).
 2. **What the reference service ran into** (`apps/stockroom`), by how much it
-   hurt. Being built: strings over several lines, `"""` (SQL, JSON). Needs a
+   hurt. Needs a
    design: a run-time test for a variant with fields; invariants over the bytes of a
    text field; a match arm that binds the rest of an owned enum.
 3. **Release.** A first one, with the CI workflows proved on GitHub (4.4).

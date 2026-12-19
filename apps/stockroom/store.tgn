@@ -55,8 +55,23 @@ pub fn store_memory() -> result[sql_db, sql_error] {
 // The CHECKs say once more what domain.tgn proves, for programs that write
 // to the file without it.
 fn make_tables(db: &sql_db(d)) -> result[int, sql_error] {
-  db.sql_exec("CREATE TABLE IF NOT EXISTS items (sku TEXT PRIMARY KEY, name TEXT NOT NULL, on_hand INTEGER NOT NULL, reserved INTEGER NOT NULL, CHECK (0 <= reserved AND reserved <= on_hand))")?;
-  db.sql_exec("CREATE TABLE IF NOT EXISTS reservations (id INTEGER PRIMARY KEY, sku TEXT NOT NULL REFERENCES items, units INTEGER NOT NULL CHECK (units > 0), phase TEXT NOT NULL)")
+  db.sql_exec("""
+    CREATE TABLE IF NOT EXISTS items (
+      sku TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      on_hand INTEGER NOT NULL,
+      reserved INTEGER NOT NULL,
+      CHECK (0 <= reserved AND reserved <= on_hand)
+    )
+    """)?;
+  db.sql_exec("""
+    CREATE TABLE IF NOT EXISTS reservations (
+      id INTEGER PRIMARY KEY,
+      sku TEXT NOT NULL REFERENCES items,
+      units INTEGER NOT NULL CHECK (units > 0),
+      phase TEXT NOT NULL
+    )
+    """)
 }
 
 // ---- Items ----

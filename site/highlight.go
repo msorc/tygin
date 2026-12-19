@@ -70,6 +70,14 @@ func highlightTygin(s string) string {
 			}
 			b.WriteString(span("c", s[i:i+j+4]))
 			i += j + 4
+		case strings.HasPrefix(s[i:], `"""`) || (c == 'f' && strings.HasPrefix(s[i:], `f"""`) && (i == 0 || !isIdent(s[i-1]))):
+			j := i + 3
+			if c == 'f' {
+				j++
+			}
+			j = blockEnd(s, j)
+			b.WriteString(span("s", s[i:j]))
+			i = j
 		case c == '"' || (c == 'f' && i+1 < len(s) && s[i+1] == '"' && (i == 0 || !isIdent(s[i-1]))):
 			j := i + 1
 			if c == 'f' {
@@ -130,6 +138,30 @@ func highlightTygin(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// blockEnd is the index after the closing quotes of a literal between
+// """ quotes whose text starts at j (the end of s if there are none): the
+// last three of a run of three or more quotes close it, and a backslash
+// escapes the next character.
+func blockEnd(s string, j int) int {
+	for j < len(s) {
+		switch s[j] {
+		case '\\':
+			j += 2
+		case '"':
+			r := 0
+			for j+r < len(s) && s[j+r] == '"' {
+				r++
+			}
+			if j += r; r >= 3 {
+				return j
+			}
+		default:
+			j++
+		}
+	}
+	return len(s)
 }
 
 // highlightText colours the compiler's diagnostics; other text stays plain.

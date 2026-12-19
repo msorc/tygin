@@ -1,0 +1,7 @@
+// expect: text after the opening quotes
+fn main() {
+  let s = """abc
+    def
+    """;
+  println(s);
+}

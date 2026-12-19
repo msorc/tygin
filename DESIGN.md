@@ -2092,6 +2092,32 @@ one as a temporary and free it. They do so for any call that returns a
 text, not just an f-text: the generated code frees the argument whenever
 it is a call.
 
+A literal between `"""` quotes (SQL, JSON, usage texts) is only a new
+way to spell the same token: the lexer gives the checker and the code
+generator the `str` or f-text they get from `"..."`, so lengths and bytes
+are known as before, and no pass after the parser knows the difference. The
+spelling is Python's, Java's, Swift's and Kotlin's, not Go's backticks: a
+backtick text removes no indentation, so inside a function it either
+carries its spaces or breaks the layout, and it has no form with holes.
+Escapes are replaced as in `"..."` rather than left raw (Kotlin, C#),
+because Python, Java and Swift replace them and `\n` that silently means
+something else than an author or a model expects is worse than a doubled
+backslash, of which the repository has few. The whitespace before the
+closing quotes is what is removed (not the smallest indentation of the
+lines, as in Java): then a text may begin with spaces on every line, one
+edited line cannot change all the others, and a mistake is an error that
+points at the line instead of a value that changed. It is removed before
+the escapes are replaced, so `\t` at the start of a line stays a tab, and
+`\` at a line's end joins lines; the last line break is not part of the
+value (a final empty line gives it), and `\r\n` sources give the same value
+as `\n` ones, so a checkout setting cannot change a program. Three or more
+quotes close with the last three, so a text may end in a quote, and
+adjacent literals are not joined (a forgotten comma stays an error). The
+token keeps its source form, as numbers do, for `tygin fmt`, which
+re-indents a block with the code around it and cannot change its value;
+the holes of an `f"""` keep their own lines and columns, so the editor
+finds them on later lines.
+
 File writes are buffered in the C support code; the buffer goes out
 when full, at `flush` and at `close_file`. Linearity makes this safe
 without an exit hook: a verified program closes every file it opens on

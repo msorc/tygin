@@ -22,33 +22,33 @@ fn outcome(src: str, host: str, port: int, workers: int) -> int {
 }
 
 test fn all_keys() {
-  expect_eq(outcome("{\"host\": \"localhost\", \"port\": 8080, \"workers\": 8}", "localhost", 8080, 8), 0);
-  expect_eq(outcome("{\"workers\": 64, \"port\": 65535, \"x\": [1], \"host\": \"h\"}", "h", 65535, 64), 0);
+  expect_eq(outcome("""{"host": "localhost", "port": 8080, "workers": 8}""", "localhost", 8080, 8), 0);
+  expect_eq(outcome("""{"workers": 64, "port": 65535, "x": [1], "host": "h"}""", "h", 65535, 64), 0);
 }
 
 test fn default_workers() {
-  expect_eq(outcome("{\"host\": \"h\", \"port\": 1}", "h", 1, 4), 0);
+  expect_eq(outcome("""{"host": "h", "port": 1}""", "h", 1, 4), 0);
 }
 
 test fn not_json() {
   expect_eq(outcome("", "", 0, 0), 1);
-  expect_eq(outcome("{\"host\": ", "", 0, 0), 1);
+  expect_eq(outcome("""{"host": """, "", 0, 0), 1);
 }
 
 test fn missing() {
   expect_eq(outcome("{}", "", 0, 0), 2);
   expect_eq(outcome("[]", "", 0, 0), 2);
-  expect_eq(outcome("{\"host\": \"h\"}", "", 0, 0), 2);
-  expect_eq(outcome("{\"port\": 80}", "", 0, 0), 2);
-  expect_eq(outcome("{\"host\": \"h\", \"port\": \"80\"}", "", 0, 0), 2);
-  expect_eq(outcome("{\"host\": \"h\", \"port\": 80, \"workers\": true}", "", 0, 0), 2);
-  expect_eq(outcome("{\"host\": 5, \"port\": 0}", "", 0, 0), 2);
+  expect_eq(outcome("""{"host": "h"}""", "", 0, 0), 2);
+  expect_eq(outcome("""{"port": 80}""", "", 0, 0), 2);
+  expect_eq(outcome("""{"host": "h", "port": "80"}""", "", 0, 0), 2);
+  expect_eq(outcome("""{"host": "h", "port": 80, "workers": true}""", "", 0, 0), 2);
+  expect_eq(outcome("""{"host": 5, "port": 0}""", "", 0, 0), 2);
 }
 
 test fn out_of_range() {
-  expect_eq(outcome("{\"host\": \"h\", \"port\": 0}", "", 0, 0), 3);
-  expect_eq(outcome("{\"host\": \"h\", \"port\": 65536}", "", 0, 0), 3);
-  expect_eq(outcome("{\"host\": \"h\", \"port\": 80, \"workers\": 0}", "", 0, 0), 3);
-  expect_eq(outcome("{\"host\": \"h\", \"port\": 80, \"workers\": 65}", "", 0, 0), 3);
-  expect_eq(outcome("{\"host\": \"\", \"port\": 80}", "", 0, 0), 3);
+  expect_eq(outcome("""{"host": "h", "port": 0}""", "", 0, 0), 3);
+  expect_eq(outcome("""{"host": "h", "port": 65536}""", "", 0, 0), 3);
+  expect_eq(outcome("""{"host": "h", "port": 80, "workers": 0}""", "", 0, 0), 3);
+  expect_eq(outcome("""{"host": "h", "port": 80, "workers": 65}""", "", 0, 0), 3);
+  expect_eq(outcome("""{"host": "", "port": 80}""", "", 0, 0), 3);
 }

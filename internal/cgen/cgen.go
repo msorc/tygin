@@ -1043,6 +1043,8 @@ func cstring(s string) string {
 			b.WriteString(`\"`)
 		case '\\':
 			b.WriteString(`\\`)
+		case '?':
+			b.WriteString(`\?`) // never a trigraph, as in "??/" with -std=c11
 		default:
 			if r < 32 || r > 126 {
 				fmt.Fprintf(&b, `\%03o`, r)

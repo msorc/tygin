@@ -67,7 +67,8 @@ Comments are `// ...` and `/* ... */`.
 | `1.5f32`, `2f32`, `1e-3f32` | `f32`, read straight into the nearest f32 ([f32](language/floats.md#f32-32-bit-floats)) |
 | `true`, `false` | `bool(true)`, `bool(false)` |
 | `"text\n"` (escapes `\n \t \r \" \\`) | `str`, an immutable literal |
-| `f"{name}: {x:.2} {n:5} {s:<8} {{}}"` | an owned `text` ([Formatting](language/text-and-files.md#formatting-f)) |
+| `"""{"a": 1}"""`, or `"""` and a line break, lines, and `"""` alone on its line | `str` over several lines, with quotes and the same escapes; the whitespace before the closing quotes is removed from each line and the last line break is not part of the value ([Strings over several lines](language/text-and-files.md#strings-over-several-lines)) |
+| `f"{name}: {x:.2} {n:5} {s:<8} {{}}"`, `f"""..."""` | an owned `text` ([Formatting](language/text-and-files.md#formatting-f)) |
 | `()` | `unit` |
 
 ## Types

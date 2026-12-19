@@ -1,0 +1,4 @@
+// expect: a path or a C name is written "...", not between """ quotes
+import """lib.tgn"""
+
+fn main() {}

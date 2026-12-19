@@ -9,7 +9,7 @@
 | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` | an `int` in the type's range (`0..255` for `u8`) | Fixed-width: the range is proved where a value is stored as one and known where it is received; arrays and fields store them compactly; `to_u8(x)` checks, `wrap_u8(x)` wraps ([Integers](overflow.md#fixed-width-integers)) |
 | `bool` | `true`, `false` | |
 | `float` | 64-bit doubles: `1.5`, `2.0e10`, `1e-3` | IEEE values for the solver too (NaN, infinities, rounding), so contracts may compare them; never an index; no implicit mixing with `int` ([Floats](floats.md)) |
-| `str` | `"text"`, with escapes `\n \t \r \" \\` (no `\0`: a `str` ends at its first zero byte, as in C) | An immutable literal; can be printed and stored. For strings a program builds or reads, see `text(n)` ([Texts and files](text-and-files.md)) |
+| `str` | `"text"`, with escapes `\n \t \r \" \\` (no `\0`: a `str` ends at its first zero byte, as in C); `"""..."""` for quotes and several lines ([Texts and files](text-and-files.md#strings-over-several-lines)) | An immutable literal; can be printed and stored. For strings a program builds or reads, see `text(n)` ([Texts and files](text-and-files.md)) |
 | `unit` | `()` | What a function returns when it has no result |
 
 Every `int` and `bool` (not `float`) also carries a static *index* (see

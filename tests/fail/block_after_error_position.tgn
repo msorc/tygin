@@ -1,0 +1,9 @@
+// expect: expected int, found bool
+fn main() {
+  let s = """
+    one
+    two
+    """;
+  println(s);
+  let n: int = true;
+}

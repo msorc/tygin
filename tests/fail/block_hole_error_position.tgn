@@ -1,0 +1,10 @@
+// expect: expected int, found bool
+fn main() {
+  let n = 1;
+  let s = f"""
+    first {n}
+    second {n + true}
+    """;
+  println(s);
+  free(s);
+}

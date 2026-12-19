@@ -617,8 +617,10 @@ See [Collections](language/collections.md),
   is tested, not proved. `put_i64..`/`get_i64..` state the value under
   `in_int64(x)`, because proofs see an `int` parameter as unbounded.
   What a file holds is never known to the checker.
-- A string literal stays on one line and literals are not joined, so a long
-  one (SQL, a usage text) is one long line with `\n`s, or several calls.
+- A `"..."` string stays on one line; a text over several lines is a
+  `"""` literal, which has no raw form (a backslash is `\\` there too) and
+  whose `f"""` holes still open and close on one line. Adjacent literals
+  are not joined (`"a" "b"` is an error, so a forgotten comma is caught).
 - An **f-text** has an unknown length and unknown bytes; only
   `print`/`println`/`write_text`/`send_to` take one, or any other call
   that returns a text, as a temporary (bind it with `let` elsewhere), a

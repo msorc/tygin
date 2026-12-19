@@ -1,0 +1,10 @@
+// expect: unterminated '{' in f-text literal
+fn main() {
+  let n = 1;
+  let s = f"""
+    sum {n +
+    n}
+    """;
+  println(s);
+  free(s);
+}

@@ -27,8 +27,48 @@ type Token struct {
 	Text string
 	Pos  diag.Pos
 	// Raw is the source spelling of a number literal written with '_'
-	// (Text has the underscores removed); empty otherwise.
+	// (Text has the underscores removed), or of a literal between """
+	// quotes (the formatter keeps that form); empty otherwise.
 	Raw string
+	// End is the position of the last character of a literal between
+	// """ quotes (it may be on a later line than Pos); zero otherwise.
+	End diag.Pos
+	// Segs maps the bytes of Text of a FmtLit between """ quotes to
+	// the source, one entry for each line of the literal.
+	Segs []Seg
+}
+
+// Seg says that byte Off of a token's Text stands at Pos in the source,
+// and the bytes after it up to the next Seg stand on the same line.
+type Seg struct {
+	Off int
+	Pos diag.Pos
+}
+
+// At is the source position of byte i of the Text of a FmtLit.
+func (t Token) At(i int) diag.Pos {
+	if len(t.Segs) == 0 {
+		q := t.Pos
+		q.Col += 2 + i
+		return q
+	}
+	s := t.Segs[0]
+	for _, g := range t.Segs {
+		if g.Off > i {
+			break
+		}
+		s = g
+	}
+	s.Pos.Col += i - s.Off
+	return s.Pos
+}
+
+// endLine is the line the token ends on.
+func (t Token) endLine() int {
+	if t.End.Line > 0 {
+		return t.End.Line
+	}
+	return t.Pos.Line
 }
 
 func (t Token) String() string {
@@ -96,7 +136,7 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 			adv(1)
 			continue
 		}
-		trailing := len(toks) > 0 && toks[len(toks)-1].Pos.Line == line
+		trailing := len(toks) > 0 && toks[len(toks)-1].endLine() == line
 		if c == '/' && i+1 < len(src) && src[i+1] == '/' {
 			start, from := diag.Pos{Line: line, Col: col, File: file}, i
 			for i < len(src) && src[i] != '\n' {
@@ -130,6 +170,15 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 				j++
 			}
 			word := src[i:j]
+			if word == "f" && strings.HasPrefix(src[j:], `"""`) {
+				b, err := lexBlock(src, j, pos, true)
+				if err != nil {
+					return nil, nil, err
+				}
+				toks = append(toks, Token{Kind: FmtLit, Text: b.text, Pos: pos, Raw: src[i:b.end], End: b.last, Segs: b.segs})
+				adv(b.end - i)
+				continue
+			}
 			if word == "f" && j < len(src) && src[j] == '"' {
 				end, err := scanFmt(src, j+1, pos)
 				if err != nil {
@@ -241,12 +290,19 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 			}
 			toks = append(toks, tok)
 			adv(j - i)
+		case c == '"' && strings.HasPrefix(src[i:], `"""`):
+			b, err := lexBlock(src, i, pos, false)
+			if err != nil {
+				return nil, nil, err
+			}
+			toks = append(toks, Token{Kind: StrLit, Text: b.text, Pos: pos, Raw: src[i:b.end], End: b.last})
+			adv(b.end - i)
 		case c == '"':
 			j := i + 1
 			s := []byte{}
 			for j < len(src) && src[j] != '"' {
 				if src[j] == '\n' {
-					return nil, nil, diag.Errorf(pos, "unterminated string literal")
+					return nil, nil, unterminated(pos)
 				}
 				if src[j] == '\\' && j+1 < len(src) {
 					c, ok := unescape(src[j+1])
@@ -264,7 +320,7 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 				j++
 			}
 			if j >= len(src) {
-				return nil, nil, diag.Errorf(pos, "unterminated string literal")
+				return nil, nil, unterminated(pos)
 			}
 			toks = append(toks, Token{Kind: StrLit, Text: string(s), Pos: pos})
 			adv(j + 1 - i)
@@ -279,12 +335,23 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 				}
 			}
 			if !matched {
-				return nil, nil, diag.Errorf(pos, "unexpected character %q", c)
+				ex := diag.Errorf(pos, "unexpected character %q", c)
+				if c == '`' {
+					ex.Note("%s", blockNote)
+				}
+				return nil, nil, ex
 			}
 		}
 	}
 	toks = append(toks, Token{Kind: EOF, Pos: diag.Pos{Line: line, Col: col, File: file}})
 	return toks, comments, nil
+}
+
+const blockNote = `a text over several lines goes between """ quotes, the closing ones alone on their line: """<newline>  text<newline>  """ (see docs/language/text-and-files.md)`
+
+func unterminated(pos diag.Pos) *diag.Error {
+	return diag.Errorf(pos, "unterminated string literal").
+		Note(`a "..." string ends on its line; %s`, blockNote)
 }
 
 // unescape is the byte that '\c' stands for in a str or f-text literal.
