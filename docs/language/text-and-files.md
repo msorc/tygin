@@ -21,7 +21,8 @@ the program must match on. TCP sockets are the same kind of handle
 - byte reads are **proved in bounds**: `byte_at(t, i)` (or `t[i]`) needs
   `0 <= i < n`, and gives an int the checker knows is in `0..255`;
 - a `var` can hold a text, records and enum payloads can hold texts
-  (`type person(n) { name: text(n), age: int }`), and texts can be sent
+  (`type person(n) { name: text(n), age: int }`; contracts and invariants then
+  name the bytes, [Records](records.md#the-bytes-of-a-text-field)), and texts can be sent
   over channels (`channel[T = text](4)`), which moves them.
 
 Texts are immutable: `t[i] = v` is an error. A new text comes from one
@@ -831,9 +832,9 @@ Each result is owned and must be freed.
   bytes as they are; decoding, validating, counting and encoding code
   points is `std/utf8` ([UTF-8](utf8.md)).
 - The contents of a `concat`, `int_to_text` or read line are not
-  tracked, only their lengths (a `slice` has the bytes of its source); equality and order are runtime
-  functions (`==`, `<`, `text_eq`, `text_cmp`), not static facts (only
-  that equal texts have equal lengths).
+  tracked, only their lengths (a `slice` has the bytes of its source); `a == b` gives equal lengths
+  and bytes, `text_eq` only equal lengths, and of the order (`<`, `text_cmp`)
+  nothing is known.
 - An array of texts (`arr(text, n)`) starts empty and grows with
   `arr_push` (`arr_new` has no single value to fill every slot with),
   and a `vec[text]` does the same; elements are borrowed in place

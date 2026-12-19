@@ -1,0 +1,15 @@
+// expect: cannot prove: all_upper(t, n)
+// Only the first byte was tested: the invariant is about all of them.
+spec fn all_upper(t: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> 65 <= t[k] && t[k] <= 90
+
+type code(n) requires all_upper(code, n) {
+  code: text(n),
+}
+
+impl code {
+  fn code_new(t: text(n)) -> code(n) requires n > 0 && 65 <= t[0] && t[0] <= 90 =
+    code { code: t }
+}
+
+fn main() {}

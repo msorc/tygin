@@ -140,7 +140,7 @@ error: array index may be out of bounds
 | `'x' was already used up ..., before the 'defer' on line N runs` | A deferred value must stay owned until its block ends | Borrow it (`&`), don't pass it by value or return it |
 | `'x' is used up by this 'errdefer' when a '?' returns early, but it is still owned when no '?' does` | On success the value must still be used up | Return it, hand it on, or use `defer` instead |
 | `the 'errdefer' on line n runs only where a '?' returns early` (a note) | A branch has `Err(x)` as its value | `Err(x)?` there, or free the value in that branch |
-| `the bytes of the text 't' cannot be named here` | An invariant or contract about `r.t[i]`: proofs know only `len(r.t)` | Hold the bytes as `arr(int, n)`, or check them in the function that makes the record |
+| `the text 'm.t' cannot be named here: the type that holds it records neither its bytes nor its length` | A contract about a text that a variant of an enum holds | `match` and speak of the text that the arm names, or let the variant hold a record with the text in a field |
 | `a counted endpoint cannot be borrowed` | Every `send` or `recv` changes its count | Take it by value and return it: `-> sender[int](k - 1)` |
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | A literal: pass `"x"` itself. Else `let s = int_to_text(n);`, pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
@@ -202,7 +202,7 @@ error: array index may be out of bounds
 | `the record literal 'p { ... }' needs parentheses here` | A record literal at the top level of a `match`/`if`/`while`/`for` head | `match (p { x: 1 }) { .. }`; inside brackets (`f(p { x: 1 })`, `a[..]`) it needs none |
 | `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/float/simple-enum array contents |
 | `'a[0]' is a whole pt; ... name a field` | `==` on struct elements in a contract | Name fields (`a[0].x == b.x`) or `same_value(a[0], b)` |
-| `'r == a' has no static value: 'r.orders' is an array of order, whose contents are not tracked` (also a list's tail, an indexed enum, a text field's bytes) | `==`/`<`/`same_value` on whole values in a contract or `assert` whose type has a part the checker does not track | Compare the parts you need (`r.id == a.id`, `len(r.orders) == len(a.orders)`), or state the fact with a spec fn |
+| `'r == a' has no static value: 'r.orders' is an array of order, whose contents are not tracked` (also a list's tail, an indexed enum, a text in a variant) | `==`/`<`/`same_value` on whole values in a contract or `assert` whose type has a part the checker does not track | Compare the parts you need (`r.id == a.id`, `len(r.orders) == len(a.orders)`), or state the fact with a spec fn |
 | `'a[0].x' has no static value: the elements of 'a' are not tracked` | Elements of an array of records, or structs with a `str` | Put the fact in the record's invariant, or `let x = a[0].x;` and test `x` |
 | `NaN is not == to itself: ...` under a failed `==` of floats | The code moves or stores a float that may be NaN | `same_value(a[k], v)` instead of `a[k] == v`, or `requires !is_nan(v)` |
 | `'g' cannot be assigned: it is a ghost` | Assigning a `ghost let` | Bind a new ghost (`ghost let g2 = ...;`), or declare `ghost var g = ...;` |

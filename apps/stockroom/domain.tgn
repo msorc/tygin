@@ -48,24 +48,19 @@ pub spec fn sku_byte(b: int) -> bool =
 pub spec fn sku_bytes(t: arr(int), n: int) -> bool =
   forall k :: 0 <= k && k < n ==> sku_byte(t[k])
 
-// A code of 1 to 32 bytes A-Z, 0-9 and '-', so it is safe in a path or a log.
-// An invariant cannot speak of the bytes of a text field, so 'sku_make' asks
-// for them, and only the functions of this impl can make a sku.
+// A code of 1 to 32 bytes A-Z, 0-9 and '-', so whoever holds one may put it
+// in a path or a log.
 pub type sku(n)
-  requires 1 <= n && n <= MAX_SKU
+  requires 1 <= n && n <= MAX_SKU && sku_bytes(code, n)
 {
   pub code: text(n),
 }
 
 impl sku {
-  fn sku_make(t: text(n)) -> sku(n)
-    requires 1 <= n && n <= MAX_SKU && sku_bytes(t, n)
-  = sku { code: t }
-
   // sku_parse uses t up.
   pub fn sku_parse(t: text) -> result[sku, refusal] {
     if 1 <= len(t) && len(t) <= MAX_SKU && all_sku_bytes(t) {
-      Ok(sku_make(t))
+      Ok(sku { code: t })
     } else {
       free(t);
       Err(BadSku)

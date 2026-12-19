@@ -1,0 +1,4 @@
+// expect: 'v' is an array of arrays whose rows' contents are not tracked here
+fn f(v: &arr(text, n)) requires n > 0 && v[0][0] == 65 {}
+
+fn main() {}

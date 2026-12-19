@@ -537,10 +537,28 @@ are made on demand, and a type still being given slots (a cycle through
 an enum) makes the instance late, its arrays untracked through the
 field. What cannot change in place is kept as *frozen* slots
 (`RecDef.Frozen`): the array payloads of an enum held by a field, the
-length of an `arr(int)` or `text` field, and the indices of a record held by a
-field written without them (`b: box`, `rest: vec[text]`; the slot
-`b@n`). Writes, calls and loops leave them alone, and only a new value of the record changes them. Float and f32 fields
-are slots too, of a float sort (see Floats).
+length of an `arr(int)` or `text` field, the bytes of a text, and the
+indices of a record held by a field written without them (`b: box`,
+`rest: vec[text]`; the slot `b@n`). Writes, calls and loops leave them
+alone, and only a new value of the record changes them.
+
+The bytes of a text field are a frozen slot rather than one like the contents
+of an `arr(int)`: a text is never written in place, and the field is linear, so
+it is never assigned. That is why a loop or a callee that writes another
+field keeps them without a word in its contract. All text fields have one,
+not only those that an invariant names: it is one rule, a test on a field's
+byte is remembered, and the cost is a term that no goal mentions (the uncached
+check of `std/http*` and of `apps/stockroom` takes the same time with and
+without). Texts in an `arr(text)` (their lengths only) and in a payload stay
+out. That a byte is in 0..255 is said where the program reads one. For a
+byte that only a contract names it would be a quantified fact per text in
+every query, so it is said when a goal has failed, of the texts in scope that
+the goal is connected to, and the goal is asked again (textbytes.go); a
+counterexample then shows bytes too. The fact is bounded by the length, since
+contents past it are arbitrary: `bytes_to_text` of an array made with
+`arr_new(1, 1000)` has 1000 there.
+
+Float and f32 fields are slots too, of a float sort (see Floats).
 
 So are the other scalar fields that no index carries (`id: int`, `qty:
 u8`, `ok: bool`, also `nat`, `u64`, `i128`), as the fields of an extern
@@ -585,7 +603,7 @@ walk substitutes the owner's indices into each field's template and
 treats a term that mentions one of the template's holes as untracked:
 a hole is fresh at every read, and both operands would share the same
 template variable, which would make the conjunct trivially true. What
-cannot be expressed (an array of records, a text field's bytes, the
+cannot be expressed (an array of records, a text in a payload, the
 self-typed field of a recursive enum, a cycle of enums, an indexed enum's variant, a type parameter)
 makes the term K incomplete. In code the result is then `K && u` with
 one fresh bool u per comparison, sound because u is free; with every
@@ -2006,9 +2024,9 @@ HTTP is four modules: messages without I/O (`std/http.tgn`), their bytes
 conn or on a text handed out in pieces of any size, so that tests and
 fuzzing can ask for the same result however the bytes come; what is wrong
 first in the bytes decides the fault. Allowed header bytes are a `requires` of
-`http_header_new` and not an invariant of the record, because a text field
-has no static value. `http_with_header` tests them and marks the message
-`refused` instead of giving a `result`: a chain stays a chain, and nothing
+`http_header_new`, the only function that makes one, and not an invariant of
+the record: they are older than facts about the bytes of a text field.
+`http_with_header` tests them and marks the message `refused` instead of giving a `result`: a chain stays a chain, and nothing
 unsafe is written. Tasks share no memory, so there are two kinds of server: a
 plain `fn` called by the task of each connection, and an `own fn` whose state
 one task owns. Connections go to that task through a channel, as records,

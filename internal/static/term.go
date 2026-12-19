@@ -959,3 +959,37 @@ func walk(t Term, f func(Term)) {
 		}
 	}
 }
+
+// GroundReads gives the indices at which ts read the array arr, without
+// those that mention a bound variable.
+func GroundReads(ts []Term, arr Term) []Term {
+	name := arr.SMT()
+	bound := map[string]bool{}
+	seen := map[string]bool{}
+	var out []Term
+	for _, t := range ts {
+		walk(t, func(t Term) {
+			if q, ok := t.(*Quant); ok {
+				for _, v := range q.Vars {
+					bound[v.ID] = true
+				}
+			}
+			a, ok := t.(*App)
+			if !ok || a.Op != "select" || a.Args[0].SMT() != name {
+				return
+			}
+			vs := map[string]*Var{}
+			FreeVars(a.Args[1], vs)
+			for id := range vs {
+				if bound[id] {
+					return
+				}
+			}
+			if key := a.Args[1].SMT(); !seen[key] {
+				seen[key] = true
+				out = append(out, a.Args[1])
+			}
+		})
+	}
+	return out
+}

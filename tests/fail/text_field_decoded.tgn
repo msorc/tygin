@@ -1,0 +1,20 @@
+// expect: cannot prove: w.name[0] == 65
+// What is decoded has any bytes that its invariant allows.
+import "std/json"
+
+type word requires len(name) > 0 && name[0] != 32 { name: text }
+
+derive Json for word;
+
+fn f(t: str) {
+  match json_decode[T = word](t) {
+    Ok(w) => {
+      assert w.name[0] != 32;
+      assert w.name[0] == 65;
+      free(w);
+    }
+    Err(e) => free(e),
+  }
+}
+
+fn main() {}

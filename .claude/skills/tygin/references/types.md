@@ -197,6 +197,13 @@ fn main() {
   0..vec_len(p.words)` proves `p.words.data[i]`, and contracts name
   `p.words.n` and `len(p.opts)` (of arrays of records too). Those of an
   indexed enum in a field (`r: reply`) are not recorded.
+- The bytes of a `text` field are known like the elements of an `arr(int)`
+  field: `type code(n) requires up(name, n) { name: text(n) }`, `ensures
+  r.name[0] == t[0]`, `p.unit.code[k]`. A test on them is remembered, writes
+  into other fields, calls and loops keep them, and `a.name == b.name` gives
+  equal bytes. Test the bytes of an f-text or of input before they go into
+  such a record. Not known: the texts in an `arr(text)` (lengths only) and a
+  text in a variant (`match` on it, or put it in a record).
 - Writes through fields (`s.items[i] = v`) are allowed outside the impl
   when the root is owned or a `&` parameter; the record invariant is
   re-proved at once.
@@ -254,7 +261,7 @@ fn main() {
   b.x || a.x == b.x && a.y < b.y`). Contracts compare named values:
   `ensures result == p`, `requires old(r) != r`, `same_value(r, old(r))`
   (NaN equal to itself). Indices no field carries are not compared. A
-  part with no static value (an array of records, a text field's bytes,
+  part with no static value (an array of records, a text in a variant,
   the tail of a list, an indexed enum like `reply(ok)`) makes the
   comparison an error in a contract or `assert` ("'r == a' has no
   static value: 'r.orders' is an array of order, whose contents are not

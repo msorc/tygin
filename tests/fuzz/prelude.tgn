@@ -51,6 +51,19 @@ type note {
   k: int,
 }
 
+type coded(n)
+  requires n > 0 && 97 <= s[0] && s[0] <= 99
+{
+  s: text(n),
+  k: int,
+}
+
+type twin {
+  a: note,
+  b: coded,
+  k: int,
+}
+
 type big {
   g: arr(arr(int)),
   t: (arr(int), int),
@@ -103,6 +116,7 @@ impl two {
 impl note {
   fn mknote(n: int, k: int) -> (r: note)
     ensures r.k == k && len(r.s) == (if n == 1 { 1 } else if n == 2 { 2 } else { 3 })
+    ensures r.s[0] == (if n == 1 { 97 } else if n == 2 { 98 } else { 99 })
   {
     note { s: mktext(n), k: k }
   }
@@ -118,6 +132,62 @@ impl note {
     note { s: mktext(n), k: k }
   }
 }
+
+impl coded {
+  fn mkcoded(n: int, k: int) -> (r: coded)
+    ensures r.k == k && r.s[0] == (if n == 1 { 97 } else if n == 2 { 98 } else { 99 })
+  {
+    coded { s: mktext(n), k: k }
+  }
+}
+
+impl twin {
+  fn mktwin(v: int) -> (r: twin)
+    ensures r.a.s[0] == r.b.s[0] && r.b.k == v && r.k == v
+  {
+    twin { a: mknote(v, v), b: mkcoded(v, v), k: v }
+  }
+
+  // Another a, and the same b.
+  fn twin_a(t: twin, n: int) -> (r: twin)
+    ensures r.b.s[0] == t.b.s[0] && len(r.b.s) == len(t.b.s) && r.k == t.k
+  {
+    let twin { a, b, k } = t;
+    twin { a: renote(a, n), b: b, k: k }
+  }
+
+  fn twin_b(t: twin, n: int) -> (r: twin)
+    ensures r.a.s == t.a.s && len(r.a.s) == len(t.a.s) && r.b.k == n
+  {
+    let twin { a, b, k } = t;
+    free(b);
+    twin { a: a, b: mkcoded(n, n), k: k }
+  }
+
+  // The bytes of b in a; a's are gone.
+  fn twin_turn(t: twin) -> twin {
+    let twin { a, b, k } = t;
+    free(a);
+    let r = note_like(b);
+    free(b);
+    twin { a: r, b: mkcoded(k, k), k: k }
+  }
+
+  fn twin_poke(t: &twin, n: int) {
+    t.a.k = n;
+    t.b.k = n;
+  }
+}
+
+impl note {
+  fn note_like(c: &coded) -> (r: note)
+    ensures r.s == c.s
+  = note { s: slice(c.s, 0, len(c.s)), k: c.k }
+}
+
+fn first_byte(c: &coded) -> (r: int)
+  ensures 97 <= r && r <= 99 && r == c.s[0]
+= c.s[0]
 
 impl big {
   fn mkbig(v: int) -> (b: big)
@@ -280,6 +350,9 @@ fn sign(x: int) -> sgn(x) =
 fn orec(c: int, v: int) -> option[rec] =
   if c == 0 { None } else { Some(mkrec(c, v)) }
 
+fn onote(c: int, v: int) -> option[note] =
+  if c == 0 { None } else { Some(mknote(v, c)) }
+
 fn yes(c: int, k: int) -> bool { c == k }
 
 fn eat(it: &range_iter) {
@@ -296,13 +369,14 @@ fn eat1(it: &range_iter) {
 
 fn mktext(n: int) -> (t: text)
   ensures len(t) == (if n == 1 { 1 } else if n == 2 { 2 } else { 3 })
+  ensures t[0] == (if n == 1 { 97 } else if n == 2 { 98 } else { 99 })
 {
   if n == 1 {
     text_of("a")
   } else if n == 2 {
-    text_of("ab")
+    text_of("ba")
   } else {
-    text_of("abc")
+    text_of("cab")
   }
 }
 
@@ -342,6 +416,22 @@ fn show_orec(o: &option[rec]) {
       print(":");
       if len(r.g) > 0 {
         print(r.g[0]);
+      } else {
+        print("_");
+      }
+    }
+  }
+}
+
+fn show_onote(o: &option[note]) {
+  match o {
+    None => print("None"),
+    Some(r) => {
+      print("Some:");
+      print(r.k);
+      print(":");
+      if len(r.s) > 0 {
+        print(r.s[0]);
       } else {
         print("_");
       }

@@ -1,0 +1,13 @@
+// expect: cannot prove: v[...].name[0] == 65
+// A test on one element of an array says nothing about the others.
+type word { name: text }
+
+fn f(v: &arr(word, n)) requires n > 1 {
+  let a = &v[0];
+  let b = &v[1];
+  if len(a.name) > 0 && len(b.name) > 0 && a.name[0] == 65 {
+    assert b.name[0] == 65;
+  }
+}
+
+fn main() {}

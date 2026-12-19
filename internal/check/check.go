@@ -621,6 +621,9 @@ type fstate struct {
 	params []*binding
 	// early is the position of the '?' whose early return is checked.
 	early diag.Pos
+	// returned is the type of the value whose contract is being checked
+	// (checkReturn).
+	returned Ty
 	// refilled is where each var array last got a new array.
 	refilled map[*binding]diag.Pos
 	// births say where the variables in vars were made (goal.go).
@@ -1600,8 +1603,8 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 			m[v.ID] = fs.fresh(v.Display, v.S) // unconstrained existential
 		}
 	}
-	fs.contract = true // a trusted fn skips these (gradual.go)
-	defer func() { fs.contract = false }()
+	fs.contract, fs.returned = true, got // a trusted fn skips these (gradual.go)
+	defer func() { fs.contract, fs.returned = false, nil }()
 	for _, eq := range eqs {
 		notes := []string{fmt.Sprintf("declared: %s", fs.c.typeText(substTy(sig.RetTy, m))),
 			fmt.Sprintf("actual:   %s", fs.c.typeText(got))}

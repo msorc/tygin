@@ -31,7 +31,7 @@ the work that is planned.
   a bare array (not a text) cannot be compared or printed whole (only
   inside a record or enum). The checker knows a structural comparison
   through the tracked parts only ([Records](language/records.md#structural-equality-and-order)):
-  a part no term holds (an array of records, a text field's bytes, the
+  a part no term holds (an array of records, a text in a variant, the
   tail of a recursive enum, an indexed enum like `reply(ok)`) leaves the
   result partly unknown in code and makes `==` on that type an error in
   a contract (dropped in a generic's instance). The order of two texts
@@ -613,7 +613,9 @@ See [Collections](language/collections.md),
   `\u{..}` escapes, and validity is proved kept by `utf8_append` only,
   not by `slice`/`concat`). Only literals and `append_byte`
   results have known contents, and an `arr(text, n)` knows only each
-  element's length.
+  element's length. Contracts name the bytes of a
+  [text field](language/records.md#the-bytes-of-a-text-field), but neither the
+  bytes nor the length of a text that a variant holds (`Say(t: text)`).
 - **A `str` lent as a text**
   ([Texts](language/text-and-files.md#a-str-where-a-text-is-borrowed)): the
   length of one that is not a literal is unknown and new at each reading,

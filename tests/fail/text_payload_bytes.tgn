@@ -1,0 +1,6 @@
+// expect: the text 'm.t' cannot be named here: the type that holds it records neither its bytes nor its length
+enum msg { Quit, Say(t: text) }
+
+fn f(m: &msg) requires m == Say && m.t[0] == 65 {}
+
+fn main() {}

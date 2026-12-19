@@ -1,0 +1,9 @@
+// expect: cannot prove: w.name[0] == 66
+// A callee cannot promise bytes that nobody can write.
+type word { name: text, uses: int }
+
+fn use_it(w: &word) requires len(w.name) > 0 ensures w.name[0] == 66 {
+  w.uses = 1;
+}
+
+fn main() {}

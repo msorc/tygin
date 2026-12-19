@@ -110,6 +110,13 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 		}
 		def.Rows[path] = true
 	}
+	addText := func(path string) {
+		// A text's bytes: it is never written in place, and a text field is
+		// never assigned (it is linear), so only a new value of the record
+		// has others.
+		add(path, static.SArrInt, nil, true)
+		def.Texts = append(def.Texts, path)
+	}
 	var field func(name string, at *syntax.TypeExpr)
 	field = func(name string, at *syntax.TypeExpr) {
 		if t, ok := (*at).(*syntax.TNamed); ok && c.earlyGeneric(t) {
@@ -151,8 +158,11 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			if len(t.TypeArgs) > 0 {
 				return
 			}
-			if t.Name == "text" && len(t.Args) == 0 {
-				add(name+".len", static.SInt, nil, true) // like an 'arr(int)'
+			if t.Name == "text" {
+				addText(name)
+				if len(t.Args) == 0 {
+					add(name+".len", static.SInt, nil, true) // like an 'arr(int)'
+				}
 				return
 			}
 			if ed, ok := c.enums.get(t.Name); ok && ed != nil {
@@ -189,7 +199,7 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 					// array's only by a new record value (frozen).
 					p := ed.Params[ed.Slots[q]]
 					float := static.IsFloatSort(p.S)
-					if float {
+					if !strings.HasPrefix(p.Display, "len(") {
 						shown = name + "." + p.Display
 					}
 					add(name+"."+q, p.S, p.Names, !float)
@@ -222,7 +232,14 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 				}
 			}
 			for _, q := range inner.Frozen {
+				if slices.Contains(inner.Texts, q) {
+					addText(name + "." + q)
+					continue
+				}
 				p := inner.Params[inner.Slots[q]]
+				if p.Display != slotDisplay(q) && !strings.HasPrefix(p.Display, "len(") {
+					shown = name + "." + p.Display
+				}
 				add(name+"."+q, p.S, p.Names, true)
 			}
 		}
@@ -827,13 +844,13 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 			}
 		}
 	}
-	if len(def.Paths) == 0 {
+	if len(def.Paths) == 0 && len(def.Texts) == 0 {
 		if len(out) == 0 {
 			return nil
 		}
 		return out
 	}
-	for _, path := range def.Paths {
+	for _, path := range slices.Concat(def.Paths, def.Texts) {
 		parts := strings.Split(path, ".")
 		if c.inEnumField(def, parts) {
 			continue // the variant and payloads of an enum field: as its type says (above)
@@ -930,7 +947,8 @@ func (c *checker) markStructs(def *RecDef, syms map[string]sym) {
 }
 
 // opaqueFields marks the arrays inside a record (nested through record
-// fields) whose contents are not tracked, so that a clause naming one
+// fields) whose contents are not tracked, and all texts (fieldSymsAt then
+// gives those with a slot their bytes), so that a clause naming one
 // in an instance of a generic is dropped rather than an error
 // (opaque.go). Their lengths are known where an index or a slot holds
 // them: length gives that of the array at a path, under which def's own
@@ -942,7 +960,7 @@ func (c *checker) opaqueFields(def *RecDef, out map[string]sym, length func(path
 	for _, f := range def.Fields {
 		switch t := f.Ty.(type) {
 		case TyArr:
-			if t.Data == nil || isText(t) { // a text field's length is a slot, its bytes are not
+			if t.Data == nil || isText(t) {
 				out[f.Name] = sym{opaque: true, isText: isText(t), arrLen: length(append(under[:len(under):len(under)], f.Name))}
 			}
 		case TyRec:
@@ -1081,6 +1099,9 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 		if s.why != nil && !(ok && f.opaque) {
 			throw(s.why(e, parts))
 		}
+		if ok && f.isText {
+			throwIf(true, fieldBytes(e.Info().Pos, describe(e), ""))
+		}
 		throwIf(ok && f.opaque, diag.Errorf(e.Info().Pos, "'%s' is not an int, bool, float or simple-enum array inside '%s'", describe(e), root.Name).
 			Note("in a static expression, a field path names the contents of an array field, like sorted(p.items, n)"))
 	}
@@ -1176,7 +1197,7 @@ func (c *checker) payloadSyms(def *EnumDef, idx []static.Term, depth int) map[st
 			var s sym
 			switch t := fd.Ty.(type) {
 			case TyArr:
-				s = sym{arrData: t.Data, arrLen: t.Len, rows: isRow(t.Elem)}
+				s = sym{arrData: t.Data, arrLen: t.Len, rows: isRow(t.Elem), isText: isText(t)}
 			case TyFloat:
 				if t.Idx == nil {
 					continue

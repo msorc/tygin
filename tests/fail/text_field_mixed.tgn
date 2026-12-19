@@ -1,0 +1,9 @@
+// expect: counterexample: p.from = [
+// What is known of one field says nothing about another.
+type trip { from: text, to: text }
+
+fn f(p: &trip) requires len(p.from) == 1 && len(p.to) == 1 && p.to[0] == 65 {
+  assert p.from[0] == p.to[0];
+}
+
+fn main() {}

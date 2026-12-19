@@ -27,6 +27,9 @@ var Observe func(Obligation)
 func (fs *fstate) solve(goal static.Term, pos diag.Pos, msg string) (static.Result, map[string]string, error) {
 	start := time.Now()
 	r, m, err := fs.c.solver.Check(fs.vars, fs.hyps, goal)
+	if err == nil {
+		r, m, err = fs.withBytes(goal, r, m) // textbytes.go
+	}
 	fs.observe(goal, pos, msg, r, err, start)
 	return r, m, err
 }

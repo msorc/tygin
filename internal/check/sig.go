@@ -463,13 +463,17 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	return nil
 }
 
-// fieldBytes is the error for the bytes of a text held by a record: only
-// its length is known to proofs.
+// fieldBytes is the error for the bytes of a text that the type holding it
+// does not record: one in a variant's payload. length is how to write its
+// length, if that is known.
 func fieldBytes(pos diag.Pos, name, length string) *diag.Error {
-	return diag.Errorf(pos, "the bytes of the text '%s' cannot be named here: proofs know only the length of a text that a record holds", name).
-		Note("its length is known: %s", length).
-		Note("to state a fact about every byte, hold them as 'arr(int, n)': an invariant can speak about its elements").
-		Note("or check it where the value is made, in a function of its 'impl' (only they can build one): 'fn make(t: text(n)) -> T requires t[0] == 65', or a test that gives an Err")
+	err := diag.Errorf(pos, "the text '%s' cannot be named here: the type that holds it records neither its bytes nor its length", name)
+	if length != "" {
+		err = diag.Errorf(pos, "the bytes of the text '%s' cannot be named here: the type that holds it does not record them", name).
+			Note("its length is known: %s", length)
+	}
+	return err.Note("proofs know a text that a variable or a record's field holds, not one that a variant of an enum holds ('Named(t: text)')").
+		Note("take the value apart with 'match' and speak of the text that the arm names, or let the variant hold a record with the text in a field")
 }
 
 // contentsOf is the contents of the array f, the field place e shown as

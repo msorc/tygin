@@ -256,10 +256,8 @@ A record owns its arrays and nothing else can reach them, so the
 contents of an `int` or `bool` array inside a record are part of the
 record's type, like its indices. They can be changed in place, outside
 the impl block too, and the record's invariant may talk about them: a
-field name in `requires` means the array's contents. Of a `text` field
-only the length is known, not the bytes: hold bytes that an invariant is
-about as an `arr(int, n)`, or check them in the function of the `impl`
-that makes the record.
+field name in `requires` means the array's contents, or the bytes of a
+`text` field ([below](#the-bytes-of-a-text-field)).
 
 ```tygin
 spec fn sorted(a: arr(int), n: int) -> bool =
@@ -330,7 +328,7 @@ The rules:
   speak about `m.keys`.
 - **What cannot change is kept.** The length of an `arr(int)` or
   `text` field (written without one; `slice(u.host, 0, len(u.host))` is
-  proved, and a contract may say `len(u.host)`) and the arrays inside an enum held by a field
+  proved, and a contract may say `len(u.host)`), the bytes of a text and the arrays inside an enum held by a field
   (`p: parcel`, see [Arrays in payloads](enums.md#arrays-in-payloads))
   are part of the record's value too. Writes and calls leave them as
   they were, so a `match` on `s.p` knows what was put in when `s` was
@@ -356,6 +354,63 @@ The rules:
   `f(a, a)` are errors ("'b' and 'b.limits' overlap"). Disjoint fields,
   `f(b.limits, b.other)`, are fine. An argument also cannot write into an
   array that an earlier argument of the same call borrowed.
+
+### The bytes of a text field
+
+The bytes of a `text` field are part of the record's value like the elements
+of an `arr(int)` field, so an invariant, a contract and an `assert` name them
+in the same way, also through fields of fields (`p.unit.code[0]`):
+
+```tygin
+spec fn is_upper(b: int) -> bool = 65 <= b && b <= 90
+
+type code(n)
+  requires n > 0 && (forall k :: 0 <= k && k < n ==> is_upper(name[k]))
+{
+  name: text(n),
+  uses: int,
+}
+
+impl code {
+  fn code_new(t: text(n)) -> (r: code(n))
+    requires n > 0 && (forall k :: 0 <= k && k < n ==> is_upper(t[k]))
+    ensures r.name[0] == t[0]
+  = code { name: t, uses: 0 }
+}
+
+// Every code that anyone holds has only such bytes.
+fn first(c: &code) -> (b: int)
+  ensures is_upper(b) && b == c.name[0]
+= c.name[0]
+
+fn main() {
+  let c = code_new(text_of("EUR"));
+  for i in 0..3 {
+    c.uses = i;
+  }
+  assert c.name[0] == 69;  // a write into another field changes no byte
+  println(first(c));
+  free(c);
+}
+```
+
+- A test is remembered: after `if len(w.name) > 0 && w.name[0] == 65`, the
+  branch knows the byte. `if a.name == b.name` gives equal lengths and equal
+  bytes.
+- A text is never written in place, and a text field is never assigned. So the
+  bytes change only when the variable gets another record: no write into a
+  field, call or loop that keeps the record makes the checker forget them.
+- A byte is in `0..255` for every index below the length. Past it, nothing is
+  known.
+- The bytes of an f-text, a `concat` or a line that was read are unknown. Test
+  them before such a text goes into a record with an invariant about its bytes.
+- Not known are the bytes of the texts in an `arr(text)` (only their lengths)
+  and of a text that a variant holds (`Say(t: text)`): `match` on the value, or
+  let the variant hold a record with the text in a field. A record in an array
+  is read fresh each time, so name the element (`let a = &v[i];`) to keep what
+  a test says of it.
+
+See [`examples/text_field_bytes.tgn`](../../examples/text_field_bytes.tgn).
 
 ## Assigning fields
 
@@ -538,7 +593,7 @@ value as itself). Indices no field carries (`n` in `type tok(n) { id:
 int }`) are not compared, since the run time does not compare them.
 
 Some parts have no term: the contents of an array of records, a text
-field's bytes, the inner node of a recursive enum (only the outer one is
+that a variant holds, the inner node of a recursive enum (only the outer one is
 known) and the variant of an indexed enum (`reply(ok)`). In code such a
 part leaves the result partly unknown (`a == b` still implies every
 tracked field equal); in an `assert` or a contract it is an error that

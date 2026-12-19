@@ -96,7 +96,7 @@ var tags = []string{"Ea", "Eb", "Ec"}
 // kindNames are the vars a program may have, in a fixed order: what a seed
 // gives depends on it.
 var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "g", "tg", "x", "l", "it", "tr",
-	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx"}
+	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on"}
 
 var kinds map[string]*kind
 
@@ -196,7 +196,7 @@ func init() {
 			}},
 		"tg": {decl: lit("let tg = (rows(%d), 1);"), free: "{ let (w1, w2) = tg; free(w1); }", only: func(m string) bool { return m != "own" && m != "nest" }, places: rowPlaces("tg", "tg.0"),
 			writes: func(g *gen, v int) []string { return g.rowWrites("tg.0", v) }},
-		"x": {decl: lit("var x = mktext(%d);"), free: "free(x);", places: []place{intPlace("x", "len(x)", "")},
+		"x": {decl: lit("var x = mktext(%d);"), free: "free(x);", places: arrPlaces("x", "x", ""),
 			writes: func(g *gen, v int) []string {
 				return []string{sf("free(x); x = mktext(%d);", v), sf("free(x); x = copied(%q);", strings.Repeat("z", v%5)),
 					"if len(x) > 0 { let z1 = copied(x[1..len(x)]); free(x); x = z1; }",
@@ -285,7 +285,7 @@ func init() {
 			}},
 		"bg": {decl: lit("var bg = mkbig(%d);"), free: "free(bg);", param: "&big",
 			places: append(append(append(rowPlaces("bg", "bg.g"), arrPlaces("bg", "bg.t.0", "")...),
-				intPlace("bg", "bg.t.1", ""), intPlace("bg", "bg.k", ""), intPlace("bg", "len(bg.s)", "")),
+				append(arrPlaces("bg", "bg.s", ""), intPlace("bg", "bg.t.1", ""), intPlace("bg", "bg.k", ""))...),
 				place{of: "bg", show: "match bg.o { None => print(\"None\"), Some(y) => print(y) }", claim: func(w string) string {
 					if w == "None" {
 						return "bg.o == None"
@@ -301,9 +301,9 @@ func init() {
 				}
 				return o
 			}},
-		"j": {decl: lit("var j = mknote(%d, 1);"), free: "free(j);", param: "&note", places: []place{intPlace("j", "len(j.s)", ""), intPlace("j", "j.k", "")},
+		"j": {decl: lit("var j = mknote(%d, 1);"), free: "free(j);", param: "&note", places: append(arrPlaces("j", "j.s", ""), intPlace("j", "j.k", "")),
 			writes: func(g *gen, v int) []string {
-				o := []string{sf("j.k = %d;", v), sf("j.poke(%d);", v)}
+				o := []string{sf("j.k = %d;", v), sf("j.poke(%d);", v), sf("if len(j.s) > 1 && j.s[1] == %d { j.k = %d; }", 97+v, g.val())}
 				if g.owns {
 					o = append(o, sf("j = renote(j, %d);", v), sf("free(j); j = mknote(%d, c);", v))
 				}
@@ -328,6 +328,32 @@ func init() {
 			return sf("let d: dyn Zap = dyn Zap(%s);", g.pick([]string{"mkrec(1, 2)", "mktwo(3)"}))
 		}, free: "free(d);", touch: "zap(d, 0);", param: "&dyn Zap",
 			writes: func(g *gen, v int) []string { return []string{sf("zap(d, %d);", v), sf("dyn_zap(d, %d);", v)} }},
+		// Texts in records in a record: one of any bytes, one with an
+		// invariant about them.
+		"tw": {decl: lit("var tw = mktwin(%d);"), free: "free(tw);", param: "&twin",
+			places: slices.Concat(arrPlaces("tw", "tw.a.s", ""), arrPlaces("tw", "tw.b.s", ""), []place{intPlace("tw", "tw.b.k", ""), intPlace("tw", "tw.k", "")}),
+			writes: func(g *gen, v int) []string {
+				o := []string{sf("tw.k = %d;", v), sf("tw.a.k = %d;", v), sf("tw.b.k = %d;", v), sf("tw.a.poke(%d);", v), sf("twin_poke(tw, %d);", v),
+					sf("if tw.a.s == tw.b.s { tw.k = %d; }", v), sf("tw.k = first_byte(tw.b) - %d;", v)}
+				if g.owns {
+					o = append(o, sf("free(tw); tw = mktwin(%d);", v), sf("tw = twin_a(tw, %d);", v), sf("tw = twin_b(tw, %d);", v), sf("tw = twin_b(tw, %d);", v),
+						"tw = twin_turn(tw);", sf("if len(tw.a.s) > 0 { if tw.a.s[0] == %d { tw = twin_turn(tw); } }", 97+v))
+				}
+				return o
+			}},
+		"on": {decl: lit("var on = onote(%d, 2);"), free: "free(on);",
+			places: []place{{of: "on", show: "show_onote(on);", claim: func(w string) string {
+				p := strings.Split(w, ":")
+				if p[0] == "None" {
+					return "on == None"
+				}
+				return "on != None && on.value.k == " + p[1] + " && len(on.value.s) > 0 && on.value.s[0] == " + p[2]
+			}}},
+			writes: func(g *gen, v int) []string {
+				return []string{sf("free(on); on = Some(mknote(%d, %d));", v, g.val()), "free(on); on = None;", sf("free(on); on = onote(c, %d);", v),
+					sf("match on { Some(y) => { y.k = %d; on = Some(y); } None => { on = None; } }", v),
+					sf("match on { Some(y) => { on = Some(renote(y, %d)); } None => { on = None; } }", v)}
+			}},
 		// A counted endpoint, with its count mirrored by cm: every loop
 		// says so in its invariant (and that rx still has its messages:
 		// a '?' in the loop holds a copy of the 'defer' that takes them).
@@ -795,7 +821,7 @@ func (g *gen) variantTest(v int) *node {
 // nothing writes before its end.
 func (g *gen) borrow() *node {
 	parts := map[string][]string{"a": {"a", "a[0..len(a)]"}, "b": {"b"}, "r": {"r.g", "r"}, "t": {"t.0"}, "tr": {"tr.0.g"}, "g": {"g"},
-		"bg": {"bg.g", "bg.t.0", "bg"}, "j": {"j"}, "v": {"v.data"}, "bx": {"bx.v.v", "bx"}}
+		"bg": {"bg.g", "bg.t.0", "bg"}, "j": {"j", "j.s"}, "tw": {"tw", "tw.a", "tw.b.s"}, "v": {"v.data"}, "bx": {"bx.v.v", "bx"}}
 	var of []string
 	for _, k := range g.state {
 		if parts[k] != nil && !slices.Contains(g.held, k) {
@@ -816,7 +842,11 @@ func (g *gen) borrow() *node {
 	case "bg":
 		see = append([]place{intPlace(y, y+".k", "")}, rowPlaces(y, y+".g")...)
 	case "j":
-		see = []place{intPlace(y, "len("+y+".s)", ""), intPlace(y, y+".k", "")}
+		see = append(arrPlaces(y, y+".s", ""), intPlace(y, y+".k", ""))
+	case "tw":
+		see = append(arrPlaces(y, y+".a.s", ""), arrPlaces(y, y+".b.s", "")...)
+	case "tw.a":
+		see = append(arrPlaces(y, y+".s", ""), intPlace(y, y+".k", ""))
 	case "bx.v.v":
 		see = []place{intPlace(y, y+".z", "")}
 	case "bx":

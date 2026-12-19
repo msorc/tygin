@@ -1,0 +1,7 @@
+// expect: cannot prove: w.name[0] <= 255 && w.name[1] <= 255
+// Bytes are in 0..255, but there is no byte past the end.
+type word { name: text }
+
+fn f(w: &word) requires len(w.name) == 1 ensures w.name[0] <= 255 && w.name[1] <= 255 {}
+
+fn main() {}

@@ -186,6 +186,9 @@ std: 25 extern, 3 partial, 13 dropped
   what its contract says, without overflow.
 - Only a held reservation is shipped or cancelled, and what `store_settle`
   gives has the phase that was asked for, if it returns.
+- Every `sku` in the program has 1 to 32 bytes, each `A-Z`, `0-9` or `-`:
+  that is the invariant of the type, proved where `sku_parse` and `sku_copy`
+  make one.
 - Every status is in its range, no index is out of bounds, and each
   connection, statement, transaction and text is freed once on every path.
 
@@ -194,9 +197,6 @@ std: 25 extern, 3 partial, 13 dropped
 - That the rows agree with each other: the reserved units of an item are the
   sum of its held reservations (`store_balanced`). Each change is proved for
   the values in hand. That the SQL writes them to the right row is not.
-- That a code has only the bytes it may have is proved where it is made
-  (`sku_make`), but an invariant cannot speak of the bytes of a text field, so
-  users of a `sku` rely on `sku_make` being the only maker.
 - Routes, JSON, statuses, configuration, concurrent clients, shutdown.
 
 **Trusted**

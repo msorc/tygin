@@ -572,7 +572,10 @@ type RecDef struct {
 	// Frozen lists, in order, the slots (also in Slots) of the enums held
 	// in the record ("b.Full.a" for a field b: box): read-only, since a
 	// payload never changes in place, so writes and calls leave them be.
+	// So are lengths, the indices of a record in a field, and the bytes
+	// of the texts, whose paths ("code", "item.code") Texts lists too.
 	Frozen []string
+	Texts  []string
 	// slotBusy is set while recSlots works on the record.
 	slotBusy bool
 	look     lookupFn // for the invariant, which is elaborated after spec fns

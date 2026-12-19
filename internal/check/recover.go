@@ -321,6 +321,17 @@ func (fs *fstate) dependsOnPoison(goal static.Term) bool {
 	if len(fs.poison) == 0 {
 		return false
 	}
+	for id := range fs.reachable(goal) {
+		if fs.poison[id] {
+			return true
+		}
+	}
+	return false
+}
+
+// reachable gives the variables of goal and those that a chain of path
+// facts ties to them.
+func (fs *fstate) reachable(goal static.Term) map[string]*static.Var {
 	reach := map[string]*static.Var{}
 	static.FreeVars(goal, reach)
 	hv := make([]map[string]*static.Var, len(fs.hyps))
@@ -348,12 +359,7 @@ func (fs *fstate) dependsOnPoison(goal static.Term) bool {
 			}
 		}
 	}
-	for id := range reach {
-		if fs.poison[id] {
-			return true
-		}
-	}
-	return false
+	return reach
 }
 
 // unknownName reports an unknown variable or function once per name and

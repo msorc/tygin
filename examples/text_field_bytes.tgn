@@ -1,0 +1,187 @@
+// The bytes of a text in a record are part of the record's value: its
+// invariant and contracts name them, and a test on them is remembered.
+import "std/json"
+import "std/text"
+import "std/vec"
+
+spec fn is_upper(b: int) -> bool = 65 <= b && b <= 90
+
+spec fn all_upper(t: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> is_upper(t[k])
+
+// A currency: three capital letters, in every currency that anyone holds.
+type currency
+  requires len(code) == 3 && all_upper(code, 3)
+{
+  code: text,
+  uses: int,
+}
+
+type label(n) {
+  name: text(n),
+  color: int,
+}
+
+// A field of a field: p.unit.code.
+type price {
+  unit: currency,
+  cents: int,
+}
+
+fn upper_only(t: &text(n)) -> (r: bool)
+  ensures r == all_upper(t, n)
+{
+  var i = 0;
+  while i < n && t[i] >= 65 && t[i] <= 90
+    invariant all_upper(t, i)
+    decreases n - i
+  {
+    i += 1;
+  }
+  i == n
+}
+
+impl currency {
+  // Uses t up. Its bytes are unknown, so they are tested.
+  fn currency_of(t: text) -> option[currency] {
+    if len(t) == 3 && upper_only(t) {
+      Some(currency { code: t, uses: 0 })
+    } else {
+      free(t);
+      None
+    }
+  }
+
+  // Those of a literal are known.
+  fn euro() -> (r: currency)
+    ensures r.code[0] == 69
+  = currency { code: text_of("EUR"), uses: 0 }
+
+  fn currency_copy(c: &currency) -> (r: currency)
+    ensures forall k :: 0 <= k && k < 3 ==> r.code[k] == c.code[k]
+  = currency { code: text_copy(c.code), uses: c.uses }
+}
+
+impl label {
+  fn label_new(t: text(n)) -> (r: label(n))
+    requires n > 0
+    ensures r.name[0] == t[0]
+  = label { name: t, color: 0 }
+}
+
+impl price {
+  fn price_new(unit: currency, cents: int) -> price =
+    price { unit: unit, cents: cents }
+}
+
+// The invariant gives the range, without a test.
+fn letter(c: &currency, i: int) -> (r: int)
+  requires 0 <= i && i < 3
+  ensures 0 <= r && r < 26
+= c.code[i] - 65
+
+fn unit_letter(p: &price) -> (r: int)
+  ensures is_upper(r) && r == p.unit.code[0]
+= p.unit.code[0]
+
+// A record in an option, and one in a vec.
+fn letter_of(o: &option[currency]) -> (r: int)
+  ensures o == Some ==> r == o.value.code[0]
+= match o { Some(c) => c.code[0], None => 0 }
+
+fn sum_first(v: &vec[currency]) -> int {
+  var s = 0;
+  for i in 0..vec_len(v) {
+    if s < 1_000_000 {
+      s += letter(v.data[i], 0);
+    }
+  }
+  s
+}
+
+// A write into another field, here or in a callee, leaves the bytes known,
+// and so does a loop.
+fn paint(l: &label(n), color: int) {
+  l.color = color;
+}
+
+fn paint_all(l: &label(n)) -> (r: int)
+  requires n > 1
+  ensures r == l.name[1]
+{
+  if l.name[1] == 45 {
+    paint(l, 1);
+    for i in 0..10 {
+      l.color = i;
+    }
+    assert l.name[1] == 45;
+  }
+  l.name[1]
+}
+
+// Equal texts have equal bytes.
+fn same_unit(a: &currency, b: &currency) -> (r: bool)
+  ensures r ==> a.code[2] == b.code[2]
+= a.code == b.code
+
+// Decoding tests the invariant, so whoever gets a tag relies on it.
+type tag
+  requires len(id) > 0 && id[0] == 35
+{
+  id: text,
+}
+
+derive Json for tag;
+
+fn show_tag(src: str) {
+  match json_decode[T = tag](src) {
+    Ok(t) => {
+      assert t.id[0] == 35;
+      println(t.id);
+      free(t);
+    }
+    Err(e) => {
+      println(e.why);
+      free(e);
+    }
+  }
+}
+
+fn main() {
+  let e = euro();
+  assert e.code[0] == 69;
+  println(letter(e, 0));  // 4
+  let p = price_new(currency_copy(e), 250);
+  println(unit_letter(p));        // 69
+  println(same_unit(e, p.unit));  // true
+  var v = vec_empty[T = currency]();
+  v = vec_push(v, e);
+  println(sum_first(v));  // 4
+  free(v);
+  free(p);
+
+  let o = currency_of(f"U{1}D");
+  println(letter_of(o));  // 0: '1' is no capital
+  free(o);
+
+  let l = label_new(text_of("a-b"));
+  assert l.name[0] == 97;
+  println(paint_all(l));  // 45
+  free(l);
+
+  show_tag("""{"id": "#7"}""");  // #7
+  show_tag("""{"id": "7"}""");
+}
+
+test fn only_capitals() {
+  let a = currency_of(text_of("USD"));
+  let b = currency_of(text_of("usd"));
+  let c = currency_of(text_of("USDT"));
+  expect(a != None);
+  expect(b == None);
+  expect(c == None);
+  expect_eq(letter_of(a), 85);
+  free(a);
+  free(b);
+  free(c);
+}
