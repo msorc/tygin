@@ -103,7 +103,8 @@ pub type http_header {
 
 impl http_header {
   pub fn http_header_new(name: text(n), value: text(m)) -> http_header
-    requires http_is_token(name, n) && http_is_value(value, m)
+    requires http_is_token(name, n)
+    requires http_is_value(value, m)
   = http_header { name: name, value: value }
 }
 

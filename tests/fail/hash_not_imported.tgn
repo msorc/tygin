@@ -1,0 +1,5 @@
+// expect: there is no 'impl Hash for point'; write one, giving 'hash'
+import "std/hashmap"
+type point { x: int }
+type s { m: hashmap[point, int] }
+fn main() { }

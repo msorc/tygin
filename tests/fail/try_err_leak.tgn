@@ -1,0 +1,9 @@
+// expect: 'a' would leak if this '?' returns early
+enum low { A }
+fn f(x: int) -> result[int, low] {
+  let a = arr_new(1, 0);
+  if x < 0 { Err(A)?; }
+  free(a);
+  Ok(x)
+}
+fn main() { }

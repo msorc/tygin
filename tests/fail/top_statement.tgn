@@ -1,0 +1,2 @@
+// expect: statements go inside a function; the program starts in: fn main() { ... }
+println("hi");

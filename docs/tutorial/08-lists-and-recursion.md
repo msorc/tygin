@@ -422,7 +422,8 @@ error: a '_' arm would drop this list without freeing it
   |
 8 | fn first(l: list(n)) -> int = match l { Cons(h, _) => h, _ => 0 }
   |                                                          ^
-  = matching an owned list uses it up: list every variant and use up the fields of each
+  = matching an owned list uses it up, so write an arm for each variant, which uses up its fields: Nil => { ... }
+  = to keep 'l' and only look at it, borrow it: a function with a parameter 'l: &list' may match it with '_'
 ```
 
 Write `Nil => 0, Cons(h, t) => { free(t); h }`, or borrow: `l: &list(n)`.

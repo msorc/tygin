@@ -1,0 +1,5 @@
+// expect: expected 'fn' or '}' in an 'impl' block, found 'struct'
+type s { x: int }
+impl s {
+  struct t { }
+}

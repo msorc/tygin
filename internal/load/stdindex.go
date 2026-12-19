@@ -1,6 +1,7 @@
 package load
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"sort"
@@ -143,7 +144,7 @@ func (r *Result) Hinted(e *diag.Error) *diag.Error {
 func (r *Result) hint(e *diag.Error) string {
 	m := unknownRe.FindStringSubmatch(e.Msg)
 	if m == nil {
-		return ""
+		return r.traitHint(e)
 	}
 	n := m[1]
 	f := r.File(e.Pos.File)
@@ -175,6 +176,33 @@ func (r *Result) hint(e *diag.Error) string {
 		return "did you mean '" + c + `'? it is in std/` + mods[0] + `: add import "std/` + mods[0] + `"`
 	}
 	return "did you mean '" + c + "'?"
+}
+
+var noImplRe = regexp.MustCompile(`there is no 'impl ([^ ']+) for `)
+
+// traitHint is the note for an error that asks for an impl of a trait
+// that the file it is in does not import, or "".
+func (r *Result) traitHint(e *diag.Error) string {
+	for _, note := range e.Notes {
+		m := noImplRe.FindStringSubmatch(note)
+		if m == nil {
+			continue
+		}
+		f := r.File(e.Pos.File)
+		for _, h := range r.Files {
+			n := h.Written(m[1])
+			if h == f || h.Name(n) != m[1] || !h.Exports(n) || !isTrait(h, m[1]) {
+				continue
+			}
+			for _, im := range f.imports {
+				if im.file.ExportedBy(n) == h {
+					return ""
+				}
+			}
+			return fmt.Sprintf("'%s' is declared in %s, which this file does not import: to write the impl, add import %q", n, h.Path, importPath(f, h))
+		}
+	}
+	return ""
 }
 
 // sees tells whether f declares or imports (plain) the name n.

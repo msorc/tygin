@@ -50,14 +50,22 @@ func tryKind(d *syntax.FnDecl) string {
 
 // desugarTry rewrites the '?'s of every function of prog (see above).
 func desugarTry(prog *syntax.Program) {
+	variants := map[string]*syntax.EnumDecl{}
+	for _, ed := range prog.Enums {
+		if ed.Pos.File == PreludeFile && (ed.Name == "result" || ed.Name == "option") {
+			for _, v := range ed.Variants {
+				variants[v.Name] = ed
+			}
+		}
+	}
 	for _, d := range withTraitMethods(prog) {
 		desugarFors(d)   // forin.go: 'for x in a' becomes a counted loop
 		desugarDefers(d) // defer.go: deferred code goes to the exits
-		desugarClosures(d)
+		desugarClosures(d, variants)
 		if !hasTry(d) {
 			continue
 		}
-		ds := &desugarer{d: d, kind: tryKind(d), used: map[string]int{}, locals: localNames(d)}
+		ds := &desugarer{d: d, kind: tryKind(d), used: map[string]int{}, locals: localNames(d), variants: variants}
 		switch {
 		case d.Kind != syntax.KFn:
 			ds.why = func(t *syntax.TryE) *diag.Error {
@@ -117,7 +125,7 @@ func desugarTry(prog *syntax.Program) {
 // desugarClosures rewrites the '?'s in the closures of d, innermost
 // first: a '?' returns from the closure, so it is allowed when the
 // closure's written result type is result[T, E] or option[T].
-func desugarClosures(d *syntax.FnDecl) {
+func desugarClosures(d *syntax.FnDecl, variants map[string]*syntax.EnumDecl) {
 	var cls []*syntax.ClosureE
 	walkExpr(d.Body, func(x syntax.Expr) {
 		if c, ok := x.(*syntax.ClosureE); ok {
@@ -130,7 +138,7 @@ func desugarClosures(d *syntax.FnDecl) {
 		if !hasTry(cd) {
 			continue
 		}
-		ds := &desugarer{d: cd, kind: tryKind(cd), used: map[string]int{}, locals: localNames(d)}
+		ds := &desugarer{d: cd, kind: tryKind(cd), used: map[string]int{}, locals: localNames(d), variants: variants}
 		if ds.kind == "" {
 			ds.why = func(t *syntax.TryE) *diag.Error {
 				return diag.Errorf(t.Pos, "'?' in a closure needs the closure's result type written as result[T, E] or option[T]").
@@ -184,6 +192,8 @@ type desugarer struct {
 	early   bool                             // the Err arm returns at once: the rest of the function is not the Ok arm
 	returns int                              // the early returns made so far
 	locals  map[string]bool                  // every name the function binds
+
+	variants map[string]*syntax.EnumDecl // Ok, Err, Some, None: their built-in enum
 }
 
 // tryBind is one hoisted '?': its operand, and the name its value gets.
@@ -429,9 +439,15 @@ func (ds *desugarer) hoist(e syntax.Expr, bs *[]tryBind) syntax.Expr {
 		return &syntax.VarE{Node: syntax.Node{Pos: b.pos}, Name: b.name}
 	}
 	if x, ok := e.(*syntax.TryE); ok {
-		op := ds.hoist(x.X, bs)
+		op, returns := ds.written(ds.hoist(x.X, bs))
 		name := ds.fresh(op)
 		*bs = append(*bs, tryBind{name: name, x: op, pos: x.Pos, cleanup: x.Cleanup})
+		if returns {
+			// There is no value, so one of any type fits: what follows is
+			// checked like the code after an abort, and never runs.
+			return &syntax.CallE{Node: syntax.Node{Pos: x.Pos}, Name: "abort",
+				Args: []syntax.Expr{&syntax.StrE{Node: syntax.Node{Pos: x.Pos}, Val: "after a '?' that always returns"}}}
+		}
 		return &syntax.VarE{Node: syntax.Node{Pos: x.Pos}, Name: name}
 	}
 	for _, p := range operands(e) {
@@ -480,6 +496,43 @@ func localNames(d *syntax.FnDecl) map[string]bool {
 	}
 	rebinds(d.Body, func(name string, _ diag.Pos) { names[name] = true })
 	return names
+}
+
+// written gives the operand op of a '?' that is a constructor the type
+// arguments it cannot tell itself: 'Ok(x)?' has the error type of the
+// function, and 'Err(e)?' and 'None?' (returns is true: they always
+// return early) have no value, so any type does for it.
+func (ds *desugarer) written(op syntax.Expr) (_ syntax.Expr, returns bool) {
+	c, ok := op.(*syntax.CallE)
+	if v, isVar := op.(*syntax.VarE); isVar {
+		c, ok = &syntax.CallE{Node: v.Node, Name: v.Name, Bare: true}, true
+	}
+	if !ok || c.Field != nil || ds.locals[c.Name] || ds.variants[c.Name] == nil {
+		return op, false
+	}
+	ed := ds.variants[c.Name]
+	any := &syntax.TInt{Pos: c.Pos}
+	give := func(i int, t syntax.TypeExpr) {
+		n := ed.TypeParams[i].Name
+		for _, sa := range c.StaticArgs {
+			if sa.Name == n {
+				return
+			}
+		}
+		c.StaticArgs = append(c.StaticArgs, syntax.StaticArg{Name: n, Ty: t, Pos: c.Pos})
+	}
+	switch c.Name {
+	case "Err", "None":
+		give(0, any)
+		return c, ed.Name == ds.kind
+	case "Ok":
+		if ed.Name != ds.kind {
+			give(1, any) // the wrong kind of value: tryCheck says so
+		} else if args := ds.d.Ret.Tys[0].(*syntax.TNamed).TypeArgs; len(args) == len(ed.TypeParams) {
+			give(1, syntax.CloneType(args[1]))
+		}
+	}
+	return c, false
 }
 
 func literal(e syntax.Expr) bool {

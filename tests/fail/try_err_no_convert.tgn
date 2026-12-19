@@ -1,0 +1,8 @@
+// expect: '?' would return an error of type low
+enum low { A }
+enum high { B }
+fn f(x: int) -> result[int, high] {
+  if x < 0 { Err(A)?; }
+  Ok(x)
+}
+fn main() { }

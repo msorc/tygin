@@ -1,0 +1,2 @@
+// expect: Tygin has no classes: a record is declared with 'type', its functions in 'impl'
+class point { }

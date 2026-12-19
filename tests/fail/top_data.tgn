@@ -1,0 +1,2 @@
+// expect: or enum tree { Circle(r: int), Empty }
+data tree = Leaf

@@ -278,7 +278,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `arr_push(a, x)` | moves `a` and `x` in: `arr(T, n + 1)` with `x` at index `n` (the buffer doubles when full) |
 | `arr_pop(a)` | `(x, rest)`: the last element, moved out, and `arr(T, n - 1)` (`n > 0` proved) |
 | `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |
-| `free(x)` | release an array, text, record, linear enum, extern handle, trait object, linear function value (`own fn`, `once fn`) or collection, with everything it owns; a copyable value (or a `T` in generic code) is dropped too (for a copyable one, nothing happens) |
+| `free(x)` | release an array, text, record, tuple (of values `free` takes), linear enum, extern handle, trait object, linear function value (`own fn`, `once fn`) or collection, with everything it owns; a copyable value (or a `T` in generic code) is dropped too (for a copyable one, nothing happens) |
 | `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known |
 | `replace(a, i, v)` | swap `v` into slot `i` of an array (of linear values: linear enums, records, texts; or of copyable ones, like `a[i] = v`); returns the old element |
 | `try_get(a, i)` / `try_set(a, i, v)` / `try_div(a, b)` | runtime-tested: `maybe[T]` (`Just(v)`/`Nothing`), `bool`, `maybe[int]` ([Gradual](language/gradual.md)) |

@@ -1,0 +1,25 @@
+freed a
+Err(Wrapped(Small(0)))
+freed a
+Err(Wrapped(Small(1)))
+freed a
+Err(Wrapped(Small(1)))
+freed a
+Err(Wrapped(Small(1)))
+freed a
+Ok(4)
+freed a
+Ok(5)
+freed a
+Err(Wrapped(Small(1)))
+freed a
+Ok(7)
+freed a
+Ok(8)
+freed a
+Ok(9)
+freed a
+Err(Other("too big"))
+Err(Wrapped(Small(0)))
+Ok(3)
+Wrapped(Small(0))

@@ -19,6 +19,7 @@ type parser struct {
 	noClauses bool
 	proof     bool // parsing the signature of a spec fn, lemma or axiom: 'real' is a type
 	inTrait   bool // parsing a trait's method signatures: no bodies
+	inImpl    bool // parsing a function of an impl block
 	lay       *Layout
 	aliases   map[string]bool // aliases of qualified imports (see qualify)
 }
@@ -314,7 +315,9 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 					}
 					pub = true
 				}
+				p.inImpl = true
 				d := p.decl()
+				p.inImpl = false
 				d.Pub = pub
 				d.Owner = ib.Type
 				if ib.Trait != "" {
@@ -864,7 +867,7 @@ func (p *parser) decl1() *FnDecl {
 		p.expect("fn")
 		d.Kind = KSpec
 	default:
-		p.fail(t, "expected 'fn', 'lemma', 'axiom', 'spec fn', 'extern fn' or 'const' at top level, found %s", t)
+		panic(bail{p.notDecl(t)})
 	}
 	d.Name = p.ident("a name").Text
 	p.proof = d.Kind != KFn
@@ -1801,7 +1804,18 @@ func (p *parser) recLit(name Token, sargs []StaticArg) *RecE {
 	p.bracketed(func() {
 		for !p.is("}") {
 			fn := p.ident("a field name")
-			p.expect(":")
+			if t := p.peek(); !p.is(":") {
+				val := fn.Text // 'p { x, y }' means x: x elsewhere
+				if t.Text == "=" {
+					val = "..."
+					if v := p.peekN(1); (v.Kind == Ident || v.Kind == IntLit) && (p.peekN(2).Text == "," || p.peekN(2).Text == "}") {
+						val = v.Text
+					}
+				}
+				panic(bail{diag.Errorf(t.Pos, "expected ':' after the field name '%s', found %s", fn.Text, t).
+					Note("the fields of a record literal are written 'name: value': %s { %s: %s }", name.Text, fn.Text, val)})
+			}
+			p.next()
 			r.Fields = append(r.Fields, FieldInit{Name: fn.Text, Val: p.expr(), Pos: fn.Pos})
 			if !p.accept(",") {
 				break

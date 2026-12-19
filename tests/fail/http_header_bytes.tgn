@@ -1,0 +1,7 @@
+// expect: cannot prove: http_is_value(v, m)
+import "std/http"
+fn f(v: text(m)) -> http_header {
+  let k = text_of("a");
+  if http_token_ok(k) { http_header_new(k, v) } else { free(k); http_header_new(text_of("b"), v) }
+}
+fn main() { }

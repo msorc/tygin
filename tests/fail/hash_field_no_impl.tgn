@@ -1,0 +1,6 @@
+// expect: there is no 'impl Hash for point'
+import "std/hash"
+import "std/hashmap"
+type point { x: int }
+enum e { None2, Some2(m: hashmap[point, int]) }
+fn main() { }

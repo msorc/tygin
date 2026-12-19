@@ -144,6 +144,13 @@ write instead: the result is the body's last expression; `s = s + 1;`;
 `text_eq` on texts; another name, since built-in names (`free`, `len`,
 `close`, `send`, `recv`, `slice`, `replace`, `print`, ...) are reserved.
 
+A word that starts a declaration elsewhere gets the Tygin form, with the
+name you wrote: `struct point` is `type point { x: int, y: int }`; `class`,
+`data`, `func`, `def`, `interface`, `let`, `var` and others likewise
+(`expected a declaration at top level, found 'struct'`,
+`top_struct.tgn`). The fields of a record literal are written
+`name: value`, not `name = value` (`record_equals.tgn`).
+
 ### Termination
 
 A `decreases` failure names the measure's two values apart, and in a
@@ -342,6 +349,7 @@ error: 'buf' would leak if this '?' returns early
 | Message | Fix |
 |---|---|
 | `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | Change the result type, or `match` the value |
+| `a '_' arm would drop this shape without freeing it` | An owned value is used up by its `match`: write the arms the note shows (`Text(t) => { free(t); ... }`), or borrow the value (`enum_wildcard_arms.tgn`) |
 | `'?' would return an error of type low, but 'f' returns errors of type high` | Declare `convert fn low_to_high(e: low) -> high = ...` (then `?` applies it), or convert with `match` first |
 | `'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button' that holds a function value` | Call the function as `on(b, ..)`, or the field through `let g = b.on; g(..)`, or rename one |
 | `unknown function 'f' in the method call '.f(...)'` | `x.f(a)` is `f(x, a)`: declare `f`, fix the name, read a plain field without `(...)`, or call a qualified import's function as `m.f(x)` |

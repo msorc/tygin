@@ -1852,6 +1852,11 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 		if rt := e.Args[0].Info().RT; rt.Kind == syntax.RFn {
 			return fmt.Sprintf("({ tl_fn_drop(%s); (tl_unit)0; })", args[0])
 		}
+		if rt := e.Args[0].Info().RT; rt.Kind == syntax.RTup {
+			g.counter++
+			t := fmt.Sprintf("t_%d", g.counter)
+			return fmt.Sprintf("({ %s %s = %s;%s (tl_unit)0; })", g.ctype(rt), t, args[0], g.tupDropAt(rt, t, 0))
+		}
 		return fmt.Sprintf("({%s (tl_unit)0; })", g.arrDrop(e.Args[0].Info().RT.Elem, args[0]))
 	case "arr_empty":
 		// An empty array with room for cap elements.

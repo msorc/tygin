@@ -1222,10 +1222,6 @@ fn main() {
 }
 ```
 
-A `convert fn` from `sql_error` is not applied by a `?` that has a `defer`
-before it ("'?' would return an error of type sql_error"): convert with a
-function, as `db_step` in `examples/sqlite.tgn` does.
-
 ## UTF-8: code points of a text
 
 `std/utf8.tgn` (`docs/language/utf8.md`) decodes and encodes UTF-8

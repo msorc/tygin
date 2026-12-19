@@ -1,0 +1,2 @@
+// expect: an interface is a 'trait': trait Area { fn area(s: &Self) -> int }
+interface Area { }

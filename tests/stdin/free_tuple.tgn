@@ -1,0 +1,36 @@
+// free drops a tuple with everything it holds.
+extern struct v2 {
+  x: int,
+}
+type r {
+  t: text,
+}
+impl r {
+  fn mkr() -> r = r { t: text_of("x") }
+}
+fn h(b: bool) -> result[int, int] {
+  let p = (text_of("a"), 3);
+  defer free(p);
+  free((text_of("a"), (3, arr_new(4, 0)), mkr(), Some(text_of("q"))));
+  let q = (text_of("a"), 4);
+  let x = if b {
+    free(q);
+    Err(3)?
+  } else {
+    free(q);
+    4
+  };
+  let k = || { x + 1 };
+  free((1, 2));
+  Ok(x + p.1)
+}
+
+fn gen[T: type](x: T) {
+  free(x);
+}
+
+fn main() {
+  println(h(true));
+  println(h(false));
+  gen((text_of("a"), 1));
+}

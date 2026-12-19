@@ -1,0 +1,73 @@
+// A '?' after a 'defer' runs the deferred code and converts the error, at
+// the end of the function, in a loop, a branch, a closure and a generic.
+enum low { Small(x: int) }
+
+enum high { Wrapped(e: low), Other(t: text) }
+
+convert fn wrap_low(e: low) -> high = Wrapped(e)
+
+// A linear error converts too.
+convert fn wrap_text(t: text) -> high = Other(t)
+
+fn step(x: int) -> result[int, low] =
+  if x > 1 { Ok(x) } else { Err(Small(x)) }
+
+fn named(x: int) -> result[int, text] =
+  if x < 100 { Ok(x) } else { Err(text_of("too big")) }
+
+fn note(s: &text(n)) {
+  println(s);
+}
+
+fn f(x: int) -> result[int, high]
+  requires 0 <= x && x <= 1000
+{
+  let a = text_of("freed a");
+  defer free(a);
+  defer note(a);
+  let y = step(x)?;
+  named(y)?;
+  var i = 0;
+  while i < 3 invariant 0 <= i && i <= 3 decreases 3 - i {
+    let b = arr_new(3, 0);
+    errdefer free(b);
+    step(x - i)?;
+    free(b);
+    i += 1;
+  }
+  let z = if y > 5 { step(y - 5)? } else { 2 };
+  step(z)?;
+  Ok(y)
+}
+
+fn keep[T: type](x: T, r: result[int, low]) -> result[T, high] {
+  errdefer free(x);
+  r?;
+  Ok(x)
+}
+
+fn show(r: result[int, high]) {
+  println(r);
+  free(r);
+}
+
+fn main() {
+  for i in 0..10 {
+    show(f(i));
+  }
+  show(f(500));
+  let k = |x: int| -> result[int, high] {
+    let t = text_of("closure");
+    defer free(t);
+    Ok(step(x)?)
+  };
+  show(k(0));
+  show(k(3));
+  match keep(text_of("kept"), step(0)) {
+    Ok(t) => free(t),
+    Err(e) => {
+      println(e);
+      free(e);
+    }
+  }
+}

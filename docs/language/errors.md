@@ -82,6 +82,11 @@ The rules:
   result, in loop bodies and in a `while`'s condition, nested anywhere:
   `Ok(f(a)? + g(b)?)`, `h(f(x)?)?`, `if f(x)? > 0 { ... }`, and in code
   that [may not run](#in-code-that-may-not-run).
+- **`Err(e)?` and `None?`** leave the function at once, from a branch
+  too: `if x < 0 { Err(Negative)?; }`, `let v = match m { Just(v) => v,
+  Nothing => Err(Missing)? };`. They fit where a value of any type is
+  expected, and `Ok(x)?` is `x`; the type arguments that the value does not
+  tell come from the function's result type.
 - **Order.** The operands of the `?`s of one statement run before the
   rest of that statement, left to right (inner ones first). So in
   `g(read_int(), f(x)?)`, `f(x)` runs before `read_int()`. Bind a value
@@ -251,7 +256,7 @@ declaration:
   functions; there is no chaining (`a -> b` and `b -> c` do not give
   `a -> c`: declare that one too).
 
-It also works in loops, generic functions and closures whose result is
+The code of a `defer` runs first, then the conversion. It also works in loops, generic functions and closures whose result is
 `result[.., E]`. Because a `?` may call any conversion, the termination
 check counts a call from every function with a `?` to every conversion:
 a conversion that calls back into a recursive function with `?` joins

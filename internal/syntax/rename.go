@@ -37,29 +37,34 @@ func Rename(prog *Program, h Hooks) {
 	}
 	r := &renamer{f: f, soft: soft, method: h.Method, over: h.Overloads, qual: h.Qualified, visible: h.Visible}
 	for _, ed := range prog.Enums {
-		r.locals, r.tparams = staticNames(ed.Params), staticNames(ed.TypeParams)
+		params := staticNames(ed.Params)
+		r.locals, r.tparams = params, staticNames(ed.TypeParams)
 		ed.Name = f(ed.Name, ed.Pos)
 		r.bounds(ed.TypeParams)
 		r.statics(ed.Params)
 		for i := range ed.Variants {
 			v := &ed.Variants[i]
 			v.Name = f(v.Name, v.Pos)
+			r.members(params, v.Fields, v.Where)
 			for j := range v.Fields {
 				v.Fields[j].Ty = r.ty(v.Fields[j].Ty)
 			}
 			r.expr(v.Where)
 		}
 	}
+	r.fields = nil
 	for _, td := range prog.Types {
 		r.locals, r.tparams = staticNames(td.Params), staticNames(td.TypeParams)
 		td.Name = f(td.Name, td.Pos)
 		r.bounds(td.TypeParams)
 		r.statics(td.Params)
+		r.members(r.locals, td.Fields, td.Requires...)
 		r.exprs(td.Requires)
 		for i := range td.Fields {
 			td.Fields[i].Ty = r.ty(td.Fields[i].Ty)
 		}
 	}
+	r.fields = nil
 	for _, xd := range prog.Externs {
 		xd.Name = f(xd.Name, xd.Pos)
 	}
@@ -174,9 +179,39 @@ func (r *renamer) decl(d *FnDecl) {
 	r.expr(d.Body)
 }
 
+// members sets the local names of a record or of a variant: its index
+// parameters, the names bound and the implicit indices in its clauses and
+// field types (locals), and its fields, which a clause names as values.
+func (r *renamer) members(params map[string]bool, fds []FieldDecl, clauses ...Expr) {
+	r.locals = map[string]bool{}
+	for n := range params {
+		r.locals[n] = true
+	}
+	Binders(&FnDecl{Requires: clauses}, func(n string, _ diag.Pos) { r.locals[n] = true })
+	tys := make([]TypeExpr, len(fds))
+	r.fields = map[string]bool{}
+	for i, fd := range fds {
+		tys[i] = fd.Ty
+		r.fields[fd.Name] = true
+	}
+	r.implicitIn(tys)
+}
+
 // implicit adds to the locals the implicit indices of d: the names its
 // parameter and result types use as values that the file does not see.
 func (r *renamer) implicit(d *FnDecl) {
+	var tys []TypeExpr
+	for _, p := range d.Params {
+		tys = append(tys, p.Ty)
+	}
+	if d.Ret != nil {
+		tys = append(tys, d.Ret.Tys...)
+	}
+	r.implicitIn(tys)
+}
+
+// implicitIn adds the implicit indices of the types tys to the locals.
+func (r *renamer) implicitIn(tys []TypeExpr) {
 	if r.visible == nil {
 		return
 	}
@@ -184,13 +219,8 @@ func (r *renamer) implicit(d *FnDecl) {
 	var names []string
 	c := &renamer{f: same, method: same, locals: r.locals, tparams: r.tparams,
 		soft: func(n string, _ diag.Pos) string { names = append(names, n); return n }}
-	for _, p := range d.Params {
-		c.ty(CloneType(p.Ty))
-	}
-	if d.Ret != nil {
-		for _, t := range d.Ret.Tys {
-			c.ty(CloneType(t))
-		}
+	for _, t := range tys {
+		c.ty(CloneType(t))
 	}
 	for _, n := range names {
 		if !r.visible(n) {
@@ -225,6 +255,7 @@ type renamer struct {
 	inType  int             // > 0 inside a type
 	visit   func(TypeExpr)  // set by VisitTypes: called on every type
 	locals  map[string]bool // values: parameters, lets, bindings, indices
+	fields  map[string]bool // fields a record's or variant's clauses name as values (never called)
 	tparams map[string]bool // type parameters
 }
 
@@ -403,7 +434,7 @@ func (r *renamer) call(x *CallE) {
 				return
 			}
 		}
-		x.Name = r.value(x.Name, x.Pos) // a local function value shadows a function
+		x.Name = r.callee(x.Name, x.Pos) // a local function value shadows a function
 	}
 	if x.Method != "" && !r.locals[x.Method] {
 		if r.over != nil {
@@ -424,13 +455,21 @@ func (r *renamer) value(n string, pos diag.Pos) string {
 	if tr, ok := DynTrait(n); ok { // 'dyn Shape(x)' names the trait
 		return DynName(r.f(tr, pos))
 	}
-	if r.locals[n] {
+	if r.locals[n] || r.fields[n] && r.inType == 0 {
 		return n
 	}
 	if r.inType > 0 {
 		return r.soft(n, pos)
 	}
 	return r.f(n, pos)
+}
+
+// callee renames the name of a call in a clause: never a field.
+func (r *renamer) callee(n string, pos diag.Pos) string {
+	saved := r.fields
+	r.fields = nil
+	defer func() { r.fields = saved }()
+	return r.value(n, pos)
 }
 
 // typeName renames a type, unless it is a type parameter.

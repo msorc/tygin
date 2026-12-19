@@ -1,0 +1,3 @@
+// expect: the fields of a record literal are written 'name: value': p { x: 3 }
+type p { x: int }
+impl p { fn mk() -> p = p { x = 3 } }

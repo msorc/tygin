@@ -1,0 +1,4 @@
+// expect: Text(t) => { free(t); ... }, Log(f, s) => { close_file(f); free(s); ... }
+enum shape { Num(n: int), Text(t: text), Log(f: file, s: text) }
+fn f(s: shape) -> int = match s { Num(n) => n, _ => 0 }
+fn main() { }

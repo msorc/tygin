@@ -1,0 +1,10 @@
+// expect: '?' would return an error of type low
+enum low { A }
+enum high { B }
+fn g(x: int) -> result[int, low] = if x > 0 { Ok(x) } else { Err(A) }
+fn f(x: int) -> result[int, high] {
+  let a = arr_new(1, 0);
+  defer free(a);
+  Ok(g(x)?)
+}
+fn main() { }

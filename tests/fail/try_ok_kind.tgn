@@ -1,0 +1,3 @@
+// expect: '?' needs option[T] here, since 'f' returns option[int]
+fn f(x: int) -> option[int] { Ok(x)?; Some(x) }
+fn main() { }

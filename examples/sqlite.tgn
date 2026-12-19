@@ -68,41 +68,40 @@ fn balance(db: &sql_db(d), id: int) -> result[option[int], sql_error] {
   if q.sql_step(db)? { Ok(Some(q.sql_int(0)?)) } else { Ok(None) }
 }
 
-// The errors of the database, as those of a transfer.
-fn db_step[T: type](r: result[T, sql_error]) -> result[T, transfer_error] =
-  match r { Ok(v) => Ok(v), Err(e) => Err(Failed(e)) }
+// Each '?' of transfer makes an error of the database one of a transfer.
+convert fn db_failed(e: sql_error) -> transfer_error = Failed(e)
 
 // Moves money and writes it down. Every early return frees tx, which undoes
 // what was done until then.
 fn transfer(db: &sql_db(d), src: int, dst: int, cents: int) -> result[int, transfer_error] {
-  let tx = db_step(db.sql_begin())?;
+  let tx = db.sql_begin()?;
   defer free(tx);
-  let have = match db_step(balance(db, src))? { Some(c) => c, None => -1 };
+  let have = match balance(db, src)? { Some(c) => c, None => -1 };
   if have < 0 {
     Err(NoAccount(src))
   } else if have < cents {
     Err(TooLittle(have))
   } else {
-    let move = db_step(db.sql_prepare("UPDATE accounts SET cents = cents + ? WHERE id = ?"))?;
+    let move = db.sql_prepare("UPDATE accounts SET cents = cents + ? WHERE id = ?")?;
     defer free(move);
     move.sql_bind_int(1, cents);
     move.sql_bind_int(2, dst);
-    if db_step(move.sql_run(db))? == 0 {
+    if move.sql_run(db)? == 0 {
       Err(NoAccount(dst))
     } else {
-      let take = db_step(db.sql_prepare("UPDATE accounts SET cents = cents - ? WHERE id = ?"))?;
+      let take = db.sql_prepare("UPDATE accounts SET cents = cents - ? WHERE id = ?")?;
       defer free(take);
       take.sql_bind_int(1, cents);
       take.sql_bind_int(2, src);
-      db_step(take.sql_run(db))?;
-      let log = db_step(db.sql_prepare("INSERT INTO transfers (src, dst, cents) VALUES (?, ?, ?)"))?;
+      take.sql_run(db)?;
+      let log = db.sql_prepare("INSERT INTO transfers (src, dst, cents) VALUES (?, ?, ?)")?;
       defer free(log);
       log.sql_bind_int(1, src);
       log.sql_bind_int(2, dst);
       log.sql_bind_int(3, cents);
-      db_step(log.sql_run(db))?;
+      log.sql_run(db)?;
       let id = db.sql_last_id();
-      db_step(tx.sql_commit(db))?;
+      tx.sql_commit(db)?;
       Ok(id)
     }
   }

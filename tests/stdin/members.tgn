@@ -1,0 +1,18 @@
+// Names of this file that are also fields, indices and bound names in the
+// clauses of the imported types, which mean those there.
+import "lib/members"
+
+fn m(x: int) -> int = x
+
+fn q(x: int) -> int = x
+
+fn items(x: int) -> int = x
+
+fn main() {
+  let l = lst_new();
+  free(l);
+  free(one());
+  println(m(1));
+  println(q(1));
+  println(items(1));
+}

@@ -1,0 +1,2 @@
+// expect: there are no global variables: 'var' goes inside a function; a constant
+var count = 0;

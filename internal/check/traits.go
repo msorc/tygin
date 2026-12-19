@@ -787,18 +787,35 @@ func (c *checker) satisfiesTrait(t syntax.TypeExpr, tr string) (bool, string) {
 func (c *checker) checkTypeBounds(name string, params []syntax.StaticParam, args []syntax.TypeExpr, pos diag.Pos) {
 	for i, tp := range params {
 		for _, b := range tp.Bounds {
-			ok, why := c.satisfies(args[i], b)
-			if ok {
-				continue
+			check := func() {
+				ok, why := c.satisfies(args[i], b)
+				if ok {
+					return
+				}
+				err := diag.Errorf(pos, "type '%s' does not satisfy '%s' required by type '%s'", archDisplay(syntax.TypeString(args[i])), b, name).
+					Note("'%s' declares [%s] at %s", name, boundsText(tp.Name, tp.Bounds), lineRef(pos, tp.Pos))
+				if why != "" {
+					err = err.Note("%s", why)
+				}
+				throw(err)
 			}
-			err := diag.Errorf(pos, "type '%s' does not satisfy '%s' required by type '%s'", archDisplay(syntax.TypeString(args[i])), b, name).
-				Note("'%s' declares [%s] at %s", name, boundsText(tp.Name, tp.Bounds), lineRef(pos, tp.Pos))
-			if why != "" {
-				err = err.Note("%s", why)
+			if c.isTrait(b) {
+				c.needImpls(check)
+			} else {
+				check()
 			}
-			throw(err)
 		}
 	}
+}
+
+// needImpls runs check, which looks for impls, now or (when types are
+// still being elaborated) once all impls are known.
+func (c *checker) needImpls(check func()) {
+	if c.implsReady {
+		check()
+		return
+	}
+	c.lateImpls = append(c.lateImpls, check)
 }
 
 // callTargetsOf are the declarations a call may run: callTargets of its

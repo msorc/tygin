@@ -1,0 +1,27 @@
+// Types whose clauses name fields, indices and bound names that the
+// importing files also declare as functions.
+pub type lst(n)
+  requires n >= 0 && (forall q :: 0 <= q && q < n ==> items[q] >= 0) && is_small(small)
+{
+  small: int,
+  items: arr(int, n),
+}
+
+spec fn is_small(x: int) -> bool = x < 10
+
+// Not the field.
+fn small(x: int) -> int = x
+
+pub enum vlist(n) {
+  VNil where n == 0,
+  VCons(head: int, tail: vlist(m)) where n == m + 1 && m >= 0,
+}
+
+impl lst {
+  pub fn lst_new() -> lst(1) =
+    lst { small: small_start(), items: arr_new(1, 2) }
+}
+
+fn small_start() -> int(1) = 1
+
+pub fn one() -> vlist(1) = VCons(small(4), VNil)

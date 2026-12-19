@@ -89,9 +89,11 @@ func (c *checker) hashSpec(e *syntax.CallE, look lookupFn, implicit implicitFn) 
 		throw(diag.Errorf(e.Pos, "hash[Self = %s] has no static meaning: only the hash of an int, a bool or a simple enum is a function the solver knows of", syntax.TypeString(t)).
 			Note("the hash of other key types is still computed at run time"))
 	}
-	if c.impls[c.hashTrait][key] == nil {
-		errf(e.Pos, "'%s' has no impl of Hash", key)
-	}
+	c.needImpls(func() {
+		if c.impls[c.hashTrait][key] == nil {
+			errf(e.Pos, "'%s' has no impl of Hash", key)
+		}
+	})
 	wantSort(e.Args[0], arg, s)
 	return hashUF(key, s, arg)
 }

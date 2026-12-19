@@ -1,0 +1,2 @@
+// expect: a function is declared with 'fn': fn add(x: int) -> int = x
+pub func add(x int) int { }

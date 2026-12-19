@@ -1,0 +1,16 @@
+// A hashmap field needs no import of std/hash.
+import "std/hashmap"
+
+type s {
+  m: hashmap[int, int],
+}
+
+impl s {
+  fn mk() -> s = s { m: hashmap_insert(hashmap_new(0, 0), 7, 8) }
+}
+
+fn main() {
+  let v = mk();
+  println(hashmap_get_or(v.m, 7, 0));
+  free(v);
+}

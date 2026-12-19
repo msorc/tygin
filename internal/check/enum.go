@@ -1074,6 +1074,72 @@ func patternHint(v *VariantDef) string {
 	return v.Name + "(" + strings.Join(v.fieldNames(), ", ") + ")"
 }
 
+// useUp is the statement that ends a linear value of type t named n.
+func useUp(t Ty, n string) string {
+	switch t := t.(type) {
+	case TyFile:
+		switch t.Name() {
+		case "conn", "listener", "udp":
+			return "close_" + t.Name() + "(" + n + ");"
+		case "process":
+			return "let status = wait_process(" + n + ");"
+		}
+		return "close_file(" + n + ");"
+	case TyChan:
+		if t.Task {
+			return "let r = join(" + n + ");"
+		}
+		return "close(" + n + ");"
+	}
+	return "free(" + n + ");"
+}
+
+// wildcardDrop is the error for a '_' arm (at pos) in the match of an
+// owned value: it shows the arms to write instead, for the variants that
+// the arms before it do not cover.
+func wildcardDrop(def *EnumDef, covered map[int]bool, pos diag.Pos, scrut syntax.Expr) *diag.Error {
+	var arms []string
+	more := 0
+	for _, v := range def.Variants {
+		if covered[v.Tag] {
+			continue
+		}
+		if len(arms) == 3 {
+			more++
+			continue
+		}
+		binds := make([]string, len(v.Fields))
+		body := ""
+		for i, f := range v.Fields {
+			binds[i] = "_"
+			if isLinear(f.Ty) {
+				binds[i] = f.Name
+				body += useUp(f.Ty, f.Name) + " "
+			}
+		}
+		arm := v.Name
+		if len(binds) > 0 {
+			arm += "(" + strings.Join(binds, ", ") + ")"
+		}
+		arms = append(arms, arm+" => { "+body+"... }")
+	}
+	name := archDisplay(def.Name)
+	err := diag.Errorf(pos, "a '_' arm would drop this %s without freeing it", name)
+	if len(arms) > 0 {
+		rest := ""
+		if more > 0 {
+			rest = fmt.Sprintf(" (and %d more)", more)
+		}
+		err = err.Note("matching an owned %s uses it up, so write an arm for each variant, which uses up its fields: %s%s", name, strings.Join(arms, ", "), rest)
+	} else {
+		err = err.Note("the arms above cover every variant: leave the '_' arm out")
+	}
+	if v, ok := scrut.(*syntax.VarE); ok {
+		err = err.Note("to keep '%s' and only look at it, borrow it: a function with a parameter '%s: &%s' may match it with '_'", v.Name, v.Name, name)
+	}
+	return err
+}
+
 func (fs *fstate) match(e *syntax.MatchE) Ty {
 	want := fs.expected()
 	// A borrowed linear enum is looked into, not moved: its payload
@@ -1178,8 +1244,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				errf(arm.Pos, "'_' matches any variant and has no fields")
 			}
 			if owned {
-				throw(diag.Errorf(arm.Pos, "a '_' arm would drop this %s without freeing it", def.Name).
-					Note("matching an owned %s uses it up: list every variant and use up the fields of each", def.Name))
+				throw(wildcardDrop(def, covered, arm.Pos, e.Scrut))
 			}
 			wildcard = true
 			arm.Tag = -1
@@ -1240,8 +1305,10 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 			for i, b := range arm.Binds {
 				if b == "_" {
 					if owned && isLinear(v.Fields[i].Ty) {
+						binds := slices.Clone(arm.Binds)
+						binds[i] = v.Fields[i].Name
 						throw(diag.Errorf(arm.BindPos[i], "'_' would drop the field '%s' of '%s' without freeing it", v.Fields[i].Name, v.Name).
-							Note("bind it to a name and use it up, e.g. with free(...)"))
+							Note("bind it to a name and use it up: %s(%s) => { %s ... }", v.Name, strings.Join(binds, ", "), useUp(v.Fields[i].Ty, binds[i])))
 					}
 					continue
 				}

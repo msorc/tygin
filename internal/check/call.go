@@ -167,16 +167,20 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			// copyable and linear types alike.
 			return TyUnit{}
 		}
-		if et, ok := t.(TyEnum); ok && et.Lin {
-			return TyUnit{} // frees every node of the value
+		if tup, ok := t.(TyTup); ok {
+			for i, p := range tup.Elems {
+				if !fs.freeable(p) {
+					names := make([]string, len(tup.Elems))
+					for j := range names {
+						names[j] = fmt.Sprintf("p%d", j)
+					}
+					throw(diag.Errorf(e.Args[0].Info().Pos, "free cannot release part %d of this tuple, %s", i, shape(p)).
+						Note("take the tuple apart and use up each part as its type needs: let (%s) = %s;", strings.Join(names, ", "), exprName(e.Args[0])))
+				}
+			}
+			return TyUnit{}
 		}
-		if ft, ok := t.(TyFn); ok && ft.lin() {
-			return TyUnit{} // frees what the function value captured (closure.go)
-		}
-		switch t.(type) {
-		case TyArr, TyRec: // a record goes with everything it holds
-		case TyHandle: // calls the extern type's drop function
-		default:
+		if !fs.freeable(t) {
 			errf(e.Args[0].Info().Pos, "free expects an array, a record, a linear enum, a linear function value, an extern handle or a copyable value, found %s", shape(t))
 		}
 		return TyUnit{}
@@ -750,4 +754,25 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		}
 	}
 	return ret
+}
+
+// freeable tells whether free(x) releases a value of type t: one that
+// owns nothing, or that goes with everything it holds. Files, channel
+// endpoints and tasks end by calls of their own.
+func (fs *fstate) freeable(t Ty) bool {
+	if fs.c.archOf(t) != nil || !isLinear(t) {
+		return true
+	}
+	switch t := t.(type) {
+	case TyArr, TyRec, TyHandle, TyEnum, TyFn:
+		return true
+	case TyTup:
+		for _, p := range t.Elems {
+			if !fs.freeable(p) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }

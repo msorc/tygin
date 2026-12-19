@@ -1,0 +1,28 @@
+// Type fields and payloads whose type arguments need an impl: the impls may
+// come later in the file or from a file only the collection imports.
+import "std/hash"
+import "std/hashmap"
+
+type s {
+  m: hashmap[color, int],
+  n: hashmap[option[text], vec2],
+}
+type vec2 {
+  x: hashmap[int, int],
+}
+impl s {
+  fn mk() -> s =
+    s { m: hashmap_new(Red, 0), n: hashmap_empty[K = option[text], V = vec2]() }
+}
+enum e { X(m: hashmap[text, int]), Y }
+enum color { Red, Green }
+impl Hash for color {
+  fn hash(c: &color) -> int = match c { Red => 1, Green => 2 }
+}
+fn main() {
+  var v = mk();
+  let x = X(hashmap_empty[K = text, V = int]());
+  println(hashmap_size(v.m));
+  free(x);
+  free(v);
+}

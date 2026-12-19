@@ -1,0 +1,87 @@
+// Err(e)?, None? and Ok(x)? take what their argument does not say from the
+// function; what follows an Err(e)? fits any type and never runs.
+enum e1 { A, B }
+enum e2 { C(of: e1), D }
+convert fn up(e: e1) -> e2 = C(e)
+
+fn f(x: int) -> result[int, e2] {
+  let a = arr_new(3, 1);
+  defer free(a);
+  if x < 0 {
+    Err(A)?;
+  }
+  let y: int = if x > 5 { Err(D)? } else { x };
+  let z = match try_get(a, x) { Just(v) => v, Nothing => Err(B)? };
+  for i in 0..3 {
+    if a[i] == 0 {
+      Err(D)?;
+    }
+  }
+  let w = Ok(z)?;
+  Ok(if y == w { w } else { y })
+}
+
+fn t(x: int) -> result[text, e2] {
+  if x < 0 {
+    Err(A)?;
+  }
+  if x == 0 { Err(D)? } else { Ok(text_of("hi")) }
+}
+
+fn g(x: int) -> option[text] {
+  if x < 0 {
+    None?;
+  }
+  let y = Some(x)?;
+  let n: text = if y > 9 { None? } else { text_of("ok") };
+  Some(n)
+}
+
+fn all(x: int) -> result[int, e1] = Err(if x > 0 { A } else { B })?
+
+fn gen[T: type, E: type](x: T, e: E, b: bool) -> result[T, E] {
+  let y = Ok(x)?;
+  if b {
+    free(y);
+    Err(e)?
+  } else {
+    free(e);
+    Ok(y)
+  }
+}
+
+fn after() -> result[int, e1] {
+  let y: int = Err(A)?;
+  println(y);
+  Ok(y)
+}
+
+fn main() {
+  for x in -1..7 {
+    println(f(x));
+    match t(x) {
+      Ok(s) => {
+        println(s);
+        free(s);
+      }
+      Err(e) => println(e),
+    }
+    match g(x) {
+      Some(s) => {
+        println(s);
+        free(s);
+      }
+      None => println("none"),
+    }
+  }
+  println(all(1));
+  println(after());
+  println(gen(1, D, true));
+  let c = |x: int| -> result[int, e1] {
+    if x > 1 {
+      Err(A)?;
+    }
+    Ok(x)
+  };
+  println(c(2));
+}

@@ -137,10 +137,15 @@ func (fs *fstate) convertErr(e *syntax.MatchE, have, need string) bool {
 		if a.Variant != "Err" {
 			continue
 		}
+		// Err(error?), after the deferred code of the exit if there is
+		// any, returned at once or the value of the arm (desugarer.wrap).
 		body := a.Body
-		if b, ok := body.(*syntax.BlockE); ok && len(b.Stmts) == 1 {
-			if r, ok := b.Stmts[0].(*syntax.ReturnS); ok {
-				body = r.Val
+		if b, ok := body.(*syntax.BlockE); ok {
+			body = b.Result
+			if n := len(b.Stmts); n > 0 && body == nil {
+				if r, ok := b.Stmts[n-1].(*syntax.ReturnS); ok {
+					body = r.Val
+				}
 			}
 		}
 		call, ok := body.(*syntax.CallE)

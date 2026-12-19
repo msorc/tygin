@@ -51,3 +51,23 @@ func TestUnknownNameHintFollowsTygingStd(t *testing.T) {
 		t.Errorf("%s", out)
 	}
 }
+
+// An error that asks for an impl of a trait names the import the file
+// needs to write it, if it has none.
+func TestTraitImportHint(t *testing.T) {
+	t.Setenv("TYGIN_STD", "")
+	for _, c := range []struct{ imports, want string }{
+		{"import \"std/hashmap\"\n", `add import "std/hash"`},
+		{"import \"std/hashmap\"\nimport \"std/hash\"\n", ""},
+	} {
+		res, err := load.LoadSource("a.tgn", c.imports+"fn main() { }\n", load.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := diag.Errorf(diag.Pos{Line: 1, Col: 1}, "type 'p' does not satisfy 'Hash'").Note("there is no 'impl Hash for p'; write one")
+		out := res.Render(e, false)
+		if got := strings.Contains(out, "add import"); got != (c.want != "") || !strings.Contains(out, c.want) {
+			t.Errorf("%q: want %q in\n%s", c.imports, c.want, out)
+		}
+	}
+}

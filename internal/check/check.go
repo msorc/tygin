@@ -74,6 +74,11 @@ type checker struct {
 	// (which may use them) elaborated before that wait in lateInv.
 	specsReady bool
 	lateInv    []*RecDef
+	// implsReady is set once the impls are registered (traits.go). Types
+	// and spec fns are elaborated before that: what they need of an impl
+	// waits in lateImpls (needImpls).
+	implsReady bool
+	lateImpls  []func()
 	counter    atomic.Int64
 	// mu guards sigs, insts and pending once bodies are checked in parallel.
 	mu sync.RWMutex
@@ -278,6 +283,11 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	}
 	c.registerTraitMethods(guard) // traits.go
 	c.registerImpls(prog, guard)
+	c.implsReady = true
+	for _, f := range c.lateImpls {
+		guard(f)
+	}
+	c.lateImpls = nil
 	c.checkImplBindings(guard) // assoc.go
 	if len(errs) > 0 {
 		return errs

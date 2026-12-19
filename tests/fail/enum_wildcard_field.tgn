@@ -1,0 +1,4 @@
+// expect: bind it to a name and use it up: Pair(_, t) => { free(t); ... }
+enum shape { Num(n: int), Pair(n: int, t: text) }
+fn f(s: shape) -> int = match s { Num(n) => n, Pair(_, _) => 0 }
+fn main() { }
