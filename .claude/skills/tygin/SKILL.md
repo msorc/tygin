@@ -243,6 +243,96 @@ test fn lower_text_keeps_the_length() {
 | `arr_new(n, v)`, `arr_empty[T = E](cap)`, `arr_push(a, x)`, `replace(a, i, v)` | arrays; `replace` gives the old element |
 | `expect_eq`, `expect`, `abort(msg)`, `exit(code)` | tests; ending the program |
 
+## Program skeleton: JSON in, JSON out
+
+Do not write or take apart JSON by hand: declare records of the shape of the
+document, and `derive Json` writes a parser that checks it and a printer that
+escapes, in the order of the fields.
+
+```tygin
+import "std/json"
+import "std/order"
+import "std/vec"
+
+enum Unit { Celsius, Kelvin }
+
+type reading
+  requires 0 <= hour && hour < 24  // tested when a document is read
+{
+  hour: int,
+  value: i32,  // outside the range: an Err
+  unit: Unit,
+  comment: option[text],  // may be missing or null; printed as null
+}
+
+type station {
+  name: text,
+  readings: vec[reading],
+}
+
+type summary {
+  name: text,
+  count: int,
+  warmest: option[int],
+}
+
+derive Json for Unit { Celsius as "C", Kelvin as "K" }
+
+derive Json for reading { hour as "atHour" }
+
+derive Json for station;
+
+derive Json for summary;
+
+impl summary {
+  fn summarize(s: &station) -> summary {
+    var top: option[int] = None;
+    for i in 0..vec_len(s.readings) {
+      let v = s.readings.data[i].value;
+      top = match top {
+        Some(t) => Some(max(t, v)),
+        None => Some(v),
+      };
+    }
+    summary { name: slice(s.name, 0, len(s.name)), count: vec_len(s.readings), warmest: top }
+  }
+}
+
+fn read_all() -> text {
+  var t = text_of("");
+  var b = read_byte();
+  while b >= 0 invariant b <= 255 {
+    t = append_byte(t, b);
+    b = read_byte();
+  }
+  t
+}
+
+fn main() {
+  let input = read_all();
+  defer free(input);
+  match json_decode[T = station](input) {
+    Ok(s) => {
+      let r = summarize(s);
+      let out = json_encode(r);  // {"name":"Oslo","count":2,"warmest":7}
+      println(out);
+      free(out);
+      free(r);
+      free(s);
+    }
+    Err(e) => {
+      let why = decode_error_text(e);  // .readings[1].atHour: expected an integer
+      println(f"error: {why}");        // e.path, e.why: the place and the cause
+      free(why);
+      free(e);
+    }
+  }
+}
+```
+
+Only documents without a fixed shape need `json_parse` and the `json` value.
+More: [references/std.md](references/std.md#parsing-and-printing-json).
+
 ## Writing loops that verify
 
 1. Prefer `for i in lo..hi invariant P { }` (also `for x in a`, `for i, x in
