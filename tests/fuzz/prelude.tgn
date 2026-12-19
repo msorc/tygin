@@ -205,6 +205,26 @@ fn set0(a: &arr(int, n), v: int)
   a[0] = v;
 }
 
+// Two parts written by one call, with all that is known of them.
+fn set_two(a: &arr(int, n), b: &arr(int, m), v: int)
+  requires n > 0
+  ensures a[0] == v && (forall k :: 1 <= k && k < n ==> a[k] == old(a)[k])
+  ensures m > 0 ==> b[0] == v + 1
+  ensures forall k :: 1 <= k && k < m ==> b[k] == old(b)[k]
+{
+  a[0] = v;
+  if m > 0 {
+    b[0] = v + 1;
+  }
+}
+
+// Reads one part and writes another.
+fn copy_first(a: &arr(int, n), b: &arr(int, m)) {
+  if n > 0 && m > 0 {
+    b[0] = a[0];
+  }
+}
+
 fn tup_arr(t: &(arr(int, n), int), v: int) {
   if len(t.0) > 0 {
     t.0[0] = v;

@@ -574,9 +574,7 @@ fn read_counted(w: http_wire, k: int, until: int) -> (http_wire, result[text, ht
       GotMore => {
         let more = len(w.buf) - w.at;
         let use = if more < need { more } else { need };
-        let t = slice(w.buf, w.at, w.at + use);
-        body = append_text(body, t);
-        free(t);
+        body = append_text(body, w.buf[w.at..w.at + use]);
         w = step_over(w, use);
       }
       GotEnd => {
@@ -866,9 +864,7 @@ fn place_of(t: &text(n), i: int, j: int, b: int) -> (r: int)
 fn parse_version(t: &text(n), i: int, j: int) -> result[bool, http_fault]
   requires 0 <= i && i <= j && j <= n
 {
-  let name = slice(t, i, if j - i < 5 { j } else { i + 5 });
-  let same = text_eq(name, "HTTP/");
-  free(name);
+  let same = text_eq(t[i..(if j - i < 5 { j } else { i + 5 })], "HTTP/");
   if !same || j - i != 8 || !digit(t[i + 5]) || t[i + 6] != 46 || !digit(t[i + 7]) {
     Err(HttpBadLine)
   } else if t[i + 5] != 49 {
@@ -1091,9 +1087,7 @@ fn parse_status(t: &text(n)) -> (r: result[(int, bool), http_fault])
     Err(HttpBadLine)
   } else {
     let status = 100 * (t[9] - 48) + 10 * (t[10] - 48) + (t[11] - 48);
-    let words = slice(t, 12, stop);
-    let ok = http_value_ok(words);
-    free(words);
+    let ok = http_value_ok(t[12..stop]);
     if !ok || status < 100 || status > 599 || status == 101 {
       Err(HttpBadLine)
     } else {

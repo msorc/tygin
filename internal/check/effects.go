@@ -205,7 +205,7 @@ func walkRun(e syntax.Expr, f func(pos diag.Pos, what string, call *syntax.CallE
 	}
 	switch e := e.(type) {
 	case nil, *syntax.IntE, *syntax.BoolE, *syntax.StrE, *syntax.FloatE, *syntax.UnitE, *syntax.VarE,
-		*syntax.QuantE, *syntax.UpdE, *syntax.SliceE, *syntax.ClosureE:
+		*syntax.QuantE, *syntax.UpdE, *syntax.ClosureE:
 	case *syntax.UnE:
 		if e.Call != nil {
 			go1(e.Call)
@@ -220,6 +220,8 @@ func walkRun(e syntax.Expr, f func(pos diag.Pos, what string, call *syntax.CallE
 		go1(e.L, e.R)
 	case *syntax.IndexE:
 		go1(e.Arr, e.Idx)
+	case *syntax.SliceE: // a view (view.go); elsewhere it is erased code
+		go1(e.Arr, e.Lo, e.Hi)
 	case *syntax.FieldE:
 		go1(e.X)
 	case *syntax.TupleE:

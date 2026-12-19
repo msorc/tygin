@@ -1,0 +1,8 @@
+// expect: which a local cannot borrow
+// Only arrays, records, enums, tuples and files.
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  let t = &tx;
+  close(tx);
+  close(rx);
+}

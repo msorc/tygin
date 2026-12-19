@@ -1,0 +1,12 @@
+// expect: assigns 'a' while 'a' is being used
+// The first argument lends 'a' and the second one frees it.
+fn at(a: &arr(int, n), i: int) -> int = if 0 <= i && i < n { a[i] } else { 0 }
+fn main() {
+  var a = arr_new(6, 1);
+  println(at(a, {
+    free(a);
+    a = arr_new(1, 3);
+    5
+  }));
+  free(a);
+}

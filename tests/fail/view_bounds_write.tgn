@@ -1,0 +1,19 @@
+// expect: change 'a' itself
+// The end of the view is computed by a call that writes the array.
+fn fst(a: &arr(int, n)) -> int
+  requires n > 0
+{
+  a[0]
+}
+fn set(a: &arr(int, n)) -> (r: int)
+  requires n > 0
+  ensures r == 2
+{
+  a[0] = 3;
+  2
+}
+fn main() {
+  let a = arr_new(6, 1);
+  println(fst(a[1..set(a)]));
+  free(a);
+}

@@ -600,3 +600,31 @@ func TestServerImportHint(t *testing.T) {
 		t.Fatalf("got %v", ds)
 	}
 }
+
+// Hover on a borrowed local shows what it borrows, like a parameter.
+func TestServerBorrowedLocal(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.notify("initialized", map[string]any{})
+	uri := pathToURI(filepath.Join(t.TempDir(), "main.tgn"))
+	text := "fn f(a: &arr(int, n), i: int, j: int) requires 0 <= i && i < j && j <= n {\n" +
+		"  let part = &a[i..j];\n" +
+		"  println(part[0]);\n" +
+		"}\n" +
+		"fn main() {}\n"
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
+	}})
+	if ds := c.diagnostics(uri); len(ds) != 0 {
+		t.Fatalf("diagnostics: %v", ds)
+	}
+	for _, p := range []map[string]any{pos(1, 7), pos(2, 11)} {
+		hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": p})
+		if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, "part: &arr(int, j - i)") {
+			t.Errorf("hover at %v: %v", p, hover)
+		}
+	}
+}

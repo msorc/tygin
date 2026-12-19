@@ -111,6 +111,8 @@ func root(e syntax.Expr) string {
 		return root(e.X)
 	case *syntax.IndexE:
 		return root(e.Arr)
+	case *syntax.SliceE:
+		return root(e.Arr)
 	}
 	return ""
 }
@@ -164,6 +166,11 @@ func (g *gen) effects0(e syntax.Expr) *fx {
 	case *syntax.IndexE:
 		f.add(g.effects(e.Arr))
 		f.add(g.effects(e.Idx))
+		f.eff = f.eff || e.RTCheck
+	case *syntax.SliceE: // a view
+		f.add(g.effects(e.Arr))
+		f.add(g.effects(e.Lo))
+		f.add(g.effects(e.Hi))
 		f.eff = f.eff || e.RTCheck
 	case *syntax.FieldE:
 		f.add(g.effects(e.X))
@@ -495,6 +502,11 @@ func (g *gen) walkCode(e syntax.Expr, call func(*syntax.CallE)) bool {
 			bad = e.RTCheck
 			w(e.Arr)
 			w(e.Idx)
+		case *syntax.SliceE:
+			bad = e.RTCheck
+			w(e.Arr)
+			w(e.Lo)
+			w(e.Hi)
 		case *syntax.FieldE:
 			w(e.X)
 		case *syntax.TupleE:

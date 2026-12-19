@@ -175,6 +175,7 @@ func (df *deferer) block(b *syntax.BlockE, ty syntax.TypeExpr) {
 				out = append(out, s)
 				continue
 			}
+			s.Block = b.Stmts[0].StmtPos()
 			df.stack = append(df.stack, s)
 			continue
 		case *syntax.BreakS, *syntax.ContinueS:
@@ -456,6 +457,10 @@ func (df *deferer) expr(e syntax.Expr) {
 	case *syntax.IndexE:
 		df.expr(x.Arr)
 		df.expr(x.Idx)
+	case *syntax.SliceE:
+		df.expr(x.Arr)
+		df.expr(x.Lo)
+		df.expr(x.Hi)
 	case *syntax.UpdE:
 		df.expr(x.Arr)
 		df.expr(x.Idx)
@@ -487,11 +492,60 @@ func (df *deferer) expr(e syntax.Expr) {
 	}
 }
 
+// deferRun is the check of one copy of a deferred expression.
+type deferRun struct {
+	s     *syntax.DeferS
+	scope *scope                // the names in scope where it runs
+	ended map[*binding]diag.Pos // the borrowed locals whose borrow it ended
+	outer *deferRun             // the deferred expression it is in
+}
+
+// endBorrow ends the borrow of the borrowed local t for a write at pos,
+// if the code there is deferred and t can have no use any more: t belongs
+// to the block being left, and the deferred expression does not name it.
+// (If it did, a loop, an operand or a 'match' on t could read it after the
+// write.) A local of an outer block lives on: the write is an error.
+func (fs *fstate) endBorrow(t *binding, pos diag.Pos) bool {
+	for r := fs.deferRun; r != nil; r = r.outer {
+		from := r.s.Block
+		if t.pos.Line < from.Line || t.pos.Line == from.Line && t.pos.Col < from.Col {
+			continue // of a block around the one being left
+		}
+		visible := false
+		for s := r.scope; s != nil && !visible; s = s.up {
+			visible = s.b == t
+		}
+		if !visible {
+			continue // made by the deferred expression itself
+		}
+		named := false
+		for _, n := range freeNames(&syntax.ClosureE{Body: r.s.X}) {
+			named = named || n.name == t.name
+		}
+		if named {
+			continue
+		}
+		if r.ended == nil {
+			r.ended = map[*binding]diag.Pos{}
+		}
+		r.ended[t] = pos
+		return true
+	}
+	return false
+}
+
 // deferred checks a copy of a deferred expression at an exit.
 func (fs *fstate) deferred(s *syntax.ExprS) {
 	saved := fs.deferring
 	fs.deferring = s.Defer
-	defer func() { fs.deferring = saved }()
+	run := &deferRun{s: s.Defer, scope: fs.scope, outer: fs.deferRun}
+	fs.deferRun = run
+	defer func() {
+		fs.deferring, fs.deferRun = saved, run.outer
+		for t, at := range run.ended {
+			fs.consumed[t] = at // for the deferred code that runs next
+		}
+	}()
 	t := fs.infer(s.X)
 	if _, ok := t.(TyUnit); !ok {
 		if _, bad := t.(TyErr); !bad {

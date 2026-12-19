@@ -77,7 +77,7 @@ func (fs *fstate) enumArg(e syntax.Expr, fn, name string) static.Term {
 // argvArg borrows an array of strs or texts (an argv or an environment)
 // and returns its length.
 func (fs *fstate) argvArg(e syntax.Expr, fn string) static.Term {
-	t := fs.borrowAny(e)
+	t := fs.borrowIn(e, lendView)
 	if hasErr(t) {
 		return fs.fresh("len", static.SInt)
 	}

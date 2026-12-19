@@ -1,0 +1,3 @@
+# ASan's own data of a worker thread that is just starting when the
+# program ends looks like a leak.
+leak:pthread_getattr_np

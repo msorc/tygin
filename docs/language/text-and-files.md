@@ -206,7 +206,10 @@ fn main() {
   `let k = text_of("ada"); map_has(m, k)`.
 - `==` and `<` do not compare a `str`: write `text_eq(t, "GET")`.
 
-More in [`examples/borrowed_slices.tgn`](../../examples/borrowed_slices.tgn).
+A part of a text is lent the same way, `text_find(t[c + 1..len(t)], ",")`,
+and `let line = &lines[i];` names one that something else owns: see
+[Lending a part](arrays.md#lending-a-part-aij). More in
+[`examples/borrowed_slices.tgn`](../../examples/borrowed_slices.tgn).
 
 ## Formatting: `f"..."`
 

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/msorc/tygin/internal/diag"
-	"github.com/msorc/tygin/internal/format"
 	"github.com/msorc/tygin/internal/static"
 	"github.com/msorc/tygin/internal/syntax"
 )
@@ -252,6 +251,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			throw(ghostAtRuntime(e.Pos, e.Name))
 		}
 		if b.linear() {
+			fs.notBorrowed(b, e.Pos, "used up") // localborrow.go
 			fs.consumed[b] = e.Pos
 		} else if b.borrowed && isLinear(b.ty) { // an extern struct behind '&' is copied
 			e := diag.Errorf(e.Pos, "cannot move borrowed %s '%s'", kindWord(b.ty), b.name)
@@ -313,7 +313,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		}
 		return TyBool{static.Not(fs.wantBool(e.X, t))}
 	case *syntax.BinE:
-		if (e.Op == "==" || e.Op == "!=") && (fs.contents(e.L, true) || fs.contents(e.R, true)) {
+		_, vl := fs.viewPlace(e.L) // 't[i..j] == u' of two texts compares them in place
+		_, vr := fs.viewPlace(e.R)
+		if !(vl || vr) && (e.Op == "==" || e.Op == "!=") && (fs.contents(e.L, true) || fs.contents(e.R, true)) {
 			return fs.staticOnly(e, "comparing array contents")
 		}
 		return fs.binary(e)
@@ -321,9 +323,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return fs.staticOnly(e, "an array update [i := v]")
 	case *syntax.SliceE:
 		if !fs.ghost && fs.erased == 0 && fs.ghostIn(e) == nil {
-			throw(diag.Errorf(e.Pos, "the slice '%s' is a contents value for specifications, not an array", format.ExprString(e)).
-				Note("use it in requires, ensures, assert, a loop invariant, a ghost or a lemma argument").
-				Note("for an owned copy at run time, write 'slice(%s, %s, %s)'", format.ExprString(e.Arr), format.ExprString(e.Lo), format.ExprString(e.Hi)))
+			throw(misplacedView(e)) // view.go
 		}
 		return fs.staticOnly(e, "a slice [i..j]")
 	case *syntax.IndexE:
@@ -353,6 +353,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		if e.Spawn && fs.spawnCall != e {
 			return fs.spawnExpr(e) // task.go
 		}
+		fs.held(e.Args...)
 		return fs.call(e)
 	case *syntax.TupleE:
 		if fs.ghost {
@@ -418,6 +419,7 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 	if fs.contents(e.Arr, false) {
 		return fs.staticOnly(e, "reading array contents")
 	}
+	fs.held(e.Arr, e.Idx)
 	own := fs.parPlace(e.Arr) // parallel.go
 	a := fs.borrow(e.Arr)
 	i := fs.wantIndex(e.Idx, fs.infer(e.Idx))
@@ -944,6 +946,8 @@ func rootVar(e syntax.Expr) *syntax.VarE {
 			e = x.X
 		case *syntax.IndexE:
 			e = x.Arr
+		case *syntax.SliceE: // a view
+			e = x.Arr
 		default:
 			return nil
 		}
@@ -967,6 +971,10 @@ func (fs *fstate) readOnlyErr(e syntax.Expr, pos diag.Pos, what string) *diag.Er
 				rec, rec, fe.Field, describe(fe.X), rec)
 	}
 	if v := rootVar(e); v != nil {
+		if b := fs.lookupBinding(v.Name); b != nil && b.of != nil {
+			return diag.Errorf(pos, "%s: '%s' is a borrowed local, which only reads '%s'", what, b.name, b.ofText).
+				Note("write through '%s' itself, after the block of '%s' or in place of it", b.ofText, b.name)
+		}
 		if b := fs.lookupBinding(v.Name); b != nil && b.captured && b.view {
 			return diag.Errorf(pos, "%s: '%s' is captured by an 'own fn' closure, which only reads it", what, describe(e)).
 				Note("the closure keeps '%s' for every call; a closure that writes '%s' itself (or replaces it) keeps it as its state, and a 'once fn' owns what it captures", v.Name, v.Name)
@@ -983,6 +991,11 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty { return fs.borrowIn(e, 0) }
 // says (lend.go).
 func (fs *fstate) borrowIn(e syntax.Expr, how lending) Ty {
 	copyOK := how&lendCopy != 0
+	if how&lendView != 0 {
+		if se, ok := fs.viewPlace(e); ok {
+			return fs.view(se)
+		}
+	}
 	if fe, ok := e.(*syntax.FieldE); ok {
 		t := fs.fieldPlace(fe)
 		if copyOK && !isLinear(t) {
@@ -1353,6 +1366,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			rt = fs.placeArg(e.R)
 		}
 	}
+	fs.heldLeft(e, lt) // held.go
 	if fs.hasCStruct(lt, rt) && (syntax.Operators[e.Op] || static.BitOps[e.Op]) {
 		var t Ty
 		e.Call, t = fs.operator(e.Op, e.Pos, []syntax.Expr{e.L, e.R}, []Ty{lt, rt})
@@ -1676,6 +1690,10 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			fs.ghostLet(s) // spec.go
 			return
 		}
+		if s.Borrow {
+			fs.borrowLet(s) // localborrow.go
+			return
+		}
 		mark, errs := len(fs.vars), fs.errCount()
 		t := fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 		if n, ok := t.(TyNever); ok {
@@ -1784,7 +1802,9 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		if fs.erased > 0 {
 			errf(s.Pos, "erased code (an assert or a lemma argument) cannot write into an array: it never runs")
 		}
-		fs.parWrite(s.Arr, s.Pos) // parallel.go
+		fs.parWrite(s.Arr, s.Pos)    // parallel.go
+		fs.writesPlace(s.Arr, s.Pos) // localborrow.go
+		fs.held(s.Arr, s.Idx, s.Val)
 		if fe, ok := s.Arr.(*syntax.FieldE); ok {
 			if root, _ := fieldPath(fe); root == nil {
 				if ie := elemRoot(fe); ie != nil {
@@ -2136,6 +2156,8 @@ func (fs *fstate) pure(e syntax.Expr) {
 // borrowNote explains why a borrowed binding cannot be moved or freed.
 func (fs *fstate) borrowNote(e *diag.Error, b *binding) {
 	switch {
+	case b.of != nil:
+		e.Note("'%s' borrows '%s' (line %d) until the end of its block: you may read it, but '%s' keeps what it names", b.name, b.ofText, b.pos.Line, b.of.name)
 	case b.mutable:
 		e.Note("'%s' is a 'var' set from a borrowed %s: you may read it, but the caller still owns it", b.name, kindWord(b.ty))
 	case b.captured:

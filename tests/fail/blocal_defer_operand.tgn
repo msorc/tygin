@@ -1,0 +1,21 @@
+// expect: cannot be used up here: 'p' borrows 'a'
+// One operand frees what the other reads.
+overflow off
+fn main() {
+  var a = arr_new(2, 3);
+  let g = || -> int { 1 };
+  {
+    let p = &a;
+    defer {
+      println(add({
+        free(a);
+        a = arr_new(2, 7);
+        1
+      }, p[0]));
+    }
+    println(g());
+  }
+  free(g);
+  free(a);
+}
+fn add(x: int, y: int) -> int = x + y

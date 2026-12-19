@@ -69,10 +69,8 @@ pub fn path_clean(p: &text(n)) -> (r: text)
       free(out);
       text_of(".")
     } else {
-      let part = slice(out, 0, w);
+      let r = bytes_to_text(out[0..w]);
       free(out);
-      let r = bytes_to_text(part);
-      free(part);
       r
     }
   }
@@ -151,9 +149,7 @@ pub fn path_join(a: &text(n), b: &text(m)) -> (r: text)
 pub fn path_dir(p: &text(n)) -> (r: text)
   ensures len(r) >= 1
 {
-  let front = slice(p, 0, last_start(p));
-  let r = path_clean(front);
-  free(front);
+  let r = path_clean(p[0..last_start(p)]);
   r
 }
 

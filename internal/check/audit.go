@@ -275,6 +275,10 @@ func (a *auditor) runtime(d *syntax.FnDecl) {
 			if x.RTCheck {
 				add(x.Idx.Info().Pos, "bounds of "+auditText(x))
 			}
+		case *syntax.SliceE:
+			if x.RTCheck {
+				add(x.Pos, "bounds of "+auditText(x))
+			}
 		case *syntax.MatchE:
 			if x.RTCheck {
 				add(x.Pos, "missing arms of match "+auditText(x.Scrut))

@@ -298,6 +298,52 @@ annotation. A dead branch's value is left out of the join, so a `todo`
 neither weakens nor proves the contract of the other branches. Lemmas
 reject them: an unreachable end of a proof would prove anything.
 
+**Lending a part** (`check/view.go`). `f(a[i..j])` borrows a range where a
+`&` parameter takes an array or a text. There is no view type. One that
+can be stored or returned needs lifetimes in types, and it would split
+libraries into functions for arrays and functions for views. A view that
+exists only as an argument needs neither: the callee is compiled and
+checked as for any array, and C gets the same struct by value, `{j - i,
+a.data + i}` (the capacity is used only to grow an owned array).
+
+The parameter's contents are the term that specifications already had for
+a range, `a[i..j]`, so the facts about a range in a `requires` and those of
+the parameter are the same facts. After a call that may write the view the
+array has fresh contents, equal to the old ones outside `i..j-1`, and the
+callee's `ensures` is said of the new range. This is sound because the
+callee reaches elements only through its parameter, and proves its indices
+against `j - i`. It could be fooled only if a write through one parameter
+changed what it knows of another, which is why two views of one array,
+one of them written, are proved apart. That is an error also in a `checked
+fn`: an `if` says better what should happen. A view and the whole array
+keep the older rule, decided from the names. Rows picked by unknown indices
+need no case of their own: the same cell would need the same column, so
+disjoint ranges are enough, and equal ranges in different rows are
+rejected although they would be fine.
+
+The zero after a text is promised to C (`open_read`, `extern fn`s). The
+byte after a view may always be read, since it is a later byte of the text
+or its final zero. If it is zero the pointer is passed, otherwise a
+terminated copy for the time of the call; code in Tygin never looks at it.
+Texts without the final zero would copy every path instead.
+
+**Borrowed locals** (`check/localborrow.go`). `let t = &place;` freezes the
+variable at the root of the place until the end of the block, whatever part
+is borrowed. So the pointer stays valid, the value of `t` is one term, and
+no analysis of places is needed. Ending the borrow at the last use, as in
+Rust, was rejected: a block is easier to explain, and `{ }` shortens one.
+`let t = v.data[i];` without the `&` would look like a move. The frees that
+`defer` puts at the end of the block come after the last statement and may
+end the borrow; code deferred before them cannot use `t` any more. Only for
+a `t` of the block being left, and only if the deferred expression does not
+name `t`: so a loop, an operand or a `match` there cannot read it after the
+write, and no order inside the expression needs to be known.
+
+**Operands that assign** (`check/held.go`). A place that is an operand is
+looked at in C after all the operands have run. One that frees a `var` and
+gives it a new value (`a[{ free(a); a = arr_new(1, 0); 5 }]`) is rejected
+from the syntax, as the flow analysis sees an owned array before and after.
+
 ## Termination
 
 Functions that call each other form recursive groups: the SCCs of the
@@ -323,7 +369,8 @@ syntactic fixed point over the call graph finds which functions may write
 which `&` parameters, and only those calls give the caller fresh contents
 afterwards (with the callee's `ensures`). `old(a)` names the entry
 contents. `slice(a, i, j)` copies with the guarded fact `forall k :: 0 <=
-k < j - i ==> r[k] == a[i + k]`; the guard matters, since an unguarded
+k < j - i ==> r[k] == a[i + k]` (to lend a part without a copy, see
+"Linearity"); the guard matters, since an unguarded
 or lambda form makes failing proofs time out instead of giving a
 counterexample. Arrays of *simple* enums (tag-indexed, no payloads)
 are tracked the same way: an enum's static meaning is already its tag,
@@ -1629,7 +1676,8 @@ An iteration sees its own part as it was before the loop, and unknown
 values elsewhere. This is what makes the one check stand for all: it
 holds whatever the others have done, in particular for the final
 contents, so `forall i :: ensures(i)` follows. Reads outside the part are
-rejected, not just unknown, since they race. The other outer bindings
+rejected, not just unknown, since they race. A view of an owned array is the
+same question for a range: it must lie inside one part. The other outer bindings
 reuse the flag of read-only borrowed values (`view`). A mention of an
 owned array that is not an element access is rejected by default, as is a
 built-in that is not on the list of those that only compute

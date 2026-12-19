@@ -1,0 +1,9 @@
+// expect: cannot be written here: 't' borrows 'a'
+// 't' names 'a' until the end of the block.
+fn main() {
+  let a = arr_new(6, 1);
+  let t = &a;
+  a[0] = 2;
+  println(t[0]);
+  free(a);
+}

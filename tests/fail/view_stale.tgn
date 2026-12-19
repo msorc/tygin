@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+// bump may have changed a[2], and says nothing of it.
+fn bump(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = 9;
+  }
+}
+fn main() {
+  let a = arr_new(6, 1);
+  bump(a[2..4]);
+  assert a[1] == 1;
+  assert a[2] == 1;
+  free(a);
+}

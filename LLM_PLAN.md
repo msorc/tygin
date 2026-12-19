@@ -226,14 +226,9 @@ compile-time reflection is a much larger language, with one known user.
 
 ### 3.4 Borrowed runtime slices
 
-Design, waiting for approval: [BORROWED_SLICES_DESIGN.md](BORROWED_SLICES_DESIGN.md).
-
-`slice` copies, so a parser pays for it or passes `(t, i, j)`. Start with the
-smallest useful form: a view passed to a `&` parameter, which cannot be stored
-or returned. Specifications already have `a[i..j]`; lending part of an array
-to a call would use the same notation. Views in records, and so borrowing
-iterators, would need lifetimes: decide that separately, if evals or the
-reference application show the need.
+Done: [Lending a part](docs/language/arrays.md#lending-a-part-aij). Views in
+records, and so borrowing iterators, would need lifetimes: decide that
+separately, if evals or the reference application show the need.
 
 ## Milestone 4: applications
 

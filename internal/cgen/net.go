@@ -52,35 +52,35 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 		return fmt.Sprintf("tl_flush(%s)", args[0])
 	case "listen_tcp":
 		return handle("listened", "ListenFailed", "Listening",
-			fmt.Sprintf("tl_listen_tcp(%s, %s, &h_%d)", cstr(e.Args[0], args[0]), args[1], n))
+			fmt.Sprintf("tl_listen_tcp(%s, %s, &h_%d)", g.cstr(e.Args[0], args[0]), args[1], n))
 	case "connect_tcp":
 		return handle("connected", "ConnectFailed", "Connected",
-			fmt.Sprintf("tl_connect_tcp(%s, %s, &h_%d)", cstr(e.Args[0], args[0]), args[1], n))
+			fmt.Sprintf("tl_connect_tcp(%s, %s, &h_%d)", g.cstr(e.Args[0], args[0]), args[1], n))
 	case "connect_tcp_within":
 		return handle("connected", "ConnectFailed", "Connected",
-			fmt.Sprintf("tl_connect_tcp_until(%s, %s, tl_deadline(%s), &h_%d)", cstr(e.Args[0], args[0]), args[1], args[2], n))
+			fmt.Sprintf("tl_connect_tcp_until(%s, %s, tl_deadline(%s), &h_%d)", g.cstr(e.Args[0], args[0]), args[1], args[2], n))
 	case "listen_tls":
 		g.tls = true
 		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_listen_tls(%s, %s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
-			n, n, n, n, cstr(e.Args[0], args[0]), args[1], cstr(e.Args[2], args[2]), cstr(e.Args[3], args[3]), n, n, n,
+			n, n, n, n, g.cstr(e.Args[0], args[0]), args[1], g.cstr(e.Args[2], args[2]), g.cstr(e.Args[3], args[3]), n, n, n,
 			n, g.variant("listened", "Listening", fmt.Sprintf("h_%d", n)),
 			n, g.variant("listened", "ListenFailed", fmt.Sprintf("c_%d", n)), g.variant("listened", "CertFailed", fmt.Sprintf("y_%d", n)))
 	case "connect_tls", "connect_tls_ca":
 		g.tls = true
 		ca := "NULL"
 		if e.Name == "connect_tls_ca" {
-			ca = cstr(e.Args[2], args[2])
+			ca = g.cstr(e.Args[2], args[2])
 		}
 		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_connect_tls(%s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
-			n, n, n, n, cstr(e.Args[0], args[0]), args[1], ca, n, n, n,
+			n, n, n, n, g.cstr(e.Args[0], args[0]), args[1], ca, n, n, n,
 			n, g.variant("connected", "Connected", fmt.Sprintf("h_%d", n)),
 			n, g.variant("connected", "ConnectFailed", fmt.Sprintf("c_%d", n)), g.variant("connected", "TlsFailed", fmt.Sprintf("y_%d", n)))
 	case "connect_unix":
 		return handle("connected", "ConnectFailed", "Connected",
-			fmt.Sprintf("tl_connect_unix(%s, &h_%d)", cstr(e.Args[0], args[0]), n))
+			fmt.Sprintf("tl_connect_unix(%s, &h_%d)", g.cstr(e.Args[0], args[0]), n))
 	case "listen_unix":
 		return handle("listened", "ListenFailed", "Listening",
-			fmt.Sprintf("tl_listen_unix(%s, &h_%d)", cstr(e.Args[0], args[0]), n))
+			fmt.Sprintf("tl_listen_unix(%s, &h_%d)", g.cstr(e.Args[0], args[0]), n))
 	case "set_nodelay":
 		return fmt.Sprintf("tl_set_sockopt(%s, IPPROTO_TCP, TCP_NODELAY, %s)", args[0], args[1])
 	case "set_keepalive":
@@ -88,15 +88,15 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 	case "connect_tls_with":
 		g.tls = true
 		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_connect_tls_with(%s, %s, %s, %s, %s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
-			n, n, n, n, cstr(e.Args[0], args[0]), args[1], cstr(e.Args[2], args[2]), cstr(e.Args[3], args[3]), cstr(e.Args[4], args[4]),
-			cstr(e.Args[5], args[5]), args[6], n, n, n,
+			n, n, n, n, g.cstr(e.Args[0], args[0]), args[1], g.cstr(e.Args[2], args[2]), g.cstr(e.Args[3], args[3]), g.cstr(e.Args[4], args[4]),
+			g.cstr(e.Args[5], args[5]), args[6], n, n, n,
 			n, g.variant("connected", "Connected", fmt.Sprintf("h_%d", n)),
 			n, g.variant("connected", "ConnectFailed", fmt.Sprintf("c_%d", n)), g.variant("connected", "TlsFailed", fmt.Sprintf("y_%d", n)))
 	case "listen_tls_with":
 		g.tls = true
 		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_listen_tls_with(%s, %s, %s, %s, %s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
-			n, n, n, n, cstr(e.Args[0], args[0]), args[1], cstr(e.Args[2], args[2]), cstr(e.Args[3], args[3]), cstr(e.Args[4], args[4]),
-			args[5], cstr(e.Args[6], args[6]), n, n, n,
+			n, n, n, n, g.cstr(e.Args[0], args[0]), args[1], g.cstr(e.Args[2], args[2]), g.cstr(e.Args[3], args[3]), g.cstr(e.Args[4], args[4]),
+			args[5], g.cstr(e.Args[6], args[6]), n, n, n,
 			n, g.variant("listened", "Listening", fmt.Sprintf("h_%d", n)),
 			n, g.variant("listened", "ListenFailed", fmt.Sprintf("c_%d", n)), g.variant("listened", "CertFailed", fmt.Sprintf("y_%d", n)))
 	case "tls_alpn":
@@ -130,9 +130,9 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 		return fmt.Sprintf("tl_wait_readable(%s, %s)", args[0], args[1])
 	case "bind_udp":
 		return handle("bound", "BindFailed", "Bound",
-			fmt.Sprintf("tl_bind_udp(%s, %s, &h_%d)", cstr(e.Args[0], args[0]), args[1], n))
+			fmt.Sprintf("tl_bind_udp(%s, %s, &h_%d)", g.cstr(e.Args[0], args[0]), args[1], n))
 	case "send_to":
-		host := cstr(e.Args[1], args[1])
+		host := g.cstr(e.Args[1], args[1])
 		if isTempText(e.Args[3]) { // a temporary: freed after the send
 			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_send_to(%s, %s, %s, w_%d.data, w_%d.len); free(w_%d.data); r_%d; })",
 				n, args[3], n, args[0], host, args[2], n, n, n, n)
@@ -153,15 +153,15 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 		// last one back.
 		return fmt.Sprintf("({ tl_text *v_%d; int64_t k_%d; int e_%d = tl_list_dir(%s, &v_%d, &k_%d); tl_enum_%s r_%d; "+
 			"if (e_%d) r_%d = %s; else { tl_enum_%s l_%d = %s; for (int64_t i_%d = k_%d; i_%d-- > 0;) l_%d = %s; free(v_%d); r_%d = %s; } r_%d; })",
-			n, n, n, cstr(e.Args[0], args[0]), n, n, cid("listing"), n,
+			n, n, n, g.cstr(e.Args[0], args[0]), n, n, cid("listing"), n,
 			n, n, g.variant("listing", "ListFailed", fmt.Sprintf("(int64_t)e_%d", n)),
 			cid("entries"), n, g.variant("entries", "NoEntry"), n, n, n, n,
 			g.variant("entries", "Entry", fmt.Sprintf("v_%d[i_%d]", n, n), fmt.Sprintf("l_%d", n)),
 			n, n, g.variant("listing", "Listed", fmt.Sprintf("l_%d", n)), n)
 	case "make_dir":
-		return fmt.Sprintf("(mkdir(%s, 0777) == 0)", cstr(e.Args[0], args[0]))
+		return fmt.Sprintf("(mkdir(%s, 0777) == 0)", g.cstr(e.Args[0], args[0]))
 	case "remove_dir":
-		return fmt.Sprintf("(rmdir(%s) == 0)", cstr(e.Args[0], args[0]))
+		return fmt.Sprintf("(rmdir(%s) == 0)", g.cstr(e.Args[0], args[0]))
 	}
 	panic("cgen: unknown net built-in " + e.Name)
 }

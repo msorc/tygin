@@ -54,6 +54,8 @@ func placePath(e syntax.Expr) (*syntax.VarE, []string) {
 		case *syntax.IndexE:
 			parts = append(parts, "[]")
 			e = x.Arr
+		case *syntax.SliceE: // a view: the array it is a part of (view.go)
+			e = x.Arr
 		default:
 			return nil, nil
 		}
@@ -94,6 +96,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	}
 	arr := e.Args[0]
 	fs.parWrite(arr, e.Pos) // parallel.go
+	fs.writesPlace(arr, e.Pos)
 	own := fs.parPlace(arr)
 	a := fs.borrow(arr)
 	if a.Elem.Kind == syntax.RByte {

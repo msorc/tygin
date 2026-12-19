@@ -42,7 +42,7 @@ reference.
 
 | Page | What it covers |
 |---|---|
-| [Arrays](language/arrays.md) | Linear arrays, borrowing, bounds proofs, element types |
+| [Arrays](language/arrays.md) | Linear arrays, borrowing, lending a part `a[i..j]`, names for borrowed places, bounds proofs, element types |
 | [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, plain fields tracked by value, structural `==` and `<`, tuples (in fields, arrays, borrows, type arguments, messages) |
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |

@@ -116,6 +116,10 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 	case *syntax.IndexE:
 		sub(e.Arr)
 		sub(e.Idx)
+	case *syntax.SliceE:
+		sub(e.Arr)
+		sub(e.Lo)
+		sub(e.Hi)
 	case *syntax.FieldE:
 		sub(e.X)
 	case *syntax.TupleE:

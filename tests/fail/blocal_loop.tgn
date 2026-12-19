@@ -1,0 +1,12 @@
+// expect: cannot be written here: 't' borrows 'a'
+// The loop would change what 't' names.
+fn main() {
+  let a = arr_new(6, 1);
+  {
+    let t = &a;
+    for i in 0..3 {
+      a[i] = t[0];
+    }
+  }
+  free(a);
+}

@@ -1,0 +1,8 @@
+// expect: copied rather than borrowed
+// An int is copied.
+fn main() {
+  let a = arr_new(6, 1);
+  let t = &a[0];
+  println(t);
+  free(a);
+}

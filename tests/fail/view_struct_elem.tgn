@@ -1,0 +1,16 @@
+// expect: overlap
+// A view and an element of the same array, borrowed in place.
+extern struct pt {
+  x: int,
+  y: int,
+}
+fn set(a: &arr(pt, n), p: &pt)
+  requires n > 0
+{
+  a[0].x = p.x;
+}
+fn main() {
+  let a = arr_new(6, pt { x: 1, y: 2 });
+  set(a[0..3], a[5]);
+  free(a);
+}

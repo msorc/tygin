@@ -954,6 +954,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 	for _, b := range cc.list {
 		if ob := cc.src[b]; ob != nil {
 			if _, poisoned := b.ty.(TyErr); !poisoned {
+				fs.notBorrowed(ob, e.Pos, "captured")
 				fs.consumed[ob] = e.Pos
 			}
 		}

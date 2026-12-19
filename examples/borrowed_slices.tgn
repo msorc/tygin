@@ -1,6 +1,7 @@
-// A str where a text is borrowed: 'f("x")' for a parameter '&text' lends
-// the bytes of the str, without a copy and with nothing to free.
+// Lending without a copy: a part a[i..j] of an array or a text, a str where
+// a text is borrowed, and a local name for a place, 'let t = &place;'.
 
+import "std/order"
 import "std/text"
 import "std/vec"
 
@@ -35,11 +36,7 @@ fn arrow(pair: &text(n)) -> text {
   if at < 0 {
     text_copy(pair)
   } else {
-    let key = slice(pair, 0, at);
-    let value = slice(pair, at + len("="), n);
-    let out = append_text(append_text(key, " -> "), value);
-    free(value);
-    out
+    f"{pair[0..at]} -> {pair[at + len("=")..n]}"
   }
 }
 
@@ -48,7 +45,133 @@ fn show(word: str) {
   println(f"{word}: {count(word, 97)}");
 }
 
+// Sorting one half leaves the other alone, so both are sorted at the end.
+fn sort_halves(a: &arr(int, n))
+  ensures in_order(a[0..n / 2], n / 2)
+  ensures in_order(a[n / 2..n], n - n / 2)
+{
+  let m = n / 2;
+  sort(a[0..m]);
+  sort(a[m..n]);
+}
+
+fn fill(a: &arr(int, n), v: int)
+  ensures forall k :: 0 <= k && k < n ==> a[k] == v
+{
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == v {
+    a[i] = v;
+  }
+}
+
+// An image of h rows in one array: fill sees one row.
+fn fill_rows(a: &arr(int, n), w: int, h: int)
+  requires 0 <= w && 0 <= h && w <= 100 && h <= 100 && n == w * h
+  ensures forall k :: 0 <= k && k < n ==> a[k] == 7
+{
+  for y in 0..h
+    invariant y * w <= n
+    invariant forall k :: 0 <= k && k < y * w ==> a[k] == 7
+  {
+    assert (y + 1) * w <= h * w;
+    fill(a[y * w..(y + 1) * w], 7);
+  }
+}
+
+// The same by several threads: each row is lent to one of them.
+fn fill_parallel(a: &arr(int, n), w: int, h: int)
+  requires 0 <= w && 0 <= h && w <= 100 && h <= 100 && n == w * h
+{
+  parallel for y in 0..h owns a[y * w..(y + 1) * w] {
+    fill(a[y * w..(y + 1) * w], y);
+  }
+}
+
+fn bump(a: &arr(int, n))
+  requires forall k :: 0 <= k && k < n ==> a[k] < 1000
+  ensures forall k :: 0 <= k && k < n ==> a[k] == old(a)[k] + 1
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> a[k] == old(a)[k] + 1
+    invariant forall k :: i <= k && k < n ==> a[k] == old(a)[k]
+  {
+    a[i] = a[i] + 1;
+  }
+}
+
+fn copy(to: &arr(int, n), from: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> to[k] == from[k]
+{
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> to[k] == from[k] {
+    to[i] = from[i];
+  }
+}
+
+// Where the second field of "a,b,c" starts and ends.
+fn second(t: &text(n)) -> (from: int, to: int)
+  ensures 0 <= from && from <= to && to <= n
+{
+  let c = text_find(t, ",");
+  if c < 0 {
+    (n, n)
+  } else {
+    let d = text_find(t[c + 1..n], ",");
+    (c + 1, if d < 0 { n } else { c + 1 + d })
+  }
+}
+
+// The longest of some words, looked at in place.
+fn longest(words: &arr(text, n)) -> (r: int)
+  ensures 0 <= r
+{
+  var best = 0;
+  for i in 0..n invariant 0 <= best {
+    let word = &words[i];  // not a copy, and nothing to free
+    if len(word) > best {
+      best = len(word);
+    }
+  }
+  best
+}
+
+fn arrays() {
+  let a = arr_new(6, 1);
+  bump(a[2..4]);
+  assert a[2] == 2 && a[3] == 2;
+  assert a[1] == 1 && a[4] == 1;  // bump could not reach them
+  copy(a[4..6], a[2..4]);         // proved apart
+  assert a[5] == 2;
+  for x in a {
+    print(x);
+  }
+  println("");
+  free(a);
+
+  let img = arr_new(6, 0);
+  fill_rows(img, 3, 2);
+  println(img[5]);
+  fill_parallel(img, 3, 2);
+  println(img[5]);
+  free(img);
+}
+
+fn texts() {
+  let t = text_of("red,green,blue");
+  let (i, j) = second(t);
+  println(t[i..j]);
+  println(text_eq(t[i..j], "green"));
+  println(c_write(1, t[0..0]) == 0);
+  free(t);
+
+  let words = text_split("red, green, blue", SEPARATOR);
+  println(longest(words.data));
+  println(longest(words.data[0..vec_len(words) / 3]));
+  free(words);
+}
+
 fn main() {
+  arrays();
+  texts();
+
   println(kind("GET "));  // a literal's length is known: &text(4) fits
   assert len("GET ") == 4;
 
@@ -89,4 +212,23 @@ test fn arrows() {
   let b = arrow("no pair");
   expect(text_eq(b, "no pair"));
   free(b);
+}
+
+test fn halves() {
+  let a = arr_new(6, 0);
+  for i in 0..6 {
+    a[i] = 6 - i;
+  }
+  sort_halves(a);
+  expect_eq(a[0], 4);
+  expect_eq(a[2], 6);
+  expect_eq(a[3], 1);
+  expect_eq(a[5], 3);
+  free(a);
+}
+
+test fn fields() {
+  expect(second("a,b,c") == (2, 3));
+  expect(second("a,bc") == (2, 4));
+  expect(second("abc") == (3, 3));
 }

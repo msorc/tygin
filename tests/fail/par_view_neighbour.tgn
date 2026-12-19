@@ -1,0 +1,14 @@
+// expect: may reach elements of another iteration
+// The view holds a cell of the next iteration.
+fn bump(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = 9;
+  }
+}
+fn main() {
+  let a = arr_new(5, 1);
+  parallel for i in 0..4 owns a[i] {
+    bump(a[i..i + 2]);
+  }
+  free(a);
+}

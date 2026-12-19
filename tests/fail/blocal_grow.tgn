@@ -1,0 +1,11 @@
+// expect: cannot be assigned here: 't' borrows 'a'
+// arr_push may move the elements.
+fn main() {
+  var a = arr_new(6, 1);
+  {
+    let t = &a;
+    a = arr_push(a, 2);
+    println(t[0]);
+  }
+  free(a);
+}

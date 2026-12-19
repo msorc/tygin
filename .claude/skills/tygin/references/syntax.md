@@ -79,6 +79,8 @@ Built-ins:
 |---|---|
 | `arr_new(n, v)` | needs `n >= 0`; for a linear enum, `v` must be a variant without fields |
 | `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) and extern handles |
+| `f(a[i..j])` | lends elements `i..j-1` in place to a `&` parameter, no copy; arrays and texts |
+| `let t = &v[i];` | names a borrowed place (variable, field, element, part), read-only, until the block ends |
 | `slice(a, i, j)` | owned copy of `a[i..j)`, needs `0 <= i <= j <= len(a)`; arrays and texts |
 | `replace(a, i, v)` | arrays of linear enums, records and texts: puts `v` at `i`, returns the old element (owned) |
 | `arr_empty[T = E](cap)`, `arr_push(a, x)`, `arr_pop(a)` | growable arrays of any element type: an empty `arr(E, 0)`; `arr(E, n + 1)` with `x` at `n`; `(last, arr(E, n - 1))`, needs `n > 0`. The only way to build `arr(order, n)` / `arr(text, n)` / `arr(arr(int), n)` |

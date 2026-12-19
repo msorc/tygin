@@ -142,6 +142,7 @@ From loosest to tightest:
 | `e?` | unwrap a `result`/`option`, or return its `Err`/`None` (an `Err` converted by a `convert fn` when the error types differ) ([Errors](language/errors.md)) |
 | `-x`, `!b`, `~x` | negate, not, bitwise not (`~x == -x - 1`) |
 | `a[i]`, `v.f`, `f(x)` | index (proved in bounds), field (borrows), call |
+| `f(a[i..j])` | lends elements `i..j-1` of an array or text in place to a `&` parameter (`0 <= i <= j <= len(a)` proved; two views in a call that writes are proved apart) ([Lending a part](language/arrays.md#lending-a-part-aij)) |
 
 The table goes from loosest to tightest. Comparisons do not chain (`a <
 b && b < c`); bitwise operators bind tighter than comparisons and looser
@@ -282,7 +283,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `arr_pop(a)` | `(x, rest)`: the last element, moved out, and `arr(T, n - 1)` (`n > 0` proved) |
 | `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |
 | `free(x)` | release an array, text, record, tuple (of values `free` takes), linear enum, extern handle, trait object, linear function value (`own fn`, `once fn`) or collection, with everything it owns; a copyable value (or a `T` in generic code) is dropped too (for a copyable one, nothing happens) |
-| `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known |
+| `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known; to lend the part without a copy, write `f(a[i..j])` |
 | `replace(a, i, v)` | swap `v` into slot `i` of an array (of linear values: linear enums, records, texts; or of copyable ones, like `a[i] = v`); returns the old element |
 | `try_get(a, i)` / `try_set(a, i, v)` / `try_div(a, b)` | runtime-tested: `maybe[T]` (`Just(v)`/`Nothing`), `bool`, `maybe[int]` ([Gradual](language/gradual.md)) |
 

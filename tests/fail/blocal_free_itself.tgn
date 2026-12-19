@@ -1,0 +1,10 @@
+// expect: cannot free borrowed
+// 't' does not own the array.
+fn main() {
+  let a = arr_new(6, 1);
+  {
+    let t = &a;
+    free(t);
+  }
+  free(a);
+}

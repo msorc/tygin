@@ -1,0 +1,17 @@
+// expect: shared by the iterations
+// Every iteration would write the same part.
+fn bump(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = 9;
+  }
+}
+fn main() {
+  let a = arr_new(6, 1);
+  let b = arr_new(4, 1);
+  parallel for i in 0..4 owns b[i] {
+    bump(a[0..1]);
+    b[i] = 1;
+  }
+  free(a);
+  free(b);
+}

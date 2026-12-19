@@ -1,0 +1,10 @@
+// expect: cannot capture
+// A closure cannot keep what it only borrows.
+fn main() {
+  let a = arr_new(6, 1);
+  let t = &a;
+  let f: own fn() -> int = || t[0];
+  println(f());
+  free(f);
+  free(a);
+}

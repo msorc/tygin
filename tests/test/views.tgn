@@ -1,0 +1,143 @@
+// Views where C needs the zero after a text: in the middle of one, at its
+// end and empty. And views of every kind of place.
+extern fn c_strlen(t: &text(n)) -> int = "strlen"
+
+type pair {
+  x: arr(int),
+  y: arr(int),
+}
+
+impl pair {
+  fn mkpair() -> (p: pair)
+    ensures len(p.x) == 3 && len(p.y) == 3 && p.x[2] == 1 && p.y[0] == 2
+  {
+    pair { x: arr_new(3, 1), y: arr_new(3, 2) }
+  }
+}
+
+fn nines(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] == 9
+{
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 9 {
+    a[i] = 9;
+  }
+}
+
+fn swap_first(v: &arr(text, n), t: text) -> text
+  requires n > 0
+{
+  replace(v, 0, t)
+}
+
+test fn c_strings() {
+  let t = text_of("2.5e77");
+  expect_eq(c_strlen(t[1..3]), 2);
+  expect_eq(c_strlen(t[3..6]), 3);
+  expect_eq(c_strlen(t[2..2]), 0);
+  expect_eq(c_strlen(t[6..6]), 0);
+  match parse_float(t[0..3]) {
+    IsFloat(x) => expect(x == 2.5),
+    NotFloat => expect(false),
+  }
+  free(t);
+}
+
+test fn paths() {
+  let p = text_of("x/dev/nullx");
+  match open_write(p[1..10]) {
+    Opened(f) => {
+      expect(write_text(f, p[0..1]));
+      let _ = close_file(f);
+    }
+    OpenFailed(_) => expect(false),
+  }
+  expect(!file_exists(p[1..11]));
+  free(p);
+}
+
+test fn places() {
+  let r = (arr_new(4, 1), 2);
+  nines(r.0[1..3]);
+  assert r.0[0] == 1 && r.0[2] == 9 && r.0[3] == 1;
+  expect_eq(r.0[2], 9);
+  let (a, k) = r;
+  nines(a[0..4][3..4][0..1]);
+  assert a[3] == 9 && a[0] == 1;
+  expect_eq(a[3], 9);
+  nines(a[0..0]);
+  nines(a[4..4]);
+  expect_eq(a[0], 1);
+  free(a);
+
+  let p = mkpair();
+  nines(p.x[0..2]);
+  assert p.x[2] == 1 && p.y[0] == 2;
+  expect_eq(p.x[0] + p.x[2], 10);
+  free(p);
+
+  var g = arr_empty[T = arr(int)](2);
+  g = arr_push(g, arr_new(3, 1));
+  g = arr_push(g, arr_new(2, 5));
+  nines(g[0][1..3]);
+  assert g[0][0] == 1 && g[0][1] == 9 && g[1][1] == 5;
+  expect_eq(g[0][2], 9);
+  free(g);
+}
+
+test fn texts_in_an_array() {
+  var v = arr_empty[T = text](2);
+  v = arr_push(v, text_of("one"));
+  v = arr_push(v, text_of("two"));
+  let old = swap_first(v[1..2], text_of("three"));
+  expect(text_eq(old, "two"));
+  expect(text_eq(v[0], "one"));
+  if len(v[1]) == 5 {
+    expect(text_eq(v[1][2..5], "ree"));
+  } else {
+    expect(false);
+  }
+  free(old);
+  free(v);
+}
+
+// Deferred writes: the borrow of 'p' ends with the block they leave.
+fn first_seen(a: &arr(int, n), k: int) -> int {
+  defer {
+    if len(a) > 0 && k > 3 {
+      a[0] = 1;
+    } else {
+      println(k);
+    }
+  }
+  let p = &a;
+  var out = 0;
+  for x in p {
+    if x == k {
+      break;
+    }
+    out = x;
+  }
+  out
+}
+
+enum crate {
+  Empty,
+  Full(arr(int, 2)),
+}
+
+fn unpack(c: crate) -> int {
+  defer free(c);
+  let p = &c;
+  match p {
+    Empty => 0,
+    Full(x) => x[0],
+  }
+}
+
+test fn writes_deferred_past_a_borrow() {
+  let a = arr_new(2, 8);
+  expect_eq(first_seen(a, 5), 8);
+  expect_eq(a[0], 1);
+  free(a);
+  expect_eq(unpack(Full(arr_new(2, 5))), 5);
+}

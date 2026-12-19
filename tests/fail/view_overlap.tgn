@@ -1,0 +1,12 @@
+// expect: two views may overlap
+// One of the views is written, and both hold a[2].
+fn copy(to: &arr(int, n), from: &arr(int, m)) {
+  if n > 0 && m > 0 {
+    to[0] = from[0];
+  }
+}
+fn main() {
+  let a = arr_new(6, 1);
+  copy(a[0..3], a[2..5]);
+  free(a);
+}

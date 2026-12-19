@@ -1,0 +1,11 @@
+// expect: assigns 'a' while 'a' is being used
+// The index gives 'a' another array while a[..] is being read.
+fn main() {
+  var a = arr_new(6, 1);
+  println(a[{
+    free(a);
+    a = arr_new(1, 3);
+    5
+  }]);
+  free(a);
+}

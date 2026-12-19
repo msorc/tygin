@@ -1,0 +1,6 @@
+// expect: cannot borrow
+// There is nothing to borrow in a proof.
+lemma l(x: int) {
+  let t = &x;
+}
+fn main() {}

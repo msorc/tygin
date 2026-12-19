@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"math/rand"
+	"slices"
 	"strings"
 )
 
@@ -124,7 +125,7 @@ func init() {
 				}
 				if g.owns {
 					o = append(o, sf("free(%s); %s = arr_new(%d, %d);", k, k, g.val(), v), sf("free(%s); %s = arr_new(%d, %d);", k, k, g.val(), v))
-					if g.has("a") && g.has("b") {
+					if g.has("a") && g.has("b") && !slices.Contains(g.held, "a") && !slices.Contains(g.held, "b") {
 						o = append(o, "{ let z1 = a; a = b; b = z1; }", "{ let z1 = a; a = b; b = z1; }")
 					}
 				}
@@ -181,7 +182,8 @@ func init() {
 			places: []place{intPlace("ps", "ps[0].x", "len(ps) > 0"), intPlace("ps", "ps[1].y", "len(ps) > 1"), intPlace("ps", "ps[1].x", "len(ps) > 1")},
 			writes: func(g *gen, v int) []string {
 				i := g.r.Intn(2)
-				o := []string{sf("if len(ps) > %d { ps[%d].x = %d; }", i, i, v), sf("if len(ps) > 1 { ps[1] = p2 { x: 1, y: %d }; }", v), sf("put2(ps, p2 { x: %d, y: 2 });", v)}
+				o := []string{sf("if len(ps) > %d { ps[%d].x = %d; }", i, i, v), sf("if len(ps) > 1 { ps[1] = p2 { x: 1, y: %d }; }", v), sf("put2(ps, p2 { x: %d, y: 2 });", v),
+					sf("if len(ps) > %d { put2(ps[%d..len(ps)], p2 { x: %d, y: 3 }); }", i, i, v)}
 				return g.parallel(o, "ps", sf("ps[i].x = %d;", v))
 			}},
 		"g": {decl: lit("var g = rows(%d);"), free: "free(g);", param: "&arr(arr(int), ng)", places: rowPlaces("g", "g"),
@@ -196,7 +198,9 @@ func init() {
 			writes: func(g *gen, v int) []string { return g.rowWrites("tg.0", v) }},
 		"x": {decl: lit("var x = mktext(%d);"), free: "free(x);", places: []place{intPlace("x", "len(x)", "")},
 			writes: func(g *gen, v int) []string {
-				return []string{sf("free(x); x = mktext(%d);", v), sf("free(x); x = copied(%q);", strings.Repeat("z", v%5))}
+				return []string{sf("free(x); x = mktext(%d);", v), sf("free(x); x = copied(%q);", strings.Repeat("z", v%5)),
+					"if len(x) > 0 { let z1 = copied(x[1..len(x)]); free(x); x = z1; }",
+					"{ let z1 = { let y = &x; copied(y) }; free(x); x = z1; }"}
 			}},
 		"l": {decl: func(*gen) string { return "var l = Nil;" }, free: "free(l);",
 			places: []place{{of: "l", show: "if l == Nil { print(\"Nil\"); } else { print(\"Cons\"); }", claim: func(w string) string {
@@ -344,16 +348,35 @@ func (g *gen) arrWrites(a string, v int) []string {
 		sf("{ let k1: fn(&arr(int), int) -> int = write_ret; let z1 = k1(%s, %d); }", a, v),
 		sf("{ let k1 = |y: &arr(int, m), y2: int| -> int { if len(y) > 0 { y[0] = y2; } 0 }; let z1 = k1(%s, %d); }", a, v),
 		sf("{ let z1 = c == %d && { write_first(%s, %d); true }; }", g.val(), a, v)}
+	o = append(o, g.viewWrites(a, v)...)
 	if strings.Contains(a, ".0") {
 		return o // a parallel loop owns arrays in vars and records
 	}
 	return g.parallel(o, a, sf("%s[i] = %d + i;", a, v))
 }
 
+// viewWrites are the ways to write into parts of the array at a place.
+func (g *gen) viewWrites(a string, v int) []string {
+	i := g.r.Intn(2)
+	return []string{
+		sf("if len(%s) > %d { write_first(%s[%d..len(%s)], %d); }", a, i, a, i, a, v),
+		sf("if len(%s) > %d { set0(%s[%d..%d], %d); }", a, i, a, i, i+1, v),
+		sf("if len(%s) > 1 { set_two(%s[%d..%d], %s[%d..%d], %d); }", a, a, i, i+1, a, 1-i, 2-i, v),
+		sf("if len(%s) > 1 { copy_first(%s[%d..%d], %s[%d..%d]); }", a, a, i, i+1, a, 1-i, 2-i),
+		sf("if 0 <= c && c <= len(%s) { write_first(%s[c..len(%s)], %d); put2(%s[0..c], %d); }", a, a, a, v, a, v+1),
+		sf("{ let k1: fn(&arr(int), int) -> int = write_ret; if len(%s) > %d { let z1 = k1(%s[%d..len(%s)], %d); } }", a, i, a, i, a, v),
+		sf("if len(%s) > %d { write_first(%s[%d..len(%s)][0..1], %d); }", a, i, a, i, a, v),
+	}
+}
+
 // rowWrites are the ways to write into the rows of the array at a place.
 func (g *gen) rowWrites(a string, v int) []string {
 	i := g.r.Intn(2)
-	o := []string{sf("if len(%s) > 0 { write_first(%s[0], %d); }", a, a, v), sf("write_row(%s, %d);", a, v), sf("swap_row(%s, %d, %d);", a, g.val(), v)}
+	o := []string{sf("if len(%s) > 0 { write_first(%s[0], %d); }", a, a, v), sf("write_row(%s, %d);", a, v), sf("swap_row(%s, %d, %d);", a, g.val(), v),
+		sf("if len(%s) > %d { write_row(%s[%d..len(%s)], %d); }", a, i, a, i, a, v),
+		sf("if len(%s) > %d { swap_row(%s[%d..%d], %d, %d); }", a, i, a, i, i+1, g.val(), v),
+		sf("if len(%s) > %d { if len(%s[%d]) > 1 { write_first(%s[%d][1..len(%s[%d])], %d); } }", a, i, a, i, a, i, a, i, v),
+		sf("if len(%s) > 1 { if len(%s[0]) > 0 && len(%s[1]) > 0 { set_two(%s[0][0..1], %s[1][1..len(%s[1])], %d); } }", a, a, a, a, a, a, v)}
 	if !g.captured || g.mode == "once" { // an 'own fn' writes the rows it captured through calls only
 		o = append(o, sf("if len(%s) > %d { if len(%s[%d]) > %d { %s[%d][%d] = %d; } }", a, i, a, i, i, a, i, i, v),
 			sf("if len(%s) > %d { let z1 = replace(%s, %d, arr_new(%d, %d)); free(z1); }", a, i, a, i, g.val(), v),
@@ -411,6 +434,7 @@ type gen struct {
 	deferred bool // inside a 'defer'
 	noTry    int  // inside code that owns something a '?' would leak
 	uid      int
+	held     []string // the vars a borrowed local points into
 }
 
 // counter is a var of a loop without an invariant (bareLoop).
@@ -506,7 +530,16 @@ func (g *gen) write() *node {
 			return text(w)
 		}
 	}
-	k := g.pick(g.state)
+	var free []string
+	for _, k := range g.state {
+		if !slices.Contains(g.held, k) && (len(g.held) == 0 || k != "d") {
+			free = append(free, k)
+		}
+	}
+	if len(free) == 0 {
+		return text("{}")
+	}
+	k := g.pick(free)
 	all := kinds[k].writes(g, g.val())
 	return text(all[g.forms[k][g.r.Intn(3)]%len(all)])
 }
@@ -617,7 +650,7 @@ func (g *gen) loop() []*node {
 
 func (g *gen) compound() *node {
 	v := g.val()
-	switch g.r.Intn(21) {
+	switch g.r.Intn(27) {
 	case 0, 1:
 		return branch([]string{sf("if c == %d {", v), "}"}, g.few())
 	case 2, 3:
@@ -683,8 +716,100 @@ func (g *gen) compound() *node {
 		return branch([]string{sf("if c == %d { ", 70+v), " abort(\"no\"); }"}, []*node{g.write()})
 	case 18, 19, 20:
 		return g.bareLoop()
+	case 24, 25, 26:
+		if n := g.viewLoop(); n != nil {
+			return n
+		}
+	case 21, 22, 23:
+		if n := g.borrow(); n != nil {
+			return n
+		}
 	}
 	return branch([]string{"{", "}"}, g.few())
+}
+
+// borrow is a block where a local names a part of the state, which
+// nothing writes before its end.
+func (g *gen) borrow() *node {
+	parts := map[string][]string{"a": {"a", "a[0..len(a)]"}, "b": {"b"}, "r": {"r.g", "r"}, "t": {"t.0"}, "tr": {"tr.0.g"}, "g": {"g"},
+		"bg": {"bg.g", "bg.t.0", "bg"}, "j": {"j"}, "v": {"v.data"}, "bx": {"bx.v.v", "bx"}}
+	var of []string
+	for _, k := range g.state {
+		if parts[k] != nil && !slices.Contains(g.held, k) {
+			of = append(of, k)
+		}
+	}
+	if len(of) == 0 {
+		return nil
+	}
+	k := g.pick(of)
+	part, y := g.pick(parts[k]), sf("p%d", g.id())
+	var see []place
+	switch part {
+	case "g", "bg.g":
+		see = rowPlaces(y, y)
+	case "r":
+		see = append([]place{intPlace(y, y+".k", "")}, arrPlaces(y, y+".g", "")...)
+	case "bg":
+		see = append([]place{intPlace(y, y+".k", "")}, rowPlaces(y, y+".g")...)
+	case "j":
+		see = []place{intPlace(y, "len("+y+".s)", ""), intPlace(y, y+".k", "")}
+	case "bx.v.v":
+		see = []place{intPlace(y, y+".z", "")}
+	case "bx":
+		see = []place{intPlace(y, y+".v.v.z", "")}
+	default:
+		see = arrPlaces(y, y, "")
+	}
+	extra, held := g.extra, g.held
+	g.extra = append(append([]place(nil), extra...), see...)
+	g.held = append(append([]string(nil), held...), k)
+	defer func() { g.extra, g.held = extra, held }()
+	return branch([]string{sf("{ let %s = &%s;", y, part), "}"}, append(g.few(), g.some()))
+}
+
+// viewLoop is a loop that lends parts of an array, from or up to a var it
+// counts in. That they are ranges needs bounds of the var that the checker
+// has to infer.
+func (g *gen) viewLoop() *node {
+	arrays := map[string]string{"a": "a", "b": "b", "r": "r.g", "t": "t.0", "tr": "tr.0.g", "bg": "bg.t.0"}
+	var of []string
+	for _, k := range g.state {
+		if arrays[k] != "" && !slices.Contains(g.held, k) {
+			of = append(of, k)
+		}
+	}
+	if len(of) == 0 {
+		return nil
+	}
+	a, v, i := arrays[g.pick(of)], g.val(), g.id()
+	k, b := sf("k%d", i), sf("i%d", i)
+	var head, tail string
+	switch g.r.Intn(4) {
+	case 0: // the rest of the array
+		head = sf("{ var %s = 0; while %s < %d%s if %s <= len(%s) { write_first(%s[%s..len(%s)], %d); }", k, k, 1+g.r.Intn(3), g.invariant(""), k, a, a, k, a, v)
+		tail = sf("%s = %s + 1; }", k, k)
+	case 1: // what is in front, backwards
+		head = sf("{ var %s = %d; while %s > 0%s if %s < len(%s) { write_first(%s[%s..%s + 1], %d); }", k, 1+g.r.Intn(3), k, g.invariant(""), k, a, a, k, k, v)
+		tail = sf("%s = %s - 1; }", k, k)
+	case 2: // two parts, where a slower var and the counter are
+		head = sf("{ var %s = 0; for %s in 0..%d%s if %s < len(%s) { set_two(%s[%s..%s + 1], %s[%s + 1..%s + 1], %d); if c == %s { %s = %s + 1; } }",
+			k, b, 1+g.r.Intn(3), g.invariant(""), b, a, a, k, k, a, k, b, v, b, k, k)
+		tail = "}"
+	case 3: // read through a name for the part
+		head = sf("{ var %s = 0; for %s in 0..%d%s { if %s < len(%s) { let p%d = &%s[%s..%s + 1]; if len(p%d) > 0 && p%d[0] == %d { %s = %s + 1; } } }",
+			k, b, 1+g.r.Intn(3), g.invariant(""), b, a, i, a, k, b, i, i, v, k, k)
+		tail = "}"
+	}
+	extra := g.extra
+	g.extra = append(append([]place(nil), extra...), intPlace(k, k, ""))
+	in := g.inLoop
+	g.inLoop = false // a 'continue' would skip the step
+	body := append(g.maybe(), g.few()...)
+	g.inLoop = in
+	after := g.some()
+	g.extra = extra
+	return branch([]string{head, tail, "}"}, body, []*node{after})
 }
 
 // counterClosure is a closure with a copy of n as its state, sometimes

@@ -35,7 +35,7 @@ func (g *gen) stdCall(e *syntax.CallE, args []string) string {
 		g.counter++
 		n := g.counter
 		return fmt.Sprintf("({ int64_t sz_%d, kd_%d, mt_%d; int e_%d = tl_file_info(%s, &sz_%d, &kd_%d, &mt_%d); "+
-			"e_%d ? %s : %s; })", n, n, n, n, cstr(e.Args[0], args[0]), n, n, n, n,
+			"e_%d ? %s : %s; })", n, n, n, n, g.cstr(e.Args[0], args[0]), n, n, n, n,
 			g.variant("file_stat", "InfoFailed", fmt.Sprintf("(int64_t)e_%d", n)),
 			g.variant("file_stat", "Info", fmt.Sprintf("sz_%d", n),
 				fmt.Sprintf("(kd_%d == 0 ? %s : kd_%d == 1 ? %s : %s)", n, g.variant("file_kind", "RegularFile"), n,
@@ -46,15 +46,15 @@ func (g *gen) stdCall(e *syntax.CallE, args []string) string {
 		g.counter++
 		n := g.counter
 		return fmt.Sprintf("({ int64_t md_%d, ui_%d, gi_%d; int e_%d = tl_file_perms(%s, &md_%d, &ui_%d, &gi_%d); e_%d ? %s : %s; })",
-			n, n, n, n, cstr(e.Args[0], args[0]), n, n, n, n,
+			n, n, n, n, g.cstr(e.Args[0], args[0]), n, n, n, n,
 			g.variant("perms", "PermsFailed", fmt.Sprintf("(int64_t)e_%d", n)),
 			g.variant("perms", "Perms", fmt.Sprintf("md_%d", n), fmt.Sprintf("ui_%d", n), fmt.Sprintf("gi_%d", n)))
 	case "chmod":
 		g.text = true
-		return fmt.Sprintf("(chmod(%s, (mode_t)(%s)) == 0)", cstr(e.Args[0], args[0]), args[1])
+		return fmt.Sprintf("(chmod(%s, (mode_t)(%s)) == 0)", g.cstr(e.Args[0], args[0]), args[1])
 	case "file_exists":
 		g.text = true
-		return fmt.Sprintf("(access(%s, F_OK) == 0)", cstr(e.Args[0], args[0]))
+		return fmt.Sprintf("(access(%s, F_OK) == 0)", g.cstr(e.Args[0], args[0]))
 	}
 	return fmt.Sprintf("tl_%s(%s)", e.Name, joinArgs(args))
 }

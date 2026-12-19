@@ -1,0 +1,14 @@
+// expect: cannot be written here: 't' borrows 'a[0..2]'
+// Any part of 'a' counts.
+fn bump(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = 9;
+  }
+}
+fn main() {
+  let a = arr_new(6, 1);
+  let t = &a[0..2];
+  bump(a[2..4]);
+  println(t[0]);
+  free(a);
+}

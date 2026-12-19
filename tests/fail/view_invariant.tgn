@@ -1,0 +1,20 @@
+// expect: may break the invariant
+// The invariant of the record is proved again after the call.
+type counts
+  requires forall k :: 0 <= k && k < len(items) ==> items[k] >= 0
+{
+  items: arr(int),
+}
+fn dec(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = -1;
+  }
+}
+impl counts {
+  fn f(c: &counts)
+    requires len(c.items) > 3
+  {
+    dec(c.items[1..2]);
+  }
+}
+fn main() {}

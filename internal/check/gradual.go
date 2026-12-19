@@ -92,7 +92,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 	switch e.Name {
 	case "try_get":
 		fs.arity(e, 2)
-		a := fs.borrow(e.Args[0])
+		a := fs.borrowArr(e.Args[0], lendView)
 		if fs.c.linElem(a.Elem) {
 			throw(diag.Errorf(e.Pos, "try_get copies an element out, but the elements of '%s' are linear", exprName(e.Args[0])).
 				Note("look at an element in place: 'if 0 <= i && i < len(%s) { match %s[i] { ... } }'", exprName(e.Args[0]), exprName(e.Args[0])))
@@ -168,6 +168,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 				Note("for an array field, write 'p.items[i] = v' inside a 'checked fn' (the index is then tested at run time if it is not proved)"))
 		}
 		fs.parWrite(v, e.Pos) // parallel.go
+		fs.writesPlace(v, e.Pos)
 		if fs.readOnly(v) {
 			fs.borrow(e.Args[0])
 			throw(fs.readOnlyErr(e.Args[0], e.Pos, "cannot write into this array"))

@@ -1,0 +1,7 @@
+// expect: can only be lent
+// A view is not an array of its own.
+fn main() {
+  let a = arr_new(6, 1);
+  let p = a[1..3];
+  free(a);
+}

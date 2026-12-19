@@ -128,8 +128,9 @@ type gen struct {
 	debug   bool            // emit #line directives that point at the Tygin source
 	root    string          // the root file's path, for positions with Pos.File == ""
 	paths   map[string]string
-	checks  bool // the program has runtime checks (gradual.go)
-	i128    bool // the program has i128 values (i128.go)
+	keeps   []string // the copies cstr makes in the built-in call being written
+	checks  bool     // the program has runtime checks (gradual.go)
+	i128    bool     // the program has i128 values (i128.go)
 	// Function values (closure.go): the functions used as values, by
 	// name and C name; the thunks that call them through a tl_fn; and
 	// the C functions of closures, innermost first.
@@ -1215,6 +1216,8 @@ func (g *gen) expr0(e syntax.Expr) string {
 			return g.checkedIndex(e) // gradual.go
 		}
 		return g.elemAt(e.Arr, e.Idx)
+	case *syntax.SliceE:
+		return g.view(e)
 	case *syntax.IfE:
 		c := g.expr(e.Cond)
 		if e.RT.Kind == syntax.RUnit {
@@ -1486,6 +1489,23 @@ func (g *gen) elemAt(arr, idx syntax.Expr) string {
 	return fmt.Sprintf("%s.data[%s]", a, g.expr(idx))
 }
 
+// view is a[i..j] lent in place (check/view.go): the array's struct around
+// elements i..j-1, with no capacity of its own. The array is read before
+// the bounds run, as the checker reads them.
+func (g *gen) view(e *syntax.SliceE) string {
+	g.counter++
+	n := g.counter
+	ct := g.ctype(e.RT)
+	check := ""
+	if e.RTCheck { // gradual.go
+		g.checks = true
+		check = fmt.Sprintf("if (vi_%d < 0 || vj_%d < vi_%d || vj_%d > va_%d.len) tl_check_range(%s, vi_%d, vj_%d, va_%d.len); ",
+			n, n, n, n, n, g.at(e.Pos), n, n, n)
+	}
+	return fmt.Sprintf("({ %s va_%d = %s; int64_t vi_%d = %s; int64_t vj_%d = %s; %s(%s){ .len = vj_%d - vi_%d, .data = va_%d.data + vi_%d }; })",
+		ct, n, g.expr(e.Arr), n, g.expr(e.Lo), n, g.expr(e.Hi), check, ct, n, n, n, n)
+}
+
 // isByteArr tells whether t is stored as bytes: a text or an arr(u8).
 func isByteArr(t *syntax.RType) bool {
 	return isTextRT(t) || t != nil && t.Kind == syntax.RArr && t.Elem != nil && t.Elem.Name == "u8" && narrowed(t.Elem)
@@ -1750,7 +1770,7 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 	if e.Dyn != nil {
 		return g.dynCall(e.Dyn, args)
 	}
-	if s := g.gradualCall(e, args); s != "" {
+	if s := g.keepCstrs(func() string { return g.gradualCall(e, args) }); s != "" {
 		return s // gradual.go
 	}
 	if e.Name == "slice" && !isTextRT(e.RT) {
@@ -1772,16 +1792,16 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 		return g.convertCall(e, args) // bytesconv.go
 	}
 	if textBuiltins[e.Name] {
-		return g.textCall(e, args) // text.go
+		return g.keepCstrs(func() string { return g.textCall(e, args) }) // text.go
 	}
 	if stdBuiltins[e.Name] {
-		return g.stdCall(e, args) // stdlib.go
+		return g.keepCstrs(func() string { return g.stdCall(e, args) }) // stdlib.go
 	}
 	if netBuiltins[e.Name] {
-		return g.netCall(e, args) // net.go
+		return g.keepCstrs(func() string { return g.netCall(e, args) }) // net.go
 	}
 	if procBuiltins[e.Name] {
-		return g.procCall(e, args) // process.go
+		return g.keepCstrs(func() string { return g.procCall(e, args) }) // process.go
 	}
 	if binBuiltins[e.Name] {
 		return g.binCall(e, args) // binio.go

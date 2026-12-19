@@ -17,6 +17,9 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | `internal/check` | `sig.go` | Signatures, records, static expressions (`conv`) |
 | | `check.go` | Driver, per-function state, `prove`, return matching |
 | | `infer.go` | Expressions, statements, linearity, records |
+| | `view.go` | Views: `a[i..j]` lent to a `&` parameter: the range, its contents, what stays after a write, two views of one array, parts of an owned array |
+| | `localborrow.go` | Borrowed locals, `let t = &place;`, and the errors for writes to what they name |
+| | `held.go` | An operand that assigns the variable another operand names a place of |
 | | `enum.go` | Enums, field templates, constructors, `match`, branch joins |
 | | `slots.go`, `untracked.go` | Hidden indices of records and enums (array contents, float fields, scalar payloads) and the paths by which contracts name them; `untracked.go` words the error for a path that no index holds |
 | | `generic.go` | Type-argument inference and instantiation |
@@ -203,7 +206,8 @@ run refutes. A seed gives one program (`gen.go`), in one of six shapes (a
 function, one with `&` parameters, an `own fn`, a `once fn`, a closure
 inside a closure, a spawned task), some of them `checked`. Its state is a
 few vars of different kinds, its body random statements that write them in
-every way the language has, and at some points (probes) it prints them.
+every way the language has, through views `a[i..j]` too, and at some points
+(probes) it prints them, also through borrowed locals.
 
 The oracle needs nothing from the compiler but `check -json` (`run.go`):
 

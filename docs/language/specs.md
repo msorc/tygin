@@ -162,7 +162,8 @@ formula the guards on the way are assumed: `forall k :: 0 <= k && k <=
 i ==> sorted(a[0..k])` needs `k <= n` only for those `k`. The error is
 "the slice 'a[i..j]' may be out of bounds". Slices of contents without a
 length (an `arr(int)` lemma parameter) and slices in spec fn bodies (a
-definition, total) are not checked. A slice is erased; at run time
+definition, total) are not checked. These slices are erased. In code that
+runs, `f(a[i..j])` [lends that part](arrays.md#lending-a-part-aij), and
 `slice(a, i, j)` makes an owned copy.
 
 **Solving.** For the solver a read of a slice is a read of the array

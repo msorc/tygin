@@ -1,0 +1,13 @@
+// expect: two views may overlap
+// Nothing says that i <= j.
+fn copy(to: &arr(int, n), from: &arr(int, m)) {
+  if n > 0 && m > 0 {
+    to[0] = from[0];
+  }
+}
+fn f(a: &arr(int, n), i: int, j: int)
+  requires 0 <= i && i <= n && 0 <= j && j <= n
+{
+  copy(a[0..i], a[j..n]);
+}
+fn main() {}

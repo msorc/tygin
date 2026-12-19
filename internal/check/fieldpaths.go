@@ -45,6 +45,8 @@ func writePath(e syntax.Expr) (*syntax.VarE, []string) {
 			e = x.X
 		case *syntax.IndexE:
 			parts, e = nil, x.Arr
+		case *syntax.SliceE:
+			e = x.Arr
 		default:
 			return nil, nil
 		}

@@ -36,12 +36,18 @@ const (
 	lendCopy lending = 1 << iota
 	// lendStr: an argument where a text is borrowed. A str is lent as one.
 	lendStr
+	// lendView: an argument where an array or a text is borrowed. A part
+	// a[i..j] is lent in place (view.go).
+	lendView
 )
 
 // lendingFor is what may be lent to a parameter of type t.
 func lendingFor(t Ty) lending {
 	if isText(t) {
-		return lendStr
+		return lendStr | lendView
+	}
+	if _, ok := t.(TyArr); ok {
+		return lendView
 	}
 	return 0
 }

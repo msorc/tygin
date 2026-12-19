@@ -1,0 +1,8 @@
+// expect: can only be lent
+// A view cannot leave the function.
+fn f(a: &arr(int, n)) -> arr(int)
+  requires n > 3
+{
+  a[1..3]
+}
+fn main() {}

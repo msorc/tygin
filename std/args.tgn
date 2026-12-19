@@ -216,10 +216,7 @@ fn named_by(opts: &arr(args_opt, m), t: &text(n), dashes: int) -> (r: int)
   ensures -1 <= r && r < m
 {
   let eq = equals_sign(t);
-  let name = slice(t, dashes, if eq < dashes { len(t) } else { eq });
-  let r = lookup(opts, name, dashes == 2);
-  free(name);
-  r
+  lookup(opts, t[dashes..(if eq < dashes { len(t) } else { eq })], dashes == 2)
 }
 
 // Marks declaration k as given with the value v.

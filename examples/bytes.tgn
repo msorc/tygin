@@ -128,9 +128,7 @@ fn main() {
   match read_file(path, 1_000_000) {
     Ok(t) => {
       println(f"{len(t)} bytes, sum {sum_x(t)}");
-      let cut = slice(t, 0, if len(t) < 500 { len(t) } else { 500 });
-      println(sum_x(cut));
-      free(cut);
+      println(sum_x(t[0..(if len(t) < 500 { len(t) } else { 500 })]));
       free(t);
     }
     Err(e) => println(e),
@@ -550,12 +548,10 @@ test fn cut_off_tracks() {
     Ok(_) => expect(false),
     Err(e) => expect(e == CutOff(1)),
   }
-  let short = slice(whole, 0, 7);
-  match sum_x(short) {
+  match sum_x(whole[0..7]) {
     Ok(_) => expect(false),
     Err(e) => expect(e == NotATrack),
   }
-  free(short);
   free(cut);
   free(whole);
   free(b);

@@ -30,6 +30,11 @@ static _Noreturn void tl_check_index(const char *at, int64_t i, int64_t n) {
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: index %" PRId64 " is out of bounds for length %" PRId64 "\n", at, i, n);
 	tl_check_stop(msg);
 }
+static _Noreturn void tl_check_range(const char *at, int64_t i, int64_t j, int64_t n) {
+	char msg[512];
+	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %" PRId64 "..%" PRId64 " is not a range of an array of length %" PRId64 "\n", at, i, j, n);
+	tl_check_stop(msg);
+}
 static _Noreturn void tl_check_div(const char *at) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: division by zero\n", at);
@@ -110,10 +115,10 @@ func (g *gen) stopCall(e *syntax.CallE, args []string) string {
 		stop = fmt.Sprintf("tl_stop((int)(%s), \"\")", args[0])
 	case e.Name == "todo":
 		g.checks = true
-		stop = fmt.Sprintf("tl_todo(%s, %s)", g.at(e.Pos), cstr(e.Args[0], args[0]))
+		stop = fmt.Sprintf("tl_todo(%s, %s)", g.at(e.Pos), g.cstr(e.Args[0], args[0]))
 	default:
 		g.checks = true
-		stop = fmt.Sprintf("tl_abort(%s)", cstr(e.Args[0], args[0]))
+		stop = fmt.Sprintf("tl_abort(%s)", g.cstr(e.Args[0], args[0]))
 	}
 	if e.RT == nil || e.RT.Kind == syntax.RUnit {
 		return "({ " + stop + "; (tl_unit)0; })"

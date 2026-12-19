@@ -1,0 +1,44 @@
+// Parallel loops that lend each iteration's part of an array to a function
+// that writes it, next to parts of a shared array that is only read.
+
+fn fill(row: &arr(int, w), from: &arr(int, m), y: int)
+  requires 0 <= y && y < 1000
+{
+  for x in 0..w {
+    if x < m {
+      let part = &from[x..m];
+      row[x] = (part[0] % 1000 + y) % 1000;
+    }
+  }
+}
+
+fn bump(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = (a[i] % 1000 + 1) % 1000;
+  }
+}
+
+fn draw(grid: &arr(int, n), src: &arr(int, w), h: int)
+  requires 0 <= h && h <= 100 && w <= 64 && n == w * h
+  requires forall k :: 0 <= k && k < w ==> 0 <= src[k] && src[k] < 1000
+{
+  parallel for y in 0..h owns grid[y * w..(y + 1) * w] {
+    fill(grid[y * w..(y + 1) * w], src[0..w], y);
+    bump(grid[y * w..(y + 1) * w][w / 2..w]);
+  }
+}
+
+fn main() {
+  let src = arr_new(64, 3);
+  let grid = arr_new(6400, 0);
+  for i in 0..200 {
+    draw(grid, src, 100);
+  }
+  var s = 0;
+  for i in 0..6400 invariant 0 <= s && s <= 1000 * i {
+    s = s + (if 0 <= grid[i] && grid[i] < 1000 { grid[i] } else { 0 });
+  }
+  println(s);
+  free(grid);
+  free(src);
+}

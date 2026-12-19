@@ -1050,6 +1050,10 @@ func (fs *fstate) branches(bs []branch, note string) ([]Ty, []deadKind) {
 				if _, ok := final[k][x]; ok || !fs.inScope(x) || fs.lenient[x] {
 					continue
 				}
+				if x.of != nil { // a borrow that deferred code ended
+					final[k][x] = final[i][x]
+					continue
+				}
 				// Report it once; afterwards x may be used up or not.
 				fs.setLenient(x)
 				if _, before := start[x]; before {

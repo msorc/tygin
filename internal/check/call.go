@@ -94,7 +94,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			}
 		}
 		fs.parPlace(e.Args[0]) // no iteration changes a length
-		a := fs.borrowArr(e.Args[0], lendStr)
+		a := fs.borrowArr(e.Args[0], lendStr|lendView)
 		if _, named := e.Args[0].(*syntax.VarE); (!named || e.Args[0].Info().AsText) && !fs.ghost && fs.erased == 0 {
 			// A run-time int, like a named array's length, which
 			// assumeRuntimeInts knows: 'if k < len(v.data[i]) { k + 1 }'.
@@ -463,7 +463,7 @@ func (fs *fstate) callOf(e *syntax.CallE) Ty {
 	for k, pl := range places {
 		p := callee.Params[pl.i]
 		switch p.Ty.(type) {
-		case TyArr, TyRec:
+		case TyArr, TyRec, TyTup:
 			if fs.c.writes(cd, pl.i) {
 				places[k].write = true
 				fs.writableArg(pl.arg, p, e.Name)

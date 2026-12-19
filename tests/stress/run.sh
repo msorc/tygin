@@ -19,7 +19,7 @@
 # ASan runs with leak detection (not on macOS) and the slow malloc unwinder, so that a
 # leak is reported even if a stack switch was not announced to ASan.
 # TSan reads tests/stress/tsan.supp (reports from inside OpenSSL, which
-# is not instrumented).
+# is not instrumented), LeakSanitizer reads tests/stress/lsan.supp.
 cd "$(dirname "$0")/../.." || exit 2
 runs=${1:-5}
 cc=${CC:-gcc}
@@ -61,7 +61,7 @@ for src in tests/stress/*.tgn; do
       i=0
       while [ $i -lt "$runs" ]; do
         i=$((i+1))
-        export TYGIN_WORKERS="$w" ASAN_OPTIONS=detect_leaks=$leaks:fast_unwind_on_malloc=0 TSAN_OPTIONS=suppressions=$PWD/tests/stress/tsan.supp
+        export TYGIN_WORKERS="$w" ASAN_OPTIONS=detect_leaks=$leaks:fast_unwind_on_malloc=0 TSAN_OPTIONS=suppressions=$PWD/tests/stress/tsan.supp LSAN_OPTIONS=print_suppressions=0:suppressions=$PWD/tests/stress/lsan.supp
         case $name in
         io_poll)
           (sleep 2; echo 42) | timeout 60 "${b}_$kind" > "$tmp/out" 2> "$tmp/err"

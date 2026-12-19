@@ -109,7 +109,11 @@ func (fs *fstate) byteArr(e syntax.Expr, fn string) (TyArr, bool) {
 		}
 		throw(err)
 	}
-	t := fs.borrowAny(e)
+	if _, ok := fs.viewPlace(e); ok && fn == "read_bytes" {
+		throw(diag.Errorf(e.Info().Pos, "'read_bytes' takes the range itself, not a view").
+			Note("write read_bytes(f, a, i, j) to read into a[i..j]"))
+	}
+	t := fs.borrowIn(e, lendView)
 	if hasErr(t) {
 		return TyArr{}, false
 	}

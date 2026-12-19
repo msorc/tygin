@@ -1,0 +1,15 @@
+// expect: assertion may not hold
+// The loop writes 'a' through views.
+fn bump(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = 9;
+  }
+}
+fn main() {
+  let a = arr_new(6, 1);
+  for i in 0..2 {
+    bump(a[i..i + 1]);
+  }
+  assert a[0] == 1;
+  free(a);
+}

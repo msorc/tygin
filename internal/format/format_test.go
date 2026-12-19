@@ -571,3 +571,16 @@ func TestFormatChain(t *testing.T) {
 		}
 	}
 }
+
+// Parts of arrays and borrowed locals.
+func TestFormatViews(t *testing.T) {
+	src := "fn main() {\n  let  t=& v.data [i] ;\n  f(a[0 ..i+1], a[ i+1..len( a )][1..2]);\n  let u =&a[(if c {0} else {1})..n];\n}\n"
+	want := "fn main() {\n  let t = &v.data[i];\n  f(a[0..i + 1], a[i + 1..len(a)][1..2]);\n  let u = &a[(if c { 0 } else { 1 })..n];\n}\n"
+	got, err := format.Source("t.tgn", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

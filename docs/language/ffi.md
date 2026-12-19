@@ -93,7 +93,11 @@ call then behaves like one of a Tygin function that writes the array:
 - a record whose array is passed (`image_read(img.px, ..)`) must have
   its invariant again after the call, so state in the `ensures` what it
   needs, or fill a plain array and build the record once it is checked;
-- the array cannot also be another argument of the same call.
+- the array cannot also be another argument of the same call; two
+  [parts of it](arrays.md#lending-a-part-aij) that are proved apart can.
+
+A part is lent as anywhere, `image_read(px[0..w * h * 4], w, h)`: C gets
+the pointer to its first element and its length.
 
 An **out-parameter** is an array of one element, as `w` and `h` above. C
 always gets the length too, so a library function that takes a bare
@@ -144,7 +148,7 @@ type has one C representation:
 | `f32` | `float` | likewise (`ensures result >= 0.0f32`); a prototype, so never promoted to `double` |
 | `str` | `const char *` | NUL-terminated; a returned `str` must stay valid and unchanged for the whole run (it may be lent as a text) and is never freed |
 | unit result (or none) | `void` | |
-| `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0`; the argument may be a [`str`](text-and-files.md#a-str-where-a-text-is-borrowed) |
+| `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0`; the argument may be a [`str`](text-and-files.md#a-str-where-a-text-is-borrowed) or a [part of a text](arrays.md#lending-a-part-aij), which is copied for the call if no `0` follows it |
 | `text(n)` | `char *data, int64_t len` | C owns the buffer and must `free(data)` |
 | `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *`; `&arr(f32, n)`: `const float *`; `&arr(u8, n)`: `const uint8_t *` (likewise the other fixed widths) |
 | `&arr(int, n)` named in `writes` | `int64_t *data, int64_t len` | the same types without `const`; C fills it and never frees it |

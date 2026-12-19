@@ -261,9 +261,11 @@ static bool tl_parse_float(tl_text t, double *out) {
 	case 3: *out = __builtin_nan(""); return true;
 	case 0: return false;
 	}
+	TL_KEEP keep = NULL; /* strtod reads on into what follows a view */
+	const char *s = tl_cstr(t, &keep);
 	char *end;
-	double v = strtod((const char *)t.data, &end);
-	if (end != (char *)t.data + t.len) return false;
+	double v = strtod(s, &end);
+	if (end != s + t.len) return false;
 	if (v == 1.0 / 0.0 || v == -1.0 / 0.0) return false;
 	*out = v;
 	return true;
@@ -335,9 +337,11 @@ static bool tl_parse_f32(tl_text t, float *out) {
 	case 3: *out = __builtin_nanf(""); return true;
 	case 0: return false;
 	}
+	TL_KEEP keep = NULL;
+	const char *s = tl_cstr(t, &keep);
 	char *end;
-	float v = strtof((const char *)t.data, &end);
-	if (end != (char *)t.data + t.len) return false;
+	float v = strtof(s, &end);
+	if (end != s + t.len) return false;
 	if (v == 1.0f / 0.0f || v == -1.0f / 0.0f) return false;
 	*out = v;
 	return true;

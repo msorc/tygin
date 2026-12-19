@@ -92,6 +92,9 @@ function and loop there.
   v)`. That each index is in the part is proved,
   for reads too: `a[i - 1]` may already have been written by another
   iteration, or not. To read neighbours, write into a second array.
+- **A range of its own part**: lend it as a [view](arrays.md#lending-a-part-aij),
+  `fill(img[y * w..(y + 1) * w], 7)`. It is proved to lie inside one part
+  ("this part of 'img' may reach elements of another iteration").
 - **The owned array as a whole**: only `len(a)`. `f(a)` is an error, since
   `f` could read the rest.
 - **Everything else from outside the loop**: read it. Nothing outside can
@@ -339,9 +342,8 @@ compute more per element scale further.
 - Reductions only of ints, u64s, floats, f32s and bools with the
   operators above; no `rev` or `step` (compute the index), no lists, no
   parallel loops in closures or directly inside each other.
-- Part of an array cannot be lent to a function (`fill(a[lo..hi])`).
-  Write the inner loop in the body, or use an array of arrays and lend a
-  row.
+- A view must lie inside *one* part that the iteration owns, also when two
+  of its parts are neighbours.
 - A fact about rows of a flat array, `a[y * w + x] == ..`, rarely helps to
   prove one about `a[k]`. State results by row, as `a[y * w + x]`.
 - A proof about `y * w + x` sometimes needs a hint, like `assert y * w + x

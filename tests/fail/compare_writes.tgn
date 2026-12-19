@@ -1,0 +1,17 @@
+// expect: this changes 'v' while 'v[0]' is being compared
+// The call frees the text on the left and puts another in its place.
+fn zap(v: &arr(text, n)) -> (r: int)
+  requires n > 0
+  ensures r == 0
+{
+  free(replace(v, 0, text_of("abd")));
+  0
+}
+fn main() {
+  var v = arr_empty[T = text](1);
+  v = arr_push(v, text_of("abc"));
+  let w = text_of("abc");
+  println(v[0] == w[zap(v)..3]);
+  free(v);
+  free(w);
+}

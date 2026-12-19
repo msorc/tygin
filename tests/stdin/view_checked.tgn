@@ -1,0 +1,27 @@
+// A checked fn tests the range of a view that it cannot prove, here with
+// what the checker inferred of k.
+fn fill(a: &arr(int, n), v: int) {
+  for i in 0..n {
+    a[i] = v;
+  }
+}
+
+checked fn halves(a: &arr(int, n), hi: int) {
+  var k = 0;
+  for i in 0..hi {
+    fill(a[k..i + 1], i);
+    if i % 2 == 0 {
+      k = k + 1;
+    }
+  }
+}
+
+fn main() {
+  let a = arr_new(6, 1);
+  halves(a, 6);
+  for x in a {
+    println(x);
+  }
+  halves(a, 7);
+  free(a);
+}

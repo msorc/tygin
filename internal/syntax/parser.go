@@ -1440,6 +1440,13 @@ func (p *parser) block() *BlockE {
 				s.Ty = p.typ()
 			}
 			p.expect("=")
+			if amp := p.peek(); amp.Kind == Punct && amp.Text == "&" {
+				if s.Ty != nil {
+					p.fail(amp, "a borrowed local has the type of what it borrows: write 'let %s = &...;'", name.Text)
+				}
+				p.next()
+				s.Borrow = true
+			}
 			s.Val = p.expr()
 			p.expect(";")
 			b.Stmts = append(b.Stmts, s)

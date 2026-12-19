@@ -42,9 +42,7 @@ fn signed(secret: &text(n), body: &text(m), header: &text(k)) -> bool {
   if !text_starts_with(header, "sha256=") {
     false
   } else {
-    let hex = slice(header, len("sha256="), len(header));
-    defer free(hex);
-    match hex_decode(hex) {
+    match hex_decode(header[len("sha256=")..len(header)]) {
       Err(_) => false,
       Ok(given) => {
         let want = sha256_hmac(secret, body);

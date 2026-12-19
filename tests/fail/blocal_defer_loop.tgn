@@ -1,0 +1,17 @@
+// expect: cannot be used up here: 'p' borrows 'a'
+// The second turn of the deferred loop would read a freed array.
+fn main() {
+  var a = arr_new(2, 3);
+  {
+    let p = &a;
+    defer {
+      for i in 0..2 {
+        println(p[0]);
+        free(a);
+        a = arr_new(2, 7);
+      }
+    }
+    println(p[0]);
+  }
+  free(a);
+}

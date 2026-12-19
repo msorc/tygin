@@ -107,6 +107,110 @@ Rules:
 - Shadowing a live array with `let` is an error, because the old one
   would leak.
 
+## Lending a part: `a[i..j]`
+
+Where a `&` parameter borrows an array or a text, `a[i..j]` lends the
+elements `i..j-1` in place, without a copy:
+
+```tygin
+import "std/order"
+
+fn bump(a: &arr(int, n))
+  requires forall k :: 0 <= k && k < n ==> a[k] < 1000
+  ensures forall k :: 0 <= k && k < n ==> a[k] == old(a)[k] + 1
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> a[k] == old(a)[k] + 1
+    invariant forall k :: i <= k && k < n ==> a[k] == old(a)[k]
+  {
+    a[i] = a[i] + 1;
+  }
+}
+
+fn main() {
+  let a = arr_new(6, 1);
+  bump(a[2..4]);
+  assert a[2] == 2 && a[3] == 2;  // from the 'ensures' of bump
+  assert a[1] == 1 && a[4] == 1;  // bump could not reach them
+  sort(a[0..3]);                  // half of an array, with the same sort
+  free(a);
+}
+```
+
+Such a *view* is an ordinary array for the function that gets it: its
+length is `j - i` and its index 0 is `a[i]`. The function needs no
+change, and it can lend a part of the part.
+
+- `a` is a variable, a field (`r.items[i..j]`), an element of an array of
+  texts (`words[k][i..j]`), a row (`g[y][i..j]`) or a view.
+- `0 <= i && i <= j && j <= len(a)` is proved at the call; a [`checked
+  fn`](gradual.md) tests what it cannot prove. The bounds may not change
+  `a` themselves.
+- **After a call that may write the view**, the elements outside `i..j-1`
+  are as before, and the function's `ensures` speaks of `a[i..j]`. The
+  invariant of a record that holds the array is proved again.
+- **Two views of one array in a call that may write one of them** must be
+  proved apart: `copy(a[0..m], a[m..n])` is fine, `copy(a[0..3], a[2..5])`
+  is the error "two views may overlap". For `copy(a[0..i], a[j..n])` the
+  checker needs `i <= j`, from a `requires` or an `if` (a `checked fn` does
+  not test it). Views that are only read may overlap. A view next to the
+  whole array, or next to an element lent from it, is an error when one of
+  them is written. Of rows only the ranges are compared: `g[0][0..2]` and
+  `g[1][0..2]` count as overlapping.
+- **A view lives for the call.** It cannot be returned, stored, captured
+  or given to a task: "'a[1..3]' borrows a part of 'a', so it can only be
+  lent". [`slice`](#slices) makes a copy that can.
+
+Built-ins that borrow an array or a text take views too (`println(t[0..4])`,
+`f"{t[i..j]}"`, `text_eq(t[i..j], "GET")`, `open_read(line[5..n])`,
+`write_bytes(f, a[0..k])`, `len(a[i..j])`), and `t[0..2] == u[2..4]` compares
+texts. `try_set` and `replace` take the array itself.
+
+In specifications [`a[i..j]`](specs.md#slices-aij-and-seqt) is the
+contents of the same range, so `in_order(a[0..m], m)` holds after
+`sort(a[0..m])`.
+
+### A name for a borrowed place: `let t = &place;`
+
+`let t = &place;` names a variable, field, element or part for reading,
+until the end of the block:
+
+```tygin
+import "std/text"
+
+fn comments(lines: &arr(text, n)) -> (r: nat)
+  ensures r <= n
+{
+  var r: nat = 0;
+  for i in 0..n invariant r <= i {
+    let line = &lines[i];  // not a copy, and nothing to free
+    if text_starts_with(line, "#") || len(line) == 0 {
+      r = r + 1;
+    }
+  }
+  r
+}
+```
+
+- `t` is read-only and keeps its owner: it is never freed, moved, returned,
+  stored or captured by a closure. To write, use the place itself.
+- While `t` is in scope, the variable the place starts from cannot be
+  written, moved, freed or assigned, in any part: "'a' cannot be written
+  here: 't' borrows 'a' (line 3) until the end of its block". A block of
+  its own, `{ let t = &a; ... }`, ends the borrow sooner, and `defer
+  free(a);` before the `let` frees `a` after it. Deferred code may write or
+  free `a` so only if it does not name `t`, and `t` belongs to the block it
+  leaves.
+- The place holds an array, a text, a record, an enum or tuple that owns
+  something, or a file. An int or a `str` is copied: `let x = a[0];`.
+- **It helps proofs.** Nothing is known of an element of an array of
+  records, so two reads of `v[0].qty` are two unknown numbers. After `let o
+  = &v[0];` every `o.qty` is the same one, and `if o.qty > 0 { half(o.qty)
+  }` is proved.
+
+[`examples/borrowed_slices.tgn`](../../examples/borrowed_slices.tgn) shows
+both.
+
 ## Passing ownership
 
 ```tygin
@@ -120,7 +224,8 @@ fn grow(a: arr(int, n), extra: nat) -> arr(int, n + extra) {
 
 ## Slices
 
-`slice(a, i, j)` borrows `a: &arr(T, n)` and returns a new owned
+A function that only borrows needs no copy: [lend the part](#lending-a-part-aij).
+For an array of its own, `slice(a, i, j)` borrows `a: &arr(T, n)` and returns a new owned
 `arr(T, j - i)` holding a copy of elements `i..j-1` (any element type an
 array can hold). The checker must prove `0 <= i && i <= j && j <= n`
 ("slice bounds may be out of range"), and the copy is linear like any

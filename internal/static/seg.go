@@ -394,6 +394,9 @@ func segZero(s Sort) Term {
 	if s == SArrBool {
 		return Bool(false)
 	}
+	if s.Is2D() {
+		return Const(Int(0)) // a row of zeros
+	}
 	if s.IsStructArray() {
 		return zeroStruct(ElemOf(s)) // struct.go
 	}
@@ -407,6 +410,9 @@ func segZero(s Sort) Term {
 func segFun(s Sort) string {
 	if s == SArrBool {
 		return "tg_seg_b"
+	}
+	if s.Is2D() {
+		return "tg_seg_2"
 	}
 	if s.IsStructArray() {
 		return "tg_seg_" + s.info().hash
@@ -427,7 +433,7 @@ func segSupport(ts []Term) []string {
 			}
 		})
 	}
-	sorts := []Sort{SArrInt, SArrBool, SArrFloat, SArrF32}
+	sorts := []Sort{SArrInt, SArrBool, SArr2Int, SArrFloat, SArrF32}
 	ofStructs := map[string]Sort{}
 	for s := range used {
 		if s.IsStructArray() {

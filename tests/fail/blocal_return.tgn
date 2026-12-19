@@ -1,0 +1,7 @@
+// expect: cannot move borrowed
+// The borrowed array belongs to the caller.
+fn f(a: &arr(int, n)) -> arr(int) {
+  let t = &a;
+  t
+}
+fn main() {}

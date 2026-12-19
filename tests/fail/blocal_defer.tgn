@@ -1,0 +1,9 @@
+// expect: already used up
+// Deferred code runs last first: 'a' is freed before 't' is printed.
+fn main() {
+  let a = arr_new(6, 1);
+  let t = &a;
+  defer println(t[0]);
+  defer free(a);
+  println(t[0]);
+}

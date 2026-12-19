@@ -1,0 +1,12 @@
+// expect: cannot be written here: 'x' borrows 'v[0]'
+// replace takes out what 'x' names.
+fn main() {
+  var v = arr_empty[T = text](1);
+  v = arr_push(v, text_of("a"));
+  {
+    let x = &v[0];
+    free(replace(v, 0, text_of("b")));
+    println(x);
+  }
+  free(v);
+}

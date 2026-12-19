@@ -1,0 +1,10 @@
+// expect: can only be lent
+// A closure cannot keep a view.
+fn main() {
+  let a = arr_new(6, 1);
+  let f: own fn() -> int = || {
+    let p = a[1..3];
+    p[0]
+  };
+  free(f);
+}

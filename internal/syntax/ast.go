@@ -249,13 +249,17 @@ type (
 		Node
 		Arr, Idx, Val Expr
 	}
-	// SliceE is the static sequence slice a[i..j]: the contents
-	// a[i], ..., a[j-1], shifted to start at index 0. It is erased
-	// (specifications, ghosts and lemma arguments only); at run time a
-	// copy is slice(a, i, j).
+	// SliceE is a[i..j]. In specifications, ghosts and lemma arguments it
+	// is the contents a[i], ..., a[j-1], shifted to start at index 0, and
+	// erased. As an argument for a '&' parameter (and in 'let t =
+	// &a[i..j];') it is a view: a borrow of those elements in place
+	// (check/view.go). A copy is slice(a, i, j).
 	SliceE struct {
 		Node
 		Arr, Lo, Hi Expr
+		// RTCheck is set by the checker on a view whose bounds a checked or
+		// trusted fn tests at run time.
+		RTCheck bool
 	}
 	IfE struct {
 		Node
@@ -424,6 +428,9 @@ type (
 		// Ghost: 'ghost let x = e;' names a static value (an int, a bool
 		// or array contents) for proofs. Val is erased; no code.
 		Ghost bool
+		// Borrow: 'let t = &place;' names a place without moving or copying
+		// what it holds (check/localborrow.go).
+		Borrow bool
 	}
 	// AssertS is 'assert e;' (proved) or, with Assume, 'assume e;'
 	// (taken as a fact without proof; only in a trusted fn). Both are
@@ -618,10 +625,11 @@ func (s *ReturnS) StmtPos() diag.Pos { return s.Pos }
 // of e at those exits (check/defer.go) and keeps it only when it is not
 // allowed, with Bad set.
 type DeferS struct {
-	Pos diag.Pos
-	X   Expr
-	Err bool
-	Bad *diag.Error
+	Pos   diag.Pos
+	X     Expr
+	Err   bool
+	Bad   *diag.Error
+	Block diag.Pos // set by the checker: where its block's statements start
 }
 
 func (s *DeferS) StmtPos() diag.Pos { return s.Pos }

@@ -208,7 +208,11 @@ error: array index may be out of bounds
 | `'g' cannot be assigned: it is a ghost` | Assigning a `ghost let` | Bind a new ghost (`ghost let g2 = ...;`), or declare `ghost var g = ...;` |
 | `'g' is a ghost var: assign it with 'ghost g = ...;'` | Plain `g = e;` on a ghost var | Write `ghost g = e;` (the assignment is erased) |
 | `'ghost x = ...' assigns only a ghost var` | `ghost x = e;` on a runtime `var` | Drop `ghost`, or keep the value in a `ghost var` |
-| `the slice 'a[0..2]' is a contents value for specifications` | `a[i..j]` in runtime code | Use `slice(a, i, j)` for an owned copy at run time |
+| `'a[0..2]' borrows a part of 'a', so it can only be lent` | `a[i..j]` as a value: bound, returned, stored, captured or moved | Pass it to a `&` parameter, or `slice(a, i, j)` for an owned copy |
+| `'a[i..j]' may not be a range of 'a'` | `0 <= i <= j <= len(a)` is not known at the call | An `if`, a `requires` or an invariant that bounds `i` and `j` |
+| `two views may overlap: 'a[0..i]' and 'a[j..n]', ...` | A call that may write one of two parts of an array | Prove that one ends before the other starts (`requires i <= j`), or make two calls |
+| `'a' cannot be written here: 't' borrows 'a' (line 5) until the end of its block` (also `used up`, `assigned`) | `let t = &a;` is still in scope | `{ let t = &a; ... }` around the uses of `t`; `defer free(a);` before the `let` |
+| `this assigns 'a' while 'a' is being used` | An index or argument frees `a` and gives it a new value | Compute it with `let` before |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
 | `'==' compares ints, bools, enums, texts or records, not str` | `==` does not take a str | `text_eq(a, "x")`, `text_cmp(a, b) < 0`; or an enum |
 | `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |

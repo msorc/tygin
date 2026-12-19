@@ -1,0 +1,19 @@
+// expect: overlap
+// A record and a view of its field.
+type pair {
+  x: arr(int),
+  y: arr(int),
+}
+impl pair {
+  fn set(p: &pair, b: &arr(int, n))
+    requires n > 0
+  {
+    b[0] = len(p.y);
+  }
+}
+fn f(p: &pair)
+  requires len(p.x) > 3
+{
+  set(p, p.x[0..2]);
+}
+fn main() {}

@@ -529,6 +529,11 @@ type binding struct {
 	// the binding is valid only while the loop runs, so it may not flow
 	// into a borrowing 'var' that lives longer. nil: lent for the call.
 	loan *binding
+	// of: for a borrowed local ('let t = &place;', localborrow.go), the
+	// variable the place starts from, which may not change while t is in
+	// scope; ofText is the place as written.
+	of     *binding
+	ofText string
 }
 
 func (b *binding) linear() bool {
@@ -545,6 +550,8 @@ type fstate struct {
 	c *checker
 	// deferring is the 'defer' whose copy is being checked (defer.go).
 	deferring *syntax.DeferS
+	// deferRun is the same, with the borrows it ended (defer.go).
+	deferRun *deferRun
 	// deferUses are the places where deferred copies use values, by
 	// the position of the use (defer.go), to explain joins.
 	deferUses map[diag.Pos]*syntax.DeferS
@@ -588,8 +595,11 @@ type fstate struct {
 	scope     *scope
 	ghost     bool
 	consumed  map[*binding]diag.Pos
-	assigns   int        // counts assignments to 'var's, to spot them where they are not allowed
-	wrote     []*binding // the values whose array contents were written, in order (directly, through fields or by calls)
+	// operandAssigns: whether an operand in the body assigns a var (held.go):
+	// 0 not looked yet, 1 no, 2 yes.
+	operandAssigns int
+	assigns        int        // counts assignments to 'var's, to spot them where they are not allowed
+	wrote          []*binding // the values whose array contents were written, in order (directly, through fields or by calls)
 	// elemReads is the record type of the last read of each array
 	// element used as a place 'a[i].f' (fieldPlace): a call that writes
 	// an array inside it re-proves the element's invariant (writtenArgs).
@@ -598,6 +608,8 @@ type fstate struct {
 	// whose rows' contents are tracked (rows.go): a write into the row,
 	// or a call that writes it, stores the new row at that index.
 	rowIdx map[*syntax.IndexE]static.Term
+	// viewAt are the ranges lent in place as a[i..j] (view.go).
+	viewAt map[*syntax.SliceE]viewRange
 	erased int // > 0 inside code that is erased (asserts, lemma arguments)
 	// loop is the innermost loop being checked (nil outside loops).
 	loop *loopCtx

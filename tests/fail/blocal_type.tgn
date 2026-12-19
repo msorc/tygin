@@ -1,0 +1,8 @@
+// expect: has the type of what it borrows
+// The type is not written.
+fn main() {
+  let a = arr_new(6, 1);
+  let t: arr(int, 6) = &a;
+  println(t[0]);
+  free(a);
+}

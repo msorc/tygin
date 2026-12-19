@@ -1,0 +1,15 @@
+// expect: assertion may not hold
+// A row written through a view of the rows.
+fn zero(g: &arr(arr(int), n))
+  requires n > 0 && len(g[0]) > 0
+{
+  g[0][0] = 0;
+}
+fn f(g: &arr(arr(int), n))
+  requires n == 2 && len(g[0]) == 1 && len(g[1]) == 1 && g[0][0] == 5 && g[1][0] == 5
+{
+  zero(g[1..2]);
+  assert g[0][0] == 5;
+  assert g[1][0] == 5;
+}
+fn main() {}

@@ -1,0 +1,14 @@
+// expect: 'ensures'
+// The function's own contract, after a write through a view.
+fn bump(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = 9;
+  }
+}
+fn f(a: &arr(int, n))
+  requires n > 3
+  ensures forall k :: 0 <= k && k < n ==> a[k] == old(a)[k]
+{
+  bump(a[1..2]);
+}
+fn main() {}

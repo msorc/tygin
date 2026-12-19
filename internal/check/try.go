@@ -477,6 +477,8 @@ func operands(e syntax.Expr) []*syntax.Expr {
 		}
 	case *syntax.IndexE:
 		out = append(out, &x.Arr, &x.Idx)
+	case *syntax.SliceE: // a view
+		out = append(out, &x.Arr, &x.Lo, &x.Hi)
 	case *syntax.FieldE:
 		out = append(out, &x.X)
 	case *syntax.TupleE:

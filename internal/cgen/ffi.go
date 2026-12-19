@@ -126,6 +126,7 @@ func (g *gen) externProto(d *syntax.FnDecl) string {
 func (g *gen) externWrapper(d *syntax.FnDecl) string {
 	h := g.header(d)
 	var args []string
+	keep := "" // terminated copies of views (cstr)
 	for _, p := range d.Params {
 		v := g.lookup(p.Name)
 		t, borrowed := p.Ty, false
@@ -136,6 +137,11 @@ func (g *gen) externWrapper(d *syntax.FnDecl) string {
 		switch {
 		case rt.Kind == syntax.RRec && borrowed: // the caller's struct, by address
 			args = append(args, "&"+v)
+		case rt.Kind == syntax.RArr && rt.Elem.Kind == syntax.RByte && borrowed:
+			g.text = true
+			k := fmt.Sprintf("ck_%d", len(args))
+			keep += "\tTL_KEEP " + k + " = NULL;\n"
+			args = append(args, fmt.Sprintf("(char *)tl_cstr(%s, &%s)", v, k), v+".len")
 		case rt.Kind == syntax.RArr && rt.Elem.Kind == syntax.RByte:
 			args = append(args, fmt.Sprintf("(char *)%s.data", v), v+".len")
 		case rt.Kind == syntax.RArr:
@@ -146,10 +152,10 @@ func (g *gen) externWrapper(d *syntax.FnDecl) string {
 	}
 	call := fmt.Sprintf("%s(%s)", externName(d), strings.Join(args, ", "))
 	if g.externRet(d) == "void" {
-		return fmt.Sprintf("\n%s {\n\t%s;\n\treturn 0;\n}\n", h, call)
+		return fmt.Sprintf("\n%s {\n%s\t%s;\n\treturn 0;\n}\n", h, keep, call)
 	}
 	if g.surfRT(d.Ret.Tys[0]).Kind == syntax.RBool {
 		call = "(" + call + " != 0)"
 	}
-	return fmt.Sprintf("\n%s {\n\treturn %s;\n}\n", h, call)
+	return fmt.Sprintf("\n%s {\n%s\treturn %s;\n}\n", h, keep, call)
 }

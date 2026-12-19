@@ -1,0 +1,8 @@
+// expect: two views may overlap
+// A function value may write every array it is lent.
+fn f(g: fn(&arr(int), &arr(int)) -> int, a: &arr(int, n)) -> int
+  requires n > 3
+{
+  g(a[0..2], a[1..3])
+}
+fn main() {}

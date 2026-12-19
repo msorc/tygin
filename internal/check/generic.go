@@ -638,9 +638,11 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 				_, proj := r.Inner.(*syntax.TProj) // '&I.Item' at Item = int
 				copyOK = ok && isTP[n.Name] || proj
 				if copyOK {
-					how = lendCopy
+					how = lendCopy | lendView
 				} else if ok && n.Name == "text" {
-					how = lendStr
+					how = lendStr | lendView
+				} else if _, ok := r.Inner.(*syntax.TArr); ok {
+					how = lendView
 				}
 			}
 			want := ""

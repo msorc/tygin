@@ -447,7 +447,7 @@ func (c *cloner) expr(e Expr) Expr {
 func (c *cloner) stmt(s Stmt) Stmt {
 	switch s := s.(type) {
 	case *LetS:
-		return &LetS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val), Ghost: s.Ghost}
+		return &LetS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val), Ghost: s.Ghost, Borrow: s.Borrow}
 	case *AssertS:
 		n := &AssertS{Pos: s.Pos, Cond: c.expr(s.Cond), Assume: s.Assume}
 		if s.By != nil {
@@ -463,7 +463,7 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *ExprS:
 		return &ExprS{Pos: s.Pos, X: c.expr(s.X), Defer: s.Defer}
 	case *DeferS:
-		return &DeferS{Pos: s.Pos, X: c.expr(s.X), Err: s.Err, Bad: s.Bad}
+		return &DeferS{Pos: s.Pos, X: c.expr(s.X), Err: s.Err, Bad: s.Bad, Block: s.Block}
 	case *LetTupS:
 		n := &LetTupS{Pos: s.Pos, Names: append([]string(nil), s.Names...), NamePos: append([]diag.Pos(nil), s.NamePos...), Val: c.expr(s.Val)}
 		if s.Sub != nil {

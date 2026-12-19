@@ -1,0 +1,12 @@
+// expect: may not be a range of
+// The view ends after the array.
+fn bump(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = 9;
+  }
+}
+fn main() {
+  let a = arr_new(6, 1);
+  bump(a[2..7]);
+  free(a);
+}

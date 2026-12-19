@@ -179,6 +179,10 @@ func (fs *fstate) placeOrText(e syntax.Expr, temp bool) Ty {
 		if b := fs.lookupBinding(x.Name); b != nil && isLinear(b.ty) {
 			return fs.borrowAny(x)
 		}
+	case *syntax.SliceE: // a part of a text is written out in place (view.go)
+		if se, ok := fs.viewPlace(x); ok {
+			return fs.view(se)
+		}
 	case *syntax.FieldE, *syntax.IndexE:
 		if !fs.ghost && fs.erased == 0 {
 			fs.placeOK = e

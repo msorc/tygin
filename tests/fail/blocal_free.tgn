@@ -1,0 +1,8 @@
+// expect: cannot be used up here: 't' borrows 'a'
+// 't' would name a freed array: use a block or 'defer free(a);'.
+fn main() {
+  let a = arr_new(6, 1);
+  let t = &a;
+  println(t[0]);
+  free(a);
+}

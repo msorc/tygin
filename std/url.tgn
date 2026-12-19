@@ -294,9 +294,7 @@ fn parse(t: &text(n), absolute: bool) -> result[url, url_error] {
     check_part(t, path, query, UrlPath)?;
     check_part(t, if query < fragment { query + 1 } else { query }, fragment, UrlQuery)?;
     check_part(t, if fragment < len(t) { fragment + 1 } else { fragment }, len(t), UrlFragment)?;
-    let scheme = slice(t, 0, if colon < 0 { 0 } else { colon });
-    let small = text_lower_ascii(scheme);
-    free(scheme);
+    let small = text_lower_ascii(t[0..(if colon < 0 { 0 } else { colon })]);
     let user_part = part_after(t, host - 1, if named > host {
       named - 1
     } else {
@@ -531,9 +529,7 @@ fn without_dots(p: &text(n)) -> text {
       0
     };
     if dots == 0 {
-      let part = slice(p, i, stop);
-      out = append_text(out, part);
-      free(part);
+      out = append_text(out, p[i..stop]);
       i = stop;
     } else {
       if dots == 2 && slash {

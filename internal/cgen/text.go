@@ -106,11 +106,39 @@ func (g *gen) variant(enum, name string, vals ...string) string {
 }
 
 // cstr is a C string for a str or text argument.
-func cstr(e syntax.Expr, c string) string {
+//
+// A 0 follows every owned text and every str, but a view (check/view.go)
+// may end in the middle of one, and a borrowed text may be a view. So the
+// byte after the text is looked at (it can always be read: it is a byte
+// of the text the view is cut from, or the 0 after it), and a text that
+// something else follows is copied for the length of the call (keepCstrs).
+func (g *gen) cstr(e syntax.Expr, c string) string {
 	if isTextRT(e.Info().RT) {
-		return fmt.Sprintf("((const char *)(%s).data)", c)
+		g.text = true
+		g.counter++
+		k := fmt.Sprintf("ck_%d", g.counter)
+		g.keeps = append(g.keeps, k)
+		return fmt.Sprintf("tl_cstr(%s, &%s)", c, k)
 	}
 	return c
+}
+
+// keepCstrs wraps the C of a built-in's call, given by f, in the variables
+// that hold the copies cstr made; they are freed when the call is over.
+func (g *gen) keepCstrs(f func() string) string {
+	saved := g.keeps
+	g.keeps = nil
+	s := f()
+	if len(g.keeps) > 0 {
+		var b strings.Builder
+		b.WriteString("({ ")
+		for _, k := range g.keeps {
+			fmt.Fprintf(&b, "TL_KEEP %s = NULL; ", k)
+		}
+		s = b.String() + s + "; })"
+	}
+	g.keeps = saved
+	return s
 }
 
 // strAsText is a str lent where a text is borrowed (check/lend.go): the
@@ -152,7 +180,7 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 	case "open_read", "open_write", "open_append", "open_update", "open_new":
 		wr := map[string]int{"open_read": 0, "open_write": 1, "open_append": 2, "open_update": 3, "open_new": 4}[e.Name]
 		return fmt.Sprintf("({ tl_file *f_%d; int e_%d = tl_open(%s, %d, &f_%d); e_%d ? %s : %s; })",
-			n, n, cstr(e.Args[0], args[0]), wr, n, n,
+			n, n, g.cstr(e.Args[0], args[0]), wr, n, n,
 			g.variant("opened", "OpenFailed", fmt.Sprintf("(int64_t)e_%d", n)), g.variant("opened", "Opened", fmt.Sprintf("f_%d", n)))
 	case "write_text":
 		if isTempText(e.Args[1]) { // a temporary: freed after the write
@@ -165,7 +193,7 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 	case "close_file":
 		return fmt.Sprintf("tl_close_file(%s)", args[0])
 	case "remove_file":
-		return fmt.Sprintf("tl_remove_file(%s)", cstr(e.Args[0], args[0]))
+		return fmt.Sprintf("tl_remove_file(%s)", g.cstr(e.Args[0], args[0]))
 	case "process_id":
 		return "((int64_t)getpid())"
 	case "arg_count":
@@ -173,7 +201,7 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 	case "arg":
 		return fmt.Sprintf("tl_text_of(tl_argv[%s])", args[0])
 	case "get_env":
-		return fmt.Sprintf("({ const char *v_%d = getenv(%s); v_%d ? %s : %s; })", n, cstr(e.Args[0], args[0]), n,
+		return fmt.Sprintf("({ const char *v_%d = getenv(%s); v_%d ? %s : %s; })", n, g.cstr(e.Args[0], args[0]), n,
 			g.variant("env", "Set", fmt.Sprintf("tl_text_of(v_%d)", n)), g.variant("env", "Unset"))
 	}
 	panic("cgen: unknown text built-in " + e.Name)
@@ -321,6 +349,18 @@ static tl_text tl_text_bytes(const void *p, int64_t n) {
 	return t;
 }
 static tl_text tl_text_of(const char *s) { return tl_text_bytes(s, (int64_t)strlen(s)); }
+/* t as a C string: its own bytes when a 0 follows them, else (a view that
+   ends inside another text) a copy that *keep frees (TL_KEEP). */
+static void tl_keep_free(char **p) { free(*p); }
+#define TL_KEEP __attribute__((cleanup(tl_keep_free))) char *
+static const char *tl_cstr(tl_text t, char **keep) {
+	if (t.data[t.len] == 0) return (const char *)t.data;
+	char *c = malloc((size_t)t.len + 1);
+	if (!c) tl_oom();
+	memcpy(c, t.data, (size_t)t.len);
+	c[t.len] = 0;
+	return *keep = c;
+}
 /* The bytes of a str as a borrowed text. */
 static inline tl_text tl_text_lend(const char *s) { return (tl_text){ (int64_t)strlen(s), (uint8_t *)s }; }
 /* t with length n, keeping its bytes; grown in place when it can be. */

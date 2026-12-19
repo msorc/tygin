@@ -1,0 +1,6 @@
+// expect: borrows a place
+// A new array has no owner to borrow from.
+fn main() {
+  let t = &arr_new(3, 1);
+  println(len(t));
+}

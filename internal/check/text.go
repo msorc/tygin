@@ -255,7 +255,7 @@ func (fs *fstate) strOrTextOut(e syntax.Expr, fn string) {
 
 // textRef borrows a text argument of fn; a str is lent as one.
 func (fs *fstate) textRef(e syntax.Expr, fn string) TyArr {
-	t := fs.borrowIn(e, lendStr)
+	t := fs.borrowIn(e, lendStr|lendView)
 	if hasErr(t) {
 		return fs.newText(nil, nil)
 	}
@@ -269,7 +269,7 @@ func (fs *fstate) textRef(e syntax.Expr, fn string) TyArr {
 // sliceRef borrows the array or text (or str) that 'slice' copies from;
 // false if it is poisoned.
 func (fs *fstate) sliceRef(e syntax.Expr) (TyArr, bool) {
-	t := fs.borrowIn(e, lendStr)
+	t := fs.borrowIn(e, lendStr|lendView)
 	if hasErr(t) {
 		return TyArr{}, false
 	}

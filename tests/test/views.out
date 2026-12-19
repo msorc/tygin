@@ -1,0 +1,6 @@
+ok c_strings
+ok paths
+ok places
+ok texts_in_an_array
+ok writes_deferred_past_a_borrow
+5 passed

@@ -222,6 +222,11 @@ test fn lower_text_keeps_the_length() {
   work (`\n`, `\\`), and `f"""` has holes. On one line,
   `"""{"a": 1}"""` needs no backslashes. Never put text after the opening
   quotes or before the closing ones.
+- Lend a part of an array or text without a copy: `text_find(t[c + 1..len(t)],
+  ",")`, `sort(a[0..m])`, `println(t[i..j])`. Only as an argument of a `&`
+  parameter, with `0 <= i <= j <= len` proved; two parts of one array in a call
+  that writes must be proved apart. `let w = &words[i];` names a borrowed place,
+  read-only, until the end of the block; meanwhile `words` cannot change.
 - Keep a borrowed text by copying it: `slice(t, 0, len(t))`.
 - `append_text(a, b)` and `append_byte(a, x)` use up `a` and give the new text;
   `concat(a, b)` borrows both.
@@ -234,7 +239,7 @@ test fn lower_text_keeps_the_length() {
 | `parse_int(t)`, `int_to_text(x)` | `IsInt(v)` or `NotInt`; an owned text |
 | `arg_count()`, `arg(i)` | argument 0 is the program, so the first is `arg(1)` if `arg_count() > 1`; an owned text |
 | `open_read(p)`, `open_write(p)` | `OpenFailed(code)` or `Opened(f)`; then `write_text(f, x)`, `close_file(f)` |
-| `slice(a, i, j)`, `len(a)`, `free(x)` | a copy of `a[i..j)`; arrays and texts |
+| `slice(a, i, j)`, `len(a)`, `free(x)` | an owned copy of `a[i..j)`, only for what must keep it; arrays and texts |
 | `arr_new(n, v)`, `arr_empty[T = E](cap)`, `arr_push(a, x)`, `replace(a, i, v)` | arrays; `replace` gives the old element |
 | `expect_eq`, `expect`, `abort(msg)`, `exit(code)` | tests; ending the program |
 

@@ -395,9 +395,35 @@ assigns only a ghost var` (a runtime `var` is assigned without
 `ghost`), `'g' cannot be assigned: it is a 'ghost let'`, `a ghost's
 contents change as a whole: write 'ghost s = s[i := v];'` and `a ghost
 cannot hold 'l' (list ...)` (ghosts hold ints, bools and the contents of
-int, bool, float and simple-enum arrays). A slice used as a value, `let b = a[0..2];`, is `the
-slice 'a[0..2]' is a contents value for specifications, not an array`
-(at run time write `slice(a, 0, 2)`).
+int, bool, float and simple-enum arrays).
+
+### Parts and borrowed locals ([page](language/arrays.md#lending-a-part-aij))
+
+```
+error: two views may overlap: 'a[0..3]' and 'a[2..5]', and 'copy' may write 'a[0..3]'
+  --> tests/fail/view_overlap.tgn:10:18
+   |
+10 |   copy(a[0..3], a[2..5]);
+   |                  ^
+  = through the other parameter it would see stale contents: prove that one range ends where the other starts, or before ('requires'), or pass the two in separate calls
+```
+
+Also `'a[2..7]' may not be a range of 'a'` (prove `0 <= i <= j <=
+len(a)`), `'a[1..3]' borrows a part of 'a', so it can only be lent` (as a
+value, a result or a captured part; `slice(a, 1, 3)` copies) and `the
+bounds of 'a[1..set(a)]' change 'a' itself` (compute them with `let`
+before).
+
+```
+error: 'a' cannot be written here: 't' borrows 'a' (line 5) until the end of its block
+```
+
+`let t = &a;` keeps `a` as it is while `t` is in scope: put the two in a
+block, `{ let t = &a; ... }`, or write before. `'a[0]' is int, which is
+copied rather than borrowed` (leave out the `&`) and `this assigns 'a'
+while 'a' is being used` (an argument or index that frees `a` and gives it
+a new value: compute it with `let` first). `this changes 't' while 't' is
+being compared` is the same for the right side of `t == u`.
 
 ### Function values and closures ([page](language/functions.md))
 

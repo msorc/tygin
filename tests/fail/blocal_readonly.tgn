@@ -1,0 +1,10 @@
+// expect: 't' is a borrowed local
+// 't' is for reading.
+fn main() {
+  let a = arr_new(6, 1);
+  {
+    let t = &a;
+    t[0] = 1;
+  }
+  free(a);
+}

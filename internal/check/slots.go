@@ -1476,6 +1476,8 @@ type argPlace struct {
 func (fs *fstate) writableArg(arg syntax.Expr, p ParamSig, fn string) {
 	what := fmt.Sprintf("'%s' may write its parameter '%s'", fn, p.Name)
 	fs.parWrite(arg, arg.Info().Pos) // parallel.go
+	fs.writesPlace(arg, arg.Info().Pos)
+	arg = viewBase(arg) // view.go: who may write a part may write it there
 	switch a := arg.(type) {
 	case *syntax.VarE:
 		if fs.readOnly(a) {
@@ -1533,6 +1535,9 @@ func (fs *fstate) noOverlap(e *syntax.CallE, places []argPlace) {
 	for i, x := range places {
 		for _, y := range places[i+1:] {
 			if x.b != y.b || !(x.write || y.write) || !prefix(x.parts, y.parts) {
+				continue
+			}
+			if fs.viewsApart(x, y, e.Name) { // view.go
 				continue
 			}
 			w := x
@@ -1597,13 +1602,28 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 	}
 	for i, p := range callee.Params {
 		arg := e.Args[i]
+		// Through a view, the callee writes a part of the array (view.go):
+		// the parameter's contents are that part of the new ones.
+		view, isView := fs.viewOf(arg)
+		if isView {
+			arg = view.base
+		}
+		post := func(now static.Term) {
+			if isView {
+				now = static.Seg(now, view.lo, view.hi)
+			}
+			m[p.Post.ID] = now
+		}
 		if ie, ok := arg.(*syntax.IndexE); ok && p.Post != nil {
 			// A row lent in place (f(g[r])): the row of a two-dimensional
 			// g gets the callee's post-state, with its length (rows.go).
 			nv := fs.fresh(describe(arg), p.Post.S)
-			m[p.Post.ID] = nv
+			post(nv)
 			if nv.S == static.SArrInt {
 				rp := fs.storeIntoRow(ie, func(row static.Term) static.Term {
+					if isView {
+						fs.outside(view, nv, row, rowLenTerm(row))
+					}
 					return static.Store(nv, static.Int(-1), rowLenTerm(row))
 				}, keep)
 				if rp != nil {
@@ -1642,7 +1662,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 		lensKept := callee.Decl != nil && !fs.c.writesData(callee.Decl, i)
 		if p.Post != nil {
 			nv := fs.fresh(describe(arg), p.Post.S)
-			m[p.Post.ID] = nv
+			post(nv)
 			if b == nil {
 				continue
 			}
@@ -1650,6 +1670,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				fs.c.markElems(nv, a.Elem)
 				if lensKept && nv.S.Is2D() && a.Data != nil {
 					fs.assume(keepLens(nv, a.Data, a.Len))
+				}
+				if isView && a.Data != nil {
+					fs.outside(view, nv, a.Data, a.Len)
 				}
 				a.Data = nv
 				b.ty = a
@@ -1660,6 +1683,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 					keep(b)
 					if lensKept && nv.S.Is2D() {
 						fs.assume(keepLens(nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts)))
+					}
+					if isView {
+						fs.outside(view, nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts))
 					}
 					fs.setSlots(b, map[int]static.Term{j: nv})
 					todo = append(todo, redo{b, parts, arg.Info().Pos})

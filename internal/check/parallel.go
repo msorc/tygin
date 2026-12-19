@@ -334,6 +334,7 @@ func (fs *fstate) ownedPart(e syntax.Expr, par *parCtx) *ownedPart {
 			Note("the iterations may read it without owning it"))
 	}
 	p.b, p.path = fs.lookupBinding(root.Name), strings.Join(parts, ".")
+	fs.notBorrowed(p.b, pos, "owned in parts by a parallel loop")
 	if fs.readOnly(root) {
 		throw(fs.readOnlyErr(p.arr, pos, what))
 	}
@@ -698,19 +699,26 @@ func (fs *fstate) inRegion(parts []*ownedPart, i static.Term, pos diag.Pos) {
 		return
 	}
 	var in []static.Term
-	var texts []string
 	for _, p := range parts {
 		if p.hi == nil {
 			in = append(in, static.Eq(i, p.lo))
 		} else {
 			in = append(in, static.And(static.Bin("<=", p.lo, i), static.Bin("<", i, p.hi)))
 		}
-		texts = append(texts, "'"+p.text()+"'")
 	}
 	arr := describe(parts[0].arr)
 	fs.prove(static.Or(in...), pos, fmt.Sprintf("this element of '%s' may belong to another iteration", arr),
-		fmt.Sprintf("this loop says %s, and an iteration may neither read nor write outside of that", strings.Join(texts, " and ")),
+		fmt.Sprintf("this loop says %s, and an iteration may neither read nor write outside of that", ownsText(parts)),
 		"to read other elements, write the results into a second array")
+}
+
+// ownsText names the parts as the loop's clauses write them.
+func ownsText(parts []*ownedPart) string {
+	var texts []string
+	for _, p := range parts {
+		texts = append(texts, "'"+p.text()+"'")
+	}
+	return strings.Join(texts, " and ")
 }
 
 // parWrite rejects a write in place (an element, a field, a '&' argument
@@ -725,6 +733,11 @@ func (fs *fstate) parWrite(place syntax.Expr, pos diag.Pos) {
 		switch x := e.(type) {
 		case *syntax.IndexE:
 			arr, e = x.Arr, x.Arr
+		case *syntax.SliceE: // a view: part of x.Arr
+			if arr == e {
+				arr = x.Arr
+			}
+			e = x.Arr
 		case *syntax.FieldE:
 			e = x.X
 		default:

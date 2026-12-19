@@ -7,12 +7,10 @@ import "std/path"
 fn object_path(out: &text(n), src: &text(m)) -> text {
   let base = path_base(src);
   let ext = path_ext(base);
-  let stem = slice(base, 0, len(base) - len(ext));  // proved: ext is no longer than base
-  let name = f"{stem}.c";
+  let name = f"{base[0..len(base) - len(ext)]}.c";  // proved: ext is no longer than base
   let r = path_join(out, name);
   free(base);
   free(ext);
-  free(stem);
   free(name);
   r
 }

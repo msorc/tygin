@@ -103,6 +103,8 @@ In a `checked fn` the checker still tries every proof. When the proof of
   ints, `u64` or `i128` values whose result may leave its type (where
   overflow is an error, the default; see [Overflow](#overflow) below),
 - a shift amount (`<<`, `>>` by `0..63`),
+- the range of a [view](arrays.md#lending-a-part-aij), `f(a[i..j])` (that two
+  views do not overlap is always proved),
 - a built-in's bounds: `slice(a, i, j)`, `byte_at(t, i)`, `arg(i)`,
   `append_byte(t, b)` and the length of `arr_new(n, v)`, or
 - a callee's `requires` (and the range of a parameter's type, `x: u8`),

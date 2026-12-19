@@ -745,19 +745,15 @@ fn path_value(p: &text(n), from: int, t: &text(m), want: &text(k)) -> text
     let te = element_end(t, j + 1);
     let rest = is_rest(p, i + 1, pe);
     if rest || is_hole(p, i + 1, pe) {
-      let name = slice(p, i + 2, if rest { pe - 4 } else { pe - 1 });
-      if text_eq(name, want) {
+      if text_eq(p[i + 2..(if rest { pe - 4 } else { pe - 1 })], want) {
         lo = j + 1;
         hi = if rest { len(t) } else { te };
       }
-      free(name);
     }
     i = pe;
     j = te;
   }
-  let raw = slice(t, lo, hi);
-  let v = match url_decode(raw) { Ok(x) => x, Err(_) => text_of("") };
-  free(raw);
+  let v = match url_decode(t[lo..hi]) { Ok(x) => x, Err(_) => text_of("") };
   v
 }
 
@@ -918,13 +914,7 @@ pub fn http_date(unix_s: int) -> text =
     let (_, mo, _) = civil_from_days(unix_s / 86400);
     let month = slice("JanFebMarAprMayJunJulAugSepOctNovDec", 3 * mo - 3, 3 * mo);
     let name = if len(day) >= 3 { slice(day, 0, 3) } else { text_copy(day) };
-    let dom = slice(iso, 8, 10);
-    let year = slice(iso, 0, 4);
-    let clock = slice(iso, 11, 19);
-    let r = f"{name}, {dom} {month} {year} {clock} GMT";
-    free(clock);
-    free(year);
-    free(dom);
+    let r = f"{name}, {iso[8..10]} {month} {iso[0..4]} {iso[11..19]} GMT";
     free(name);
     free(month);
     free(day);

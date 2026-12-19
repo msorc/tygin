@@ -578,12 +578,8 @@ pub fn word_end(t: &text(n), i: int, w: &text(m)) -> (r: int)
   ensures r == -1 || (i < r && r <= n)
 {
   var r = -1;
-  if 0 < m && m <= n - i {
-    let s = slice(t, i, i + m);
-    if text_eq(s, w) {
-      r = i + m;
-    }
-    free(s);
+  if 0 < m && m <= n - i && text_eq(t[i..i + m], w) {
+    r = i + m;
   }
   r
 }

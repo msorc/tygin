@@ -156,6 +156,17 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   rows of floats, bools or structs are known by their lengths only. In
   a lemma or spec fn an `arr(Color)` is an int array with no tag range
   (state it in `requires`).
+- **Views** ([`f(a[i..j])`](language/arrays.md#lending-a-part-aij)) live for
+  one call: none can be a result, a field, a closure's capture or a task's
+  argument, so there is no borrowing iterator. Two views of rows or of
+  element records are compared by their ranges only (`copy(g[0][0..2],
+  g[1][0..2])` is an error), and a call cannot write two parts of an array
+  that sits in a record inside an array (`f(v[0].items[0..2],
+  v[0].items[2..4])`): use two calls.
+- **Borrowed locals** (`let t = &place;`) are read-only, last until the end
+  of their block, and freeze the whole variable the place starts from, not
+  only that field or element. Channel endpoints, tasks and function values
+  cannot be borrowed by a local.
 - Arrays of records and texts start empty (`arr_empty`) and grow with
   `arr_push`: there is no `arr_from(n, f)` and no in-place swap of two
   elements. A record cannot hold an array of itself (put the recursion

@@ -48,6 +48,8 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		errf(s.Pos, "erased code (an assert or a lemma argument) cannot write a field: it never runs")
 	}
 	fe := s.Place
+	fs.writesPlace(fe, s.Pos) // localborrow.go
+	fs.held(fe, s.Val)
 	if fs.assignTuplePart(s) { // tuples.go
 		return
 	}

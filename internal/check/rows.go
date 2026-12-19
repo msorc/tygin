@@ -374,6 +374,8 @@ func deepPlace(e syntax.Expr) bool {
 			return true
 		case *syntax.FieldE:
 			e = x.X
+		case *syntax.SliceE: // a view writes the cells of its array
+			e = x.Arr
 		default:
 			return false
 		}

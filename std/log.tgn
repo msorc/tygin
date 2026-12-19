@@ -210,9 +210,7 @@ pub fn log_end_text(l: log_line) -> text {
 fn write_all(t: &text(n)) {
   var done = write_fd(2, t);
   while 0 < done && done < len(t) decreases len(t) - done {
-    let rest = slice(t, done, len(t));
-    let k = write_fd(2, rest);
-    free(rest);
+    let k = write_fd(2, t[done..len(t)]);
     if k <= 0 || k > len(t) - done {
       break;
     }

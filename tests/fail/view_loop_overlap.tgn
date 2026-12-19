@@ -1,0 +1,18 @@
+// expect: two views may overlap
+// The checker finds 'k <= i' itself, but the views still share a[k + 1].
+fn copy(to: &arr(int, n), from: &arr(int, m)) {
+  if n > 0 && m > 0 {
+    to[0] = from[0];
+  }
+}
+fn main() {
+  let a = arr_new(9, 1);
+  var k = 0;
+  for i in 0..5 {
+    copy(a[0..k + 2], a[k + 1..9]);
+    if i % 2 == 0 {
+      k = k + 1;
+    }
+  }
+  free(a);
+}

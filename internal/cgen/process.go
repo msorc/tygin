@@ -56,7 +56,7 @@ func (g *gen) procCall(e *syntax.CallE, args []string) string {
 		if e.Name == "spawn_process_with" {
 			g.counter++
 			env = argvC(e.Args[1], args[1], g.counter)
-			dir = cstr(e.Args[2], args[2])
+			dir = g.cstr(e.Args[2], args[2])
 			modes = args[3:]
 		}
 		g.counter++

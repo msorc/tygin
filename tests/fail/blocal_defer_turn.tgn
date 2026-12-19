@@ -1,0 +1,17 @@
+// expect: cannot be used up here: 'p' borrows 'a'
+// The 'defer' runs at the end of each turn, and 'p' lives on.
+fn main() {
+  var a = arr_new(2, 3);
+  {
+    let p = &a;
+    for i in 0..2 {
+      println(p[0]);
+      defer {
+        free(a);
+        a = arr_new(2, 7);
+      }
+      println(i);
+    }
+  }
+  free(a);
+}

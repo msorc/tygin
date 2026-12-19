@@ -1,0 +1,13 @@
+// expect: count as one array
+// Of two rows only the ranges are compared.
+fn copy(to: &arr(int, n), from: &arr(int, m)) {
+  if n > 0 && m > 0 {
+    to[0] = from[0];
+  }
+}
+fn f(g: &arr(arr(int), n))
+  requires n > 1 && len(g[0]) == 4 && len(g[1]) == 4
+{
+  copy(g[0][0..3], g[1][0..3]);
+}
+fn main() {}

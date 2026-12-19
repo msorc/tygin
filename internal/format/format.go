@@ -1196,6 +1196,9 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 			p.write(": " + p.typ(s.Ty))
 		}
 		p.write(" = ")
+		if s.Borrow {
+			p.write("&")
+		}
 		p.exprWrap(s.Val)
 		p.write(";")
 	case *syntax.VarS:
