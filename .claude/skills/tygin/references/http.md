@@ -43,11 +43,13 @@ fn main() {
 
 - Routes: `if http_route(r, "GET /orders/{id}") { let id = http_path_int(r,
   "id")?; Ok(http_json(200, v)) } else { Err(http_no_route(r)) }`.
-- Answers: `http_text(200, t)`, `http_json(200, v)`, `http_empty(204)`; an
+- **JSON bodies**: a record for each body, with `derive Json for new_order;`.
+  `let o = http_decode[T = new_order](r)?; defer free(o);` reads one (a 400
+  says which member is wrong) and `http_encode(200, o)` answers with one.
+- Other answers: `http_text(200, t)`, `http_empty(204)`; an
   error is `http_fail(404, f"no order {id}")`.
-- Input: `http_read_json(r)?`, `http_require(json_get_int(doc, "n"), "n")?`,
-  `http_query_int(r, "page", 1)?`. JSON to send:
-  `json_object().json_with("id", JInt(id))`.
+- A query parameter: `http_query_int(r, "page", 1)?`. JSON without a fixed
+  shape: `http_read_json(r)?` gives a `json`, `http_json(200, v)` sends one.
 - Serve without state: `http_run(l, http_options_new(), handler)`; with state:
   `http_run_state(l, o, closure)`. The closure only does `let (next, a) =
   answer(s, r); s = next; a`, so that `answer` can be tested by itself.
@@ -67,7 +69,7 @@ Start from a copy of `apps/stockroom/` in the Tygin repository;
   contracts; input becomes one of these types at the border, or an error.
 - `store.tgn`: all SQL. Each change is begin, read, decide in the domain,
   write, commit; a write takes the proved record, not loose numbers.
-- `handlers.tgn`: routes, JSON, one `convert fn` that maps errors to statuses,
+- `handlers.tgn`: routes, a record with `derive Json` for each body, one `convert fn` that maps errors to statuses,
   and the closure that owns the database: `|r: &http_request| answer(a, r)`.
 - `config.tgn` (options, environment, defaults), `main.tgn`, `e2e_test.tgn`
   (the server on a free port, with its clients and SIGTERM).

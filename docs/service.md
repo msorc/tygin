@@ -109,11 +109,12 @@ the domain become one, and then a plain `?` does for both.
 
 ```tygin
 fn reserve(a: &app, r: &http_request) -> result[http_response, http_error] {
-  let (code, units) = read_order(r)?;
-  let v = store_reserve(a.db, order_new(code, units)?)?;
+  let b = http_decode[T = new_reservation](r)?;
+  defer free(b);
+  let v = store_reserve(a.db, order_new(sku_parse(text_copy(b.sku))?, b.units)?)?;
   defer free(v);
   log_reservation(a, "reserved", v);
-  Ok(http_json(201, reservation_json(v)).http_with_header("Location", f"/reservations/{v.id}"))
+  Ok(reservation_response(201, v).http_with_header("Location", f"/reservations/{v.id}"))
 }
 ```
 
@@ -121,6 +122,12 @@ A handler reads, calls the store and answers; a `?` turns any error into
 its status. `status_of` is the one place that maps errors to statuses, and as a
 `match` it does not compile when a new error is left out. The text of a 5xx goes
 to the log, not to the client.
+
+**JSON.** Each body is a record with a `derive Json`: `new_reservation` is what
+a client sends, `reservation_view` what it gets. They are not the types of the
+domain, so a change inside does not change what clients see. `http_decode`
+answers a body of another shape with a 400 that names the member (`units:
+missing`); whether the values are allowed, `sku_parse` and `order_new` say.
 
 **State.** `app_run` gives the server a closure that owns the `app`, with the
 one connection to the database. Requests are answered one after the other,

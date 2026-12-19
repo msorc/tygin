@@ -22,6 +22,57 @@ import "std/vec"
 import "domain"
 import "store"
 
+// ---- JSON ----
+//
+// What clients send and get. The fields are the members, in this order.
+
+type new_item {
+  sku: text,
+  name: text,
+}
+
+type delivery {
+  units: int,
+}
+
+type new_reservation {
+  sku: text,
+  units: int,
+}
+
+type item_view {
+  sku: text,
+  name: text,
+  on_hand: int,
+  reserved: int,
+  available: int,
+}
+
+type items_view {
+  items: vec[item_view],
+}
+
+type reservation_view {
+  id: int,
+  sku: text,
+  units: int,
+  state: text,
+}
+
+derive Json for new_item;
+
+derive Json for delivery;
+
+derive Json for new_reservation;
+
+derive Json for item_view;
+
+derive Json for items_view;
+
+derive Json for reservation_view;
+
+// ---- The service ----
+
 // What the handlers need. They only borrow it.
 pub type app {
   db: sql_db,
@@ -100,13 +151,27 @@ fn status_of(e: &store_error) -> (s: int)
 
 // ---- Items ----
 
-fn item_json(i: &item) -> json {
-  let j = json_object();
-  let j = j.json_with("sku", JStr(text_copy(i.code.code)));
-  let j = j.json_with("name", JStr(text_copy(i.name)));
-  let j = j.json_with("on_hand", JInt(i.stock.on_hand));
-  let j = j.json_with("reserved", JInt(i.stock.reserved));
-  j.json_with("available", JInt(stock_available(i.stock)))
+impl item_view {
+  fn item_view_of(i: &item) -> item_view =
+    item_view { sku: text_copy(i.code.code), name: text_copy(i.name), on_hand: i.stock.on_hand, reserved: i.stock.reserved, available: stock_available(i.stock) }
+}
+
+impl items_view {
+  fn items_view_of(all: &vec[item]) -> items_view {
+    var l = vec_empty[T = item_view]();
+    for i in 0..vec_len(all) {
+      l = vec_push(l, item_view_of(all.data[i]));
+    }
+    items_view { items: l }
+  }
+}
+
+fn item_response(status: int, i: &item) -> http_response
+  requires 200 <= status && status <= 599
+{
+  let v = item_view_of(i);
+  defer free(v);
+  http_encode(status, v)
 }
 
 fn list_items(a: &app, r: &http_request) -> result[http_response, http_error] {
@@ -118,33 +183,19 @@ fn list_items(a: &app, r: &http_request) -> result[http_response, http_error] {
   defer free(after);
   let all = store_items(a.db, after, clamp(limit, 1, 100))?;
   defer free(all);
-  var l: jlist = JNil;
-  for i in 0..vec_len(all) rev {
-    l = JCons(item_json(all.data[i]), l);
-  }
-  Ok(http_json(200, json_object().json_with("items", JArr(l))))
+  let v = items_view_of(all);
+  defer free(v);
+  Ok(http_encode(200, v))
 }
 
 fn add_item(a: &app, r: &http_request) -> result[http_response, http_error] {
-  let (code, name) = read_item(r)?;
-  let i = store_add_item(a.db, code, name)?;
+  let b = http_decode[T = new_item](r)?;
+  defer free(b);
+  let i = store_add_item(a.db, sku_parse(text_copy(b.sku))?, text_copy(b.name))?;
   defer free(i);
   a.log.log_info("item added").log_text("sku", i.code.code).log_end();
-  Ok(http_json(201, item_json(i)).http_with_header("Location", f"/items/{i.code.code}"))
+  Ok(item_response(201, i).http_with_header("Location", f"/items/{i.code.code}"))
 }
-
-// The body {"sku": "PEN", "name": "A pen"}.
-fn read_item(r: &http_request) -> result[(sku, text), http_error] {
-  let doc = http_read_json(r)?;
-  defer json_free(doc);
-  let name = http_require(json_get_string(doc, "name"), "name")?;
-  errdefer free(name);
-  let code = read_sku(doc)?;
-  Ok((code, name))
-}
-
-fn read_sku(doc: &json) -> result[sku, http_error] =
-  Ok(sku_parse(http_require(json_get_string(doc, "sku"), "sku")?)?)
 
 fn path_sku(r: &http_request) -> result[sku, http_error] =
   Ok(sku_parse(http_path_value(r, "sku"))?)
@@ -154,35 +205,34 @@ fn show_item(a: &app, r: &http_request) -> result[http_response, http_error] {
   defer free(code);
   let i = store_item(a.db, code)?;
   defer free(i);
-  Ok(http_json(200, item_json(i)))
-}
-
-// The body {"units": 10}.
-fn read_units(r: &http_request) -> result[int, http_error] {
-  let doc = http_read_json(r)?;
-  defer json_free(doc);
-  http_require(json_get_int(doc, "units"), "units")
+  Ok(item_response(200, i))
 }
 
 fn receive(a: &app, r: &http_request) -> result[http_response, http_error] {
-  let units = read_units(r)?;
-  let i = store_receive(a.db, order_new(path_sku(r)?, units)?)?;
+  let b = http_decode[T = delivery](r)?;
+  defer free(b);
+  let i = store_receive(a.db, order_new(path_sku(r)?, b.units)?)?;
   defer free(i);
   a.log.log_info("received")
     .log_text("sku", i.code.code)
-    .log_int("units", units)
+    .log_int("units", b.units)
     .log_end();
-  Ok(http_json(200, item_json(i)))
+  Ok(item_response(200, i))
 }
 
 // ---- Reservations ----
 
-fn reservation_json(v: &reservation) -> json {
-  let j = json_object();
-  let j = j.json_with("id", JInt(v.id));
-  let j = j.json_with("sku", JStr(text_copy(v.item.code)));
-  let j = j.json_with("units", JInt(v.units));
-  j.json_with("state", JStr(text_of(phase_name(v.now))))
+impl reservation_view {
+  fn reservation_view_of(v: &reservation) -> reservation_view =
+    reservation_view { id: v.id, sku: text_copy(v.item.code), units: v.units, state: text_of(phase_name(v.now)) }
+}
+
+fn reservation_response(status: int, r: &reservation) -> http_response
+  requires 200 <= status && status <= 599
+{
+  let v = reservation_view_of(r);
+  defer free(v);
+  http_encode(status, v)
 }
 
 fn log_reservation(a: &app, what: str, v: &reservation) {
@@ -193,26 +243,19 @@ fn log_reservation(a: &app, what: str, v: &reservation) {
     .log_end();
 }
 
-// The body {"sku": "PEN", "units": 3}.
-fn read_order(r: &http_request) -> result[(sku, int), http_error] {
-  let doc = http_read_json(r)?;
-  defer json_free(doc);
-  let units = http_require(json_get_int(doc, "units"), "units")?;
-  Ok((read_sku(doc)?, units))
-}
-
 fn reserve(a: &app, r: &http_request) -> result[http_response, http_error] {
-  let (code, units) = read_order(r)?;
-  let v = store_reserve(a.db, order_new(code, units)?)?;
+  let b = http_decode[T = new_reservation](r)?;
+  defer free(b);
+  let v = store_reserve(a.db, order_new(sku_parse(text_copy(b.sku))?, b.units)?)?;
   defer free(v);
   log_reservation(a, "reserved", v);
-  Ok(http_json(201, reservation_json(v)).http_with_header("Location", f"/reservations/{v.id}"))
+  Ok(reservation_response(201, v).http_with_header("Location", f"/reservations/{v.id}"))
 }
 
 fn show_reservation(a: &app, r: &http_request) -> result[http_response, http_error] {
   let v = store_reservation(a.db, http_path_int(r, "id")?)?;
   defer free(v);
-  Ok(http_json(200, reservation_json(v)))
+  Ok(reservation_response(200, v))
 }
 
 fn settle(a: &app, r: &http_request, to: phase) -> result[http_response, http_error]
@@ -221,7 +264,7 @@ fn settle(a: &app, r: &http_request, to: phase) -> result[http_response, http_er
   let v = store_settle(a.db, http_path_int(r, "id")?, to)?;
   defer free(v);
   log_reservation(a, phase_name(to), v);
-  Ok(http_json(200, reservation_json(v)))
+  Ok(reservation_response(200, v))
 }
 
 // ---- Tests: the service without a network ----
@@ -276,7 +319,10 @@ test fn a_reservation_from_start_to_end() {
 test fn bad_requests_are_refused() {
   let a = shop();
   expect_answer(a, "POST", "/reservations", """{"sku": "PEN", "units": 0}""", """422 {"error":"units is 0, not in 1..1000000000"}""");
-  expect_answer(a, "POST", "/reservations", """{"sku": "PEN"}""", """400 {"error":"units is missing or has the wrong type"}""");
+  expect_answer(a, "POST", "/reservations", """{"sku": "PEN"}""", """400 {"error":"units: missing"}""");
+  expect_answer(a, "POST", "/reservations", """{"sku": "PEN", "units": "1"}""", """400 {"error":"units: expected an integer"}""");
+  expect_answer(a, "POST", "/reservations", "[]", """400 {"error":"(top level): expected an object"}""");
+  expect_answer(a, "POST", "/reservations", "{", """400 {"error":"the body is not JSON: unexpected end of input at 1"}""");
   expect_answer(a, "POST", "/reservations", """{"sku": "INK", "units": 1}""", """404 {"error":"no such item"}""");
   expect_answer(a, "POST", "/items", """{"sku": "a pen", "name": "A pen"}""", """422 {"error":"a code has 1 to 32 of A-Z, 0-9 and '-'"}""");
   expect_answer(a, "POST", "/items", """{"sku": "PEN", "name": "A pen"}""", """409 {"error":"there is an item with this code already"}""");

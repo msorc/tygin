@@ -29,11 +29,15 @@ impl order {
     order { id: id, item: item, count: count }
 }
 
-fn order_json(o: &order) -> json =
-  json_object()
-    .json_with("id", JInt(o.id))
-    .json_with("item", JStr(text_copy(o.item)))
-    .json_with("count", JInt(o.count))
+// What a client sends: the id is ours to give.
+type new_order {
+  item: text,
+  count: int,
+}
+
+derive Json for order;
+
+derive Json for new_order;
 
 type shop {
   orders: map[int, order],
@@ -62,7 +66,7 @@ impl shop {
 
   fn show(orders: &map[int, order](n), r: &http_request) -> result[http_response, http_error] {
     let i = find(orders, r)?;
-    Ok(http_json(200, order_json(orders.vals[i])))
+    Ok(http_encode(200, orders.vals[i]))
   }
 
   fn create(s: shop, r: &http_request) -> (shop, result[http_response, http_error]) {
@@ -71,7 +75,7 @@ impl shop {
     match read_order(r, id) {
       Err(e) => (shop { orders: orders, last: last }, Err(e)),
       Ok(o) => {
-        let a = http_json(201, order_json(o))
+        let a = http_encode(201, o)
           .http_with_header("Location", f"/orders/{id}");
         let (old, m) = map_put(orders, id, o);
         free(old);
@@ -102,22 +106,19 @@ fn find(orders: &map[int, order](n), r: &http_request) -> (o: result[int, http_e
 }
 
 fn read_order(r: &http_request, id: int) -> result[order, http_error] {
-  let doc = http_read_json(r)?;
-  defer json_free(doc);
-  let count = http_require(json_get_int(doc, "count"), "count")?;
-  let item = http_require(json_get_string(doc, "item"), "item")?;
-  if count < 1 {
-    free(item);
-    Err(http_fail(422, f"count is {count}, not at least 1"))
+  let o = http_decode[T = new_order](r)?;
+  defer free(o);
+  if o.count < 1 {
+    Err(http_fail(422, f"count is {o.count}, not at least 1"))
   } else {
-    Ok(order_new(id, item, count))
+    Ok(order_new(id, text_copy(o.item), o.count))
   }
 }
 
 fn all_json(orders: &map[int, order](n)) -> json {
   var l: jlist = JNil;
   for i in 0..map_size(orders) rev {
-    l = JCons(order_json(orders.vals[i]), l);
+    l = JCons(to_json(orders.vals[i]), l);
   }
   JArr(l)
 }

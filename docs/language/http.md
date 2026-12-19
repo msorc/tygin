@@ -20,14 +20,26 @@ fn handler(r: &http_request) -> result[http_response, http_error] =
     Err(http_no_route(r))
   }
 
+// The body {"n": 21}, of the request and of the response.
+type number {
+  n: int,
+}
+
+derive Json for number;
+
+impl number {
+  fn number_new(n: int) -> number = number { n: n }
+}
+
 fn double(r: &http_request) -> result[http_response, http_error] {
-  let doc = http_read_json(r)?;
-  defer json_free(doc);
-  let n = http_require(json_get_int(doc, "n"), "n")?;
-  if n < 0 || n > 1000000 {
-    Err(http_fail(422, f"n is {n}, not in 0..1000000"))
+  let x = http_decode[T = number](r)?;
+  defer free(x);
+  if x.n < 0 || x.n > 1000000 {
+    Err(http_fail(422, f"n is {x.n}, not in 0..1000000"))
   } else {
-    Ok(http_json(200, json_object().json_with("n", JInt(2 * n))))
+    let y = number_new(2 * x.n);
+    defer free(y);
+    Ok(http_encode(200, y))
   }
 }
 
@@ -55,15 +67,17 @@ but the headers; a response has `status`, `headers` and `body`.
 
 | Function | Result |
 |---|---|
+| `http_encode(status, x)` | a response with `x` as JSON, of a type with a [`derive Json`](json.md#records-and-enums); `x` is borrowed |
 | `http_text(status, t)`, `http_json(status, v)` | a response with a text or a `json` value, which is used up |
 | `http_bytes(status, content_type, t)`, `http_empty(status)` | any other body, or none |
 | `http_redirect(status, location)` | a 3xx with `Location` |
 | `http_stream(status, content_type, next)` | a body in pieces: `next` is an `own fn() -> option[text]`, called until it gives `None` |
 | `http_with_header(m, name, t)`, `http_add_header(m, name, t)` | the request or response with a header set, or with one more |
 | `http_get_header(m, name)` | `option[text]`: a copy of the first one, in any case |
+| `http_decode[T = order](r)` | `result[order, http_error]`: the body as a type with a `derive Json`, or a 400 that says what is wrong (`items[3].qty: expected an integer`) |
 | `http_read_json(r)` | `result[json, http_error]`: the body, or a 400 that says where it is wrong |
 | `http_query_value(r, name)`, `http_query_int(r, name, other)` | a query parameter, decoded; `other` if it is missing, a 400 if it is no number |
-| `http_require(o, what)` | the value of an `option`, or a 400 "`what` is missing or has the wrong type" |
+| `http_require(o, what)` | the value of an `option`, such as `json_get_int(doc, "n")`, or a 400 "`what` is missing or has the wrong type" |
 
 `status` is proved to be in 200..599 where a response is made, and in
 400..599 for an `http_fail`.

@@ -166,7 +166,8 @@ products in a test are computed in 128 bits. A `forall k :: lo <= k && k < hi
 ```
 
 `e.path` is the place and `e.why` a `decode_why` to match on. A text that is
-no JSON gives an error as well.
+no JSON gives an error as well. In a service, `http_decode[T = order](r)` and
+`http_encode(200, o)` do both directions ([HTTP](http.md)).
 
 **What cannot be derived** is an error at the field or the rule: a `str`
 (it lives for the whole run), `i128`, functions, `dyn`, files, sockets,

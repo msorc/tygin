@@ -531,6 +531,13 @@ pub fn http_json(status: int, v: json) -> (r: http_response)
   http_bytes(status, "application/json", t)
 }
 
+// http_encode is x as a JSON body, for a type with a 'derive Json':
+// http_encode(200, o).
+pub fn http_encode[T: Json](status: int, x: &T) -> (r: http_response)
+  requires 200 <= status && status <= 599
+  ensures r.status == status
+= http_bytes(status, "application/json", json_encode(x))
+
 // http_redirect sends the client to location: http_redirect(303, f"/a").
 pub fn http_redirect(status: int, location: text) -> (r: http_response)
   requires 300 <= status && status <= 399
@@ -573,6 +580,29 @@ pub fn http_read_json(r: &http_request) -> result[json, http_error] =
       Err(http_fail(400, m))
     }
   }
+
+// http_decode reads the body as a type with a 'derive Json': let o =
+// http_decode[T = order](r)?. A body that is none is a 400 which says what is
+// wrong, as in "items[3].qty: expected an integer".
+pub fn http_decode[T: Json](r: &http_request) -> result[T, http_error] {
+  let doc = http_read_json(r)?;
+  defer json_free(doc);
+  match from_json[Self = T](doc) {
+    Ok(x) => Ok(x),
+    Err(e) => {
+      let why = decode_error_text(e);
+      free(e);
+      // without the dot in front of the first name
+      let m = if len(why) > 0 && why[0] == 46 {
+        slice(why, 1, len(why))
+      } else {
+        text_copy(why)
+      };
+      free(why);
+      Err(http_fail(400, m))
+    }
+  }
+}
 
 // http_query_value is the first query parameter with this name, decoded.
 pub fn http_query_value(r: &http_request, name: str) -> option[text] =
