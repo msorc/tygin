@@ -184,10 +184,8 @@ static double tl_pi(void) { return 3.14159265358979323846; }
 const floatC = `
 /* to_int: truncates toward zero, saturates at the int64 range, NaN is 0. */
 static int64_t tl_to_int(double x) {
-	if (x != x) return 0;
-	if (x >= 9223372036854775807.0) return INT64_MAX; /* 2^63 */
-	if (x <= -9223372036854775808.0) return INT64_MIN;
-	return (int64_t)x;
+	if (__builtin_expect(x > -9223372036854775808.0 && x < 9223372036854775808.0, 1)) return (int64_t)x; /* 2^63 */
+	return x != x ? 0 : x > 0 ? INT64_MAX : INT64_MIN;
 }
 /* The bits of a double, and the double they store (a union: C reads the
    member's bytes as the other type). */

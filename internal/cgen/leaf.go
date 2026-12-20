@@ -172,8 +172,11 @@ func (g *gen) leafHead(d *syntax.FnDecl) (head, call string) {
 		ps = append(ps, g.ctype(rt)+" "+c)
 		args = append(args, c)
 	}
-	return fmt.Sprintf("static inline __attribute__((unused, always_inline)) %s tlq_%s(%s)", g.retType(d), cname(d), strings.Join(ps, ", ")),
-		fmt.Sprintf("%s(%s)", cname(d), strings.Join(args, ", "))
+	call = fmt.Sprintf("%s(%s)", cname(d), strings.Join(args, ", "))
+	if g.bigRecs(d) {
+		call = g.directCall(d, args)
+	}
+	return fmt.Sprintf("static inline __attribute__((unused, always_inline)) %s tlq_%s(%s)", g.retType(d), cname(d), strings.Join(ps, ", ")), call
 }
 
 // scalars reports whether d computes a number from numbers. gcc finds the

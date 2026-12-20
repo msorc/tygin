@@ -1,0 +1,91 @@
+// Large records handed down a recursion (cgen/bigrec.go): each call reads
+// its own copy, whatever the caller or the callee does with theirs.
+
+extern struct box {
+  a: int,
+  b: f32,
+  c: i32,
+  d: int,
+}
+
+type owner {
+  name: text,
+  n: int,
+  m: int,
+}
+
+impl owner {
+  fn own(name: text, n: int, m: int) -> owner = owner { name: name, n: n, m: m }
+  fn name_of(o: owner) -> text {
+    let owner { name, n, m } = o;
+    name
+  }
+}
+
+fn mk(a: int, d: int) -> box = box { a: a, b: 0.5f32, c: 7, d: d }
+
+// The same record to two calls, then a changed one, then one made on the spot.
+checked fn walk(w: &arr(int, n), depth: nat, p: box) -> int {
+  w[0] = w[0] + p.a;
+  if depth == 0 {
+    p.a * 10 + p.d
+  } else {
+    var q = p;
+    q.a = q.a + 1;
+    let x = walk(w, depth - 1, q);
+    q.d = q.d + 1;
+    let y = walk(w, depth - 1, q);
+    let z = walk(w, depth - 1, mk(p.d, p.a));
+    x + y * 2 + z * 3 + q.a + p.a + p.c
+  }
+}
+
+// The record is read from an array that the call writes to.
+checked fn store(w: &arr(box, n), depth: nat, p: box) -> int {
+  w[0] = mk(depth, p.a);
+  if depth == 0 {
+    p.a + p.d
+  } else {
+    let x = store(w, depth - 1, w[0]);
+    let y = store(w, depth - 1, p);
+    x + y + p.a
+  }
+}
+
+// A leaf test before the call, and a record.
+checked fn leafy(a: &arr(int, n), i: int, p: box) -> int =
+  if i >= len(a) {
+    p.a
+  } else {
+    a[i] + leafy(a, 2 * i + 1, p) + leafy(a, 2 * i + 2, mk(p.a + i, p.d))
+  }
+
+// Owns a text: moved down and freed at the end.
+fn down(o: owner, depth: nat) -> text decreases depth {
+  if depth == 0 {
+    owner.name_of(o)
+  } else {
+    let t = down(o, depth - 1);
+    append_byte(t, 98)
+  }
+}
+
+// The recursive call is the last thing it does: it must stay a jump.
+checked fn count(p: box, i: int) -> int =
+  if i == 0 { p.a } else { count(mk(p.a + 1, p.d), i - 1) }
+
+checked fn main() {
+  let w = arr_new(40, 1);
+  println(walk(w, 5, mk(1, 2)));
+  println(leafy(w, 0, mk(1, 2)));
+  println(w[0]);
+  free(w);
+  let b = arr_new(2, mk(5, 6));
+  println(store(b, 6, mk(1, 2)));
+  free(b);
+  let t = down(owner.own(text_of("a"), 1, 2), 5);
+  println(t);
+  free(t);
+  println(count(mk(0, 0), 60_000_000));
+  println(f"{to_int(1.0e30)} {to_int(-1.0e30)} {to_int(0.0 / 0.0)} {to_int(-2.9)} {to_int(-9223372036854775808.0)}");
+}

@@ -3254,7 +3254,7 @@ vectorization, but its loop interchange made a repeated array update
 so `tygin` asks the compiler for its predefined macros to tell them
 apart.
 
-**Layout and calls.** Seven choices were measured on the programs of the
+**Layout and calls.** Eight choices were measured on the programs of the
 Goose suite (trees, arenas, interpreters):
 
 - The node of a linear enum is a union of its variants' structs, each
@@ -3279,6 +3279,11 @@ Goose suite (trees, arenas, interpreters):
   call; building and walking an arena tree took a sixth fewer cycles. A
   function that may end in a call of itself keeps the plain form, which
   the C compiler makes a loop.
+- A recursive function takes a record of more than 16 bytes by address
+  and reads it into a local first (`cgen/bigrec.go`), so the caller writes
+  no copy per call and nothing it does later reaches the callee. A walk
+  that composes 48-byte transforms took a quarter fewer cycles. Functions
+  that may end in a call of themselves keep the plain form here too.
 - Most calls of a recursion over a tree are for leaves. A function that
   calls itself twice or more, behind a cheap test with a small branch that
   does not recur, makes those calls through `tlq_f` (`cgen/leaf.go`), an

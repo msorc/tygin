@@ -509,7 +509,8 @@ func (g *gen) header(d *syntax.FnDecl) string {
 // words, and those go in registers. A function f that borrows arrays is
 // compiled as tlv_f, which takes a tl_view_T for each; f itself is an
 // inline function that calls it, so every caller keeps the types of the
-// source. Only for clang, or if f has leaf calls (leaf.go): gcc splits
+// source. Only for clang, or if f has leaf calls (leaf.go) or takes large
+// records (bigrec.go): gcc splits
 // such arguments of a static function by itself (-fipa-sra), and the
 // wrapper changed what it inlines for the worse (16% on a recursive
 // walk); but it does not split them where leaf calls are inlined. (A
@@ -539,7 +540,12 @@ func (g *gen) viewed(d *syntax.FnDecl) bool {
 			return true
 		}
 	}
-	return false
+	return g.bigRecs(d)
+}
+
+// viewBoth reports whether tlv_d is used with gcc too.
+func (g *gen) viewBoth(d *syntax.FnDecl) bool {
+	return g.leaves[d] != nil || g.bigRecs(d)
 }
 
 // viewType is the C type of a view of an array of type rt.
@@ -565,6 +571,11 @@ func (g *gen) viewHeader(d *syntax.FnDecl) (h, unview string) {
 			unview += fmt.Sprintf("\t%s %s = { b%d.len, b%d.data };\n", g.ctype(vt), c, i, i)
 			continue
 		}
+		if g.bigRecs(d) && g.byAddress(d, p.Ty) {
+			ps = append(ps, fmt.Sprintf("const %s *b%d", g.ctype(rt), i))
+			unview += fmt.Sprintf("\t%s %s = *b%d;\n", g.ctype(rt), c, i)
+			continue
+		}
 		ps = append(ps, g.ctype(rt)+" "+c)
 	}
 	return fmt.Sprintf("static %s tlv_%s(%s)", g.retType(d), cname(d), strings.Join(ps, ", ")), unview
@@ -580,6 +591,8 @@ func (g *gen) byViews(d *syntax.FnDecl) string {
 		if rt := g.viewRT(p.Ty); rt != nil {
 			ct = g.viewType(rt)
 			a = fmt.Sprintf("(%s){ %s.len, %s.data }", ct, a, a)
+		} else if g.bigRecs(d) && g.byAddress(d, p.Ty) {
+			ct, a = "const "+ct+" *", "&"+a
 		}
 		ps = append(ps, ct)
 		args = append(args, a)
@@ -905,7 +918,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 				proto, def := g.flatC(d)
 				g.flats[d] = def
 				g.b.WriteString(proto)
-			} else if g.viewed(d) && cuts != nil {
+			} else if g.viewed(d) && (cuts != nil || g.bigRecs(d)) {
 				g.b.WriteString(g.byViews(d))
 			} else if g.viewed(d) {
 				fmt.Fprintf(&g.b, "#ifdef __clang__\n%s#else\n%s;\n#endif\n", g.byViews(d), g.header(d))
@@ -954,7 +967,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 		} else if g.viewed(d) {
 			g.counter = 0 // the body's names must fit both headers
 			h, unview := g.viewHeader(d)
-			if g.leaves[d] != nil {
+			if g.viewBoth(d) {
 				open = h + " {\n" + unview
 			} else {
 				open = "\n#ifdef __clang__\n" + h + " {\n" + unview + "#else\n" + open + "\n#endif"
@@ -2173,6 +2186,8 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 	}
 	if g.fn != nil && g.leaves[g.fn] != nil && g.selfCall(g.fn, e) {
 		fn = "tlq_" + fn // leaf.go
+	} else if g.fn != nil && g.selfCall(g.fn, e) && g.bigRecs(g.fn) {
+		return g.directCall(g.fn, args) // bigrec.go
 	}
 	return fmt.Sprintf("%s(%s)", fn, strings.Join(args, ", "))
 }
