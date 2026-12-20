@@ -434,7 +434,7 @@ static void tl_expect_shown(const char *at, char *got, char *want) {
 }
 `
 
-const eqTextC = `static bool tl_eq_text(tl_text a, tl_text b) { return a.len == b.len && (a.len == 0 || memcmp(a.data, b.data, (size_t)a.len) == 0); }
+const eqTextC = `static bool tl_eq_text(tl_text a, tl_text b) { return a.len == b.len && tl_bytes_eq(a.data, b.data, (size_t)a.len); }
 `
 
 const cmpTextC = `static int tl_cmp_text(tl_text a, tl_text b) {

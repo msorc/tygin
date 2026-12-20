@@ -412,7 +412,27 @@ static inline tl_text tl_append_byte(tl_text a, int64_t b) {
 	return a;
 }
 static tl_text tl_slice(tl_text t, int64_t i, int64_t j) { return tl_text_bytes(t.data + i, j - i); }
-static bool tl_text_eq(tl_text a, tl_text b) { return a.len == b.len && memcmp(a.data, b.data, (size_t)a.len) == 0; }
+/* Whether n bytes are equal. From 8 to 16, as many words and keys are, they
+   are compared in place, as two words that may overlap: a call of memcmp
+   costs more. The rest is out of line, to keep what inlines this small. */
+static __attribute__((noinline, unused)) bool tl_bytes_eq_rest(const uint8_t *a, const uint8_t *b, size_t n) {
+	if (n > 16) return memcmp(a, b, n) == 0;
+	if (n >= 4) {
+		uint32_t a0, a1, b0, b1;
+		memcpy(&a0, a, 4); memcpy(&a1, a + n - 4, 4);
+		memcpy(&b0, b, 4); memcpy(&b1, b + n - 4, 4);
+		return ((a0 ^ b0) | (a1 ^ b1)) == 0;
+	}
+	return n == 0 || (a[0] == b[0] && a[n / 2] == b[n / 2] && a[n - 1] == b[n - 1]);
+}
+static inline bool tl_bytes_eq(const uint8_t *a, const uint8_t *b, size_t n) {
+	if (n < 8 || n > 16) return tl_bytes_eq_rest(a, b, n);
+	uint64_t a0, a1, b0, b1;
+	memcpy(&a0, a, 8); memcpy(&a1, a + n - 8, 8);
+	memcpy(&b0, b, 8); memcpy(&b1, b + n - 8, 8);
+	return ((a0 ^ b0) | (a1 ^ b1)) == 0;
+}
+static bool tl_text_eq(tl_text a, tl_text b) { return a.len == b.len && tl_bytes_eq(a.data, b.data, (size_t)a.len); }
 static int64_t tl_text_cmp(tl_text a, tl_text b) {
 	int r = memcmp(a.data, b.data, (size_t)(a.len < b.len ? a.len : b.len));
 	if (r == 0) r = (a.len > b.len) - (a.len < b.len);

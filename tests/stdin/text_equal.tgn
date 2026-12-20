@@ -1,0 +1,53 @@
+// Texts are compared in place up to 16 bytes (tl_bytes_eq in
+// cgen/text.go): a difference in any one byte shows at every length.
+import "std/text"
+
+fn word(n: nat) -> text(n) {
+  var t = text_of("");
+  for i in 0..n invariant len(t) == i {
+    t = append_byte(t, 97 + i % 26);
+  }
+  t
+}
+
+// Changes byte k.
+fn other(t: &text(n), k: int) -> text(n)
+  requires 0 <= k && k < n
+{
+  var r = text_of("");
+  for i in 0..n invariant len(r) == i {
+    r = append_byte(r, if i == k { 255 - t[i] } else { t[i] });
+  }
+  r
+}
+
+checked fn main() {
+  var same = 0;
+  var wrong = 0;
+  for n in 0..40 {
+    let a = word(n);
+    let b = word(n);
+    if a == b {
+      same += 1;
+    }
+    for k in 0..n {
+      let c = other(a, k);
+      if a == c || c == b {
+        wrong += 1;
+      }
+      free(c);
+    }
+    // Views that start anywhere, and of other lengths.
+    let long = word(n + 30);
+    if long[26..26 + n / 2] == a[0..n / 2] {
+      same += 1;
+    }
+    if long[0..n + 1] == a {
+      wrong += 1;
+    }
+    free(long);
+    free(a);
+    free(b);
+  }
+  println(f"{same} {wrong}");
+}
