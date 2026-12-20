@@ -1198,6 +1198,14 @@ deterministic and `==` on such keys is equality of the terms; it
 promises nothing about the value, so no proof depends on what an impl
 computes.
 
+The hash of a text reads eight bytes at a time, as `t[i] | t[i+1] << 8
+| ..`, which gcc and clang turn into one load, and mixes each word with
+two multiplications. Byte-wise FNV-1a, which it replaced, took three
+times as long from 32 bytes on, and kept to 48 bits it left texts that
+differ only in the top bits of their bytes in one cluster of the table.
+It has no seed: keys chosen by an attacker can be made to collide, as
+they could before.
+
 The hash map keeps its entries dense, like Python's dict: `keys:
 arr(K, n)` and `vals: arr(V, n)` hold exactly the entries, so keys and
 values may be linear (texts, records, lists): no slot has to be filled

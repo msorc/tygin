@@ -42,19 +42,49 @@ impl Hash for bool {
   fn hash(b: bool) -> int = if b { 1 } else { 0 }
 }
 
-// Texts hash their bytes (FNV-1a, kept to 48 bits so that no step
-// overflows): equal texts hash alike. A record holding texts can hash
-// them in its own impl: hash(r.name) + r.id % 1000, say (the range
-// below keeps such sums in int64).
+// Texts hash their bytes, eight at a time; the result is kept to 48 bits.
+// Equal texts hash alike. A record holding texts can hash them in its own
+// impl: hash(r.name) + r.id % 1000, say (the range below keeps such sums
+// in int64).
+//
+// The C compiler turns the eight reads of hash_word8 into one. Texts
+// whose length is no multiple of 8 end with a word that overlaps the one
+// before. The length goes in multiplied: plain, its bits would cancel
+// those of the first byte, and "1234" could hash like some "12345".
 impl Hash for text {
   fn hash(t: &text) -> (r: int) ensures 0 <= r && r < 0x1_0000_0000_0000 {
-    var h = 0xcbf2_9ce4_8422;
-    for b in t invariant 0 <= h && h < 0x1_0000_0000_0000 {
-      h = ((h ^ b) * 0x1b3) & 0xffff_ffff_ffff;
+    let n = len(t);
+    var h = wrap_u64(to_u64(n) * 0x9e37_79b9_7f4a_7c15);
+    if n >= 8 {
+      for i in 0..n - 8 step 8 {
+        h = hash_mix(h, hash_word8(t, i));
+      }
+      h = hash_mix(h, hash_word8(t, n - 8));
+    } else if n >= 4 {
+      h = hash_mix(h, hash_word4(t, 0) | wrap_u64(hash_word4(t, n - 4) << 32));
+    } else if n > 0 {
+      h = hash_mix(h, to_u64(t[0]) | (to_u64(t[n / 2]) << 8) | (to_u64(t[n - 1]) << 16));
     }
-    h
+    to_int(h >> 16)
   }
 }
+
+// Mixes the word w into h: every bit of w reaches all of the result.
+fn hash_mix(h: u64, w: u64) -> u64 {
+  let a = wrap_u64((h ^ w) * 0xbf58_476d_1ce4_e5b9);
+  let b = wrap_u64((a ^ (a >> 32)) * 0x94d0_49bb_1331_11eb);
+  b ^ (b >> 29)
+}
+
+// The four bytes at i as a number (std/bytes has these with a contract;
+// the hash needs none, and importing it would slow every check of a map).
+fn hash_word4(t: &text(n), i: int) -> u64
+  requires 0 <= i && i + 4 <= n
+= to_u64(t[i]) | (to_u64(t[i + 1]) << 8) | (to_u64(t[i + 2]) << 16) | (to_u64(t[i + 3]) << 24)
+
+fn hash_word8(t: &text(n), i: int) -> u64
+  requires 0 <= i && i + 8 <= n
+= to_u64(t[i]) | (to_u64(t[i + 1]) << 8) | (to_u64(t[i + 2]) << 16) | (to_u64(t[i + 3]) << 24) | (to_u64(t[i + 4]) << 32) | (to_u64(t[i + 5]) << 40) | (to_u64(t[i + 6]) << 48) | (to_u64(t[i + 7]) << 56)
 
 // Options of hashable values are hashable: option[int], option[Color].
 // (No arithmetic on the inner hash, so it cannot overflow.)

@@ -1,0 +1,82 @@
+// The hash of a text (std/hash) reads eight bytes at a time: equal texts
+// hash alike wherever they lie in memory, every byte and the length count,
+// and short texts of different lengths do not meet (decimal numbers did in a
+// first version that mixed the length in plain).
+import "std/hash"
+import "std/order"
+
+// A text of n bytes, the i-th being i * 7 % 251.
+fn sample(n: int) -> text
+  requires 0 <= n && n <= 100
+{
+  var t = text_of("");
+  for i in 0..n {
+    t = append_byte(t, i * 7 % 251);
+  }
+  t
+}
+
+test fn a_slice_hashes_like_its_copy() {
+  let t = sample(60);
+  let size = len(t);
+  for n in 0..41 {
+    for at in 0..9 {
+      if at + n <= size {
+        let c = slice(t, at, at + n);
+        expect_eq(hash(t[at..at + n]), hash(c));
+        free(c);
+      }
+    }
+  }
+  free(t);
+}
+
+test fn every_byte_counts() {
+  for n in 1..41 {
+    let t = sample(n);
+    let h = hash(t);
+    let size = len(t);
+    for i in 0..size {
+      var u = text_of("");
+      for j in 0..size {
+        let b = t[j];
+        u = append_byte(u, if j == i { b ^ 128 } else { b });
+      }
+      expect(hash(u) != h);
+      free(u);
+    }
+    free(t);
+  }
+}
+
+test fn numbers_do_not_collide() {
+  let a = arr_new(100_000, 0);
+  for i in 0..100_000 {
+    let t = int_to_text(i);
+    a[i] = hash(t);
+    free(t);
+  }
+  sort(a);
+  var same = 0;
+  for i in 1..100_000 invariant 0 <= same && same <= i {
+    if a[i - 1] == a[i] {
+      same += 1;
+    }
+  }
+  expect_eq(same, 0);
+  free(a);
+}
+
+test fn zero_bytes_and_lengths_count() {
+  let a = arr_new(40, 0);
+  var t = text_of("");
+  for i in 0..40 {
+    a[i] = hash(t);
+    for j in 0..i {
+      expect(a[j] != a[i]);
+    }
+    t = append_byte(t, 0);
+  }
+  free(t);
+  free(a);
+}

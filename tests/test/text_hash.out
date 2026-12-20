@@ -1,0 +1,5 @@
+ok a_slice_hashes_like_its_copy
+ok every_byte_counts
+ok numbers_do_not_collide
+ok zero_bytes_and_lengths_count
+4 passed
