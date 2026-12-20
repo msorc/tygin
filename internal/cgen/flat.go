@@ -21,8 +21,8 @@ import (
 //
 // Only for functions that call themselves: a call from outside is one
 // call, or inlined. Not if a recursive call is the last thing f does,
-// which the C compiler makes a jump: reading back the results after it
-// would cost a stack frame each.
+// which is a jump (tail.go): reading back the results after it would cost
+// a stack frame each.
 
 // flat reports whether d is compiled as tlp_d.
 func (g *gen) flat(d *syntax.FnDecl) bool {

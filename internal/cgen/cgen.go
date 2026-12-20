@@ -171,6 +171,12 @@ type gen struct {
 	leaves map[*syntax.FnDecl][]syntax.Expr
 	fn     *syntax.FnDecl            // the function being compiled
 	flats  map[*syntax.FnDecl]string // functions that pass arrays word by word (flat.go)
+	// tail calls that are jumps (tail.go)
+	tails  map[*syntax.CallE]bool
+	params []string // the parameters of fn in C
+	jumped bool     // the body has such a jump
+	// ... which is for gcc only
+	gccJump bool
 }
 
 // resetMarker is a line that Generate (in debug mode) rewrites to a
@@ -874,8 +880,9 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 				open = "\n#ifdef __clang__\n" + h + " {\n" + unview + "#else\n" + open + "\n#endif"
 			}
 		}
+		g.setTails(d) // tail.go
 		body := g.expr(d.Body)
-		fmt.Fprintf(&g.b, "\n%s%s\n\treturn %s;\n}\n", g.line(d.Pos), open, body)
+		fmt.Fprintf(&g.b, "\n%s%s\n\treturn %s;\n}\n", g.line(d.Pos), open+g.again(), body)
 		g.b.WriteString(flat)
 		if g.debug {
 			g.b.WriteString(resetMarker + "\n")
@@ -2084,6 +2091,9 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 	fn := "tf_" + cid(e.Name)
 	if e.CName != "" {
 		fn = cid(e.CName)
+	}
+	if c := g.jump(e, args, fmt.Sprintf("%s(%s)", fn, strings.Join(args, ", "))); c != "" {
+		return c // tail.go
 	}
 	if g.fn != nil && g.leaves[g.fn] != nil && g.selfCall(g.fn, e) {
 		fn = "tlq_" + fn // leaf.go

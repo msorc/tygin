@@ -3283,8 +3283,18 @@ Goose suite (trees, arenas, interpreters):
   gives back the first number of its result in one and the rest through
   pointers (`tlp_f`, `cgen/flat.go`). In memory they were copied twice per
   call; building and walking an arena tree took a sixth fewer cycles. A
-  function that may end in a call of itself keeps the plain form, which
-  the C compiler makes a loop.
+  function that may end in a call of itself keeps the plain form, for the
+  next point.
+- A tail call must be a loop, or programs that loop by recursion run out of
+  stack. The C compiler does that for numbers and pointers on every machine,
+  but for a struct of more than 16 bytes, which every owned array is, only
+  where the calling convention allows: arm64 passes the address of a copy
+  in the caller's frame, so the frame has to stay. A function that takes
+  structs by value therefore assigns its parameters and jumps to its start
+  itself (`cgen/tail.go`); one that only borrows arrays does so with gcc
+  alone, as clang gets those in registers and makes the better loop. A
+  call that lends another record than the function was lent stays a call,
+  as that record may be in the frame.
 - A recursive function takes a record of more than 16 bytes by address
   and reads it into a local first (`cgen/bigrec.go`), so the caller writes
   no copy per call and nothing it does later reaches the callee. A walk

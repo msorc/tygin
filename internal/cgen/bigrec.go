@@ -21,8 +21,9 @@ import (
 // own body do that; those from outside go through the inline function f,
 // which takes the record by value.
 //
-// Not if a recursive call is the last thing f does: the C compiler makes
-// that a jump, which it cannot while the address of a local is in use.
+// Not if a recursive call is the last thing f does: that is a jump
+// (tail.go), or a call that the C compiler may make one, which it cannot
+// while the address of a local is in use.
 
 // inRegs is the size in bytes up to which a struct goes in registers.
 const inRegs = 16

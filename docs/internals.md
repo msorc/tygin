@@ -198,7 +198,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   handler on an alternate signal stack reports a guard-page hit as
   "stack overflow". With tasks, the runtime gives the main task the same
   size and spawned tasks `TYGIN_TASK_STACK`. Tail calls are left to the C
-  compiler, which turns them into jumps at `-O2`.
+  compiler, which turns them into jumps at `-O2`, except in functions that
+  take structs by value (arrays, records, function values): on arm64 it
+  cannot, so the C assigns the parameters and jumps itself (`tail.go`; not
+  with `-g`, nor for a call that lends another record than it was lent).
 
 ## The fuzzer
 

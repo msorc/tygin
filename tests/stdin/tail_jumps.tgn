@@ -1,0 +1,126 @@
+// Tail calls that are jumps (cgen/tail.go): structs by value, whatever the
+// machine's calling convention.
+
+extern struct box {
+  a: int,
+  b: f32,
+  c: i32,
+  d: int,
+}
+
+fn mk(a: int, d: int) -> box = box { a: a, b: 0.5f32, c: 7, d: d }
+
+type pt {
+  x: int,
+  y: int,
+  z: int,
+}
+
+// Every new value is computed from the old ones.
+checked fn swap(a: arr(int, n), b: arr(int, m), i: int) -> (arr(int, j), arr(int, k)) {
+  if i == 0 {
+    (a, b)
+  } else {
+    swap(b, a, i - 1)
+  }
+}
+
+// Lent: another array is fine.
+checked fn over(a: &arr(int, n), b: &arr(int, m), p: box, i: int) -> int =
+  if i == 0 {
+    a[0] * 10 + b[0] + p.a + p.d
+  } else {
+    over(b, a, mk(p.d, p.a), i - 1)
+  }
+
+// A function value.
+checked fn apply(f: fn(int) -> int, i: int, acc: int) -> int =
+  if i == 0 { acc } else { apply(f, i - 1, f(acc)) }
+
+checked fn turn(f: fn(int) -> int, i: int, acc: int) -> int =
+  if i == 0 { acc } else { turn(|x| x + i % 2, i - 1, f(acc)) }
+
+impl pt {
+  checked fn run_records(n: int) {
+    let q = pt { x: 1, y: 2, z: 3 };
+    println(same(q, mk(0, 0), n));
+    free(q);
+  }
+}
+
+// A record lent on: the same one, written on the way.
+checked fn same(q: &pt, p: box, i: int) -> int {
+  if i == 0 {
+    q.x + p.a
+  } else {
+    q.x = q.x + 1;
+    same(q, mk(p.a + 1, p.d), i - 1)
+  }
+}
+
+// Another record, which lives in the frame: a call.
+checked fn other(q: &box, p: box, i: int) -> int {
+  if i == 0 {
+    q.a * 100 + q.d + p.a
+  } else {
+    let r = mk(q.d + 1, q.a);
+    other(r, mk(p.a + 1, p.d), i - 1)
+  }
+}
+
+// The last of two calls, the first one a real one.
+checked fn two(a: &arr(int, n), p: box, d: int) -> int {
+  if d == 0 {
+    a[0] = a[0] + p.a;
+    a[0]
+  } else {
+    let x = two(a, mk(p.a + 1, p.d), d - 1);
+    two(a, mk(p.a + x % 3, p.d), d - 1)
+  }
+}
+
+// Moved on every way down a list, next to a tuple.
+enum list { End, Cons(v: int, next: list) }
+
+checked fn drain(l: list, p: (int, int, int), a: arr(int, n)) -> (int, arr(int, n)) {
+  match l {
+    End => (p.0 + p.2, a),
+    Cons(v, next) => {
+      a[0] = a[0] + v;
+      drain(next, (p.1, p.2, p.0 + v), a)
+    }
+  }
+}
+
+// A later argument changes the variable that is handed on.
+checked fn late(p: box, i: int) -> int {
+  if i == 0 {
+    p.a + p.d
+  } else {
+    late(p, {
+      println(p.a);
+      i - 1
+    })
+  }
+}
+
+checked fn main() {
+  let n = 20_000_000;
+  let a = arr_new(1, 3);
+  let b = arr_new(2, 4);
+  println(over(a, b, mk(5, 6), n + 1));
+  let (c, d) = swap(a, b, n + 1);
+  println(f"{len(c)} {c[0]} {len(d)} {d[0]}");
+  free(c);
+  let k = 2;
+  println(apply(|x| x + k, n, 1));
+  println(turn(|x| x, n, 0));
+  run_records(n);
+  println(other(mk(1, 2), mk(0, 0), 5));
+  d[0] = 0;
+  println(two(d, mk(1, 0), 4));
+  let (s, e) = drain(Cons(1, Cons(2, Cons(3, End))), (10, 20, 30), d);
+  println(f"{s} {e[0]}");
+  free(e);
+  println(late(mk(1, 2), 2));
+}
