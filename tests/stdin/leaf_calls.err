@@ -1,0 +1,1 @@
+tygin: runtime check failed at tests/stdin/leaf_calls.tgn:47:58: index 9 is out of bounds for length 6

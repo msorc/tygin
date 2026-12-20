@@ -1,0 +1,122 @@
+// Recursive calls that test for a leaf before they call (cgen/leaf.go):
+// every shape of test and leaf gives what the plain call gives.
+
+enum tree { Nil, One(v: int), Node(v: int, l: tree, r: tree) }
+
+enum op { Lit(v: i32), Add(l: u32, r: u32), Neg(of: u32) }
+
+type counter {
+  calls: int,
+  leaves: int,
+}
+
+impl counter {
+  fn zero() -> counter = counter { calls: 0, leaves: 0 }
+}
+
+fn build(n: nat) -> tree
+  decreases n
+{
+  if n == 0 {
+    Nil
+  } else {
+    if n == 1 { One(7) } else { Node(n, build(n / 2), build((n - 1) / 2)) }
+  }
+}
+
+// Two leaf arms of three, through a borrow.
+checked fn sum(t: &tree) -> int =
+  match t { Nil => 0, One(v) => v, Node(v, l, r) => v + sum(l) + sum(r) }
+
+// The leaf is the '_' arm.
+checked fn nodes(t: &tree) -> int =
+  match t { Node(v, l, r) => 1 + nodes(l) + nodes(r), _ => 0 }
+
+// Takes the tree apart: every node is freed once, leaves too.
+checked fn eat(t: tree) -> int =
+  match t { Nil => 0, One(v) => v, Node(v, l, r) => v + eat(l) + eat(r) }
+
+// Gives a new tree, so leaves allocate.
+fn mirror(t: tree) -> tree = match t {
+  Nil => Nil,
+  One(v) => One(v),
+  Node(v, l, r) => Node(v, mirror(r), mirror(l)),
+}
+
+// An index tested at run time in front of the match.
+checked fn eval(p: &arr(op, n), i: int) -> int = match p[i] {
+  Lit(v) => v,
+  Add(l, r) => eval(p, l) + eval(p, r),
+  Neg(of) => -eval(p, of) + eval(p, 0) - eval(p, 0),
+}
+
+// Names bound before the test, one hiding a parameter; the leaf writes.
+checked fn fill(a: &arr(int, n), lo: int, hi: int) -> int {
+  let size = hi - lo;
+  if size <= 1 {
+    a[lo] = a[lo] + lo;
+    1
+  } else {
+    let mid = lo + size / 2;
+    fill(a, lo, mid) + fill(a, mid, hi)
+  }
+}
+
+checked fn hide(n: int, k: int) -> int {
+  let n = n - 1;
+  if n <= k { n } else { hide(n, k) + hide(n - 1, k) }
+}
+
+// A record lent to every call, changed in the leaf.
+checked fn count(c: &counter, n: int) -> unit {
+  if n < 2 {
+    c.leaves = c.leaves + 1;
+  } else {
+    c.calls = c.calls + 1;
+    count(c, n - 1);
+    count(c, n - 2);
+  }
+}
+
+// The leaf allocates a text.
+fn word(n: nat) -> text
+  decreases n
+{
+  if n == 0 {
+    text_of(".")
+  } else {
+    let r = word(n - 1);
+    let w = append_text(word(n - 1), r);
+    free(r);
+    w
+  }
+}
+
+fn main() {
+  let t = build(100);
+  println(f"{sum(t)} {nodes(t)}");
+  let m = mirror(t);
+  println(sum(m));
+  println(eat(m));
+  var p = arr_empty[T = op](4);
+  p = arr_push(p, Lit(5));
+  p = arr_push(p, Lit(-2));
+  p = arr_push(p, Add(0, 1));
+  p = arr_push(p, Neg(2));
+  p = arr_push(p, Add(3, 2));
+  p = arr_push(p, Add(4, 9));
+  let a = arr_new(10, 100);
+  println(f"{fill(a, 0, 10)} {a[0]} {a[9]}");
+  free(a);
+  println(hide(12, 3));
+  let c = counter.zero();
+  count(c, 12);
+  println(f"{c.calls} {c.leaves}");
+  free(c);
+  let w = word(3);
+  println(w);
+  free(w);
+  println(f"{eval(p, 0)} {eval(p, 3)} {eval(p, 4)}");
+  println(eval(p, 5));  // a link out of bounds: the leaf test stops the program
+  free(p);
+}

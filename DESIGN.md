@@ -3254,7 +3254,7 @@ vectorization, but its loop interchange made a repeated array update
 so `tygin` asks the compiler for its predefined macros to tell them
 apart.
 
-**Layout and calls.** Four choices were measured on the programs of the
+**Layout and calls.** Five choices were measured on the programs of the
 Goose suite (trees, arenas, interpreters):
 
 - The node of a linear enum is a union of its variants' structs, each
@@ -3269,8 +3269,17 @@ Goose suite (trees, arenas, interpreters):
   `break` or `?` there would leak the node.
 - An array struct has three words, which the calling conventions pass in
   memory. A function that borrows arrays takes them as two words in
-  registers (`tlv_f`, with an inline `f` around it). Only for clang: gcc
-  splits such arguments by itself, and the wrapper made its inlining worse.
+  registers (`tlv_f`, with an inline `f` around it). Only for clang and
+  for functions with leaf calls: elsewhere gcc splits such arguments by
+  itself, and the wrapper made its inlining worse.
+- Most calls of a recursion over a tree are for leaves. A function that
+  calls itself twice or more, behind a cheap test with a small branch that
+  does not recur, makes those calls through `tlq_f` (`cgen/leaf.go`), an
+  inline function with the test and the small branches that calls `f` for
+  the rest: no call for a leaf, and every runtime check stays. Building and
+  checking arena trees took a quarter to a third fewer cycles. For a
+  function from numbers to numbers only clang gets it: gcc merges equal
+  calls of `fib`, which leaf calls would hide.
 - What formats the message of a failed check is out of line (`TL_COLD`), so
   its buffers are not in the frame of every function that tests something.
 

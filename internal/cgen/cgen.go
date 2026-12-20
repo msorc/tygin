@@ -167,6 +167,9 @@ type gen struct {
 	bound  map[syntax.Expr]string
 	fxMemo map[syntax.Expr]*fx
 	impure map[*syntax.FnDecl]bool
+	// recursive calls that test for a leaf first (leaf.go)
+	leaves map[*syntax.FnDecl][]syntax.Expr
+	fn     *syntax.FnDecl // the function being compiled
 }
 
 // resetMarker is a line that Generate (in debug mode) rewrites to a
@@ -505,9 +508,11 @@ func (g *gen) header(d *syntax.FnDecl) string {
 // words, and those go in registers. A function f that borrows arrays is
 // compiled as tlv_f, which takes a tl_view_T for each; f itself is an
 // inline function that calls it, so every caller keeps the types of the
-// source. Only for clang: gcc splits such arguments of a static function
-// by itself (-fipa-sra), and the wrapper changed what it inlines for the
-// worse (16% on a recursive walk). (A text has two words anyway.)
+// source. Only for clang, or if f has leaf calls (leaf.go): gcc splits
+// such arguments of a static function by itself (-fipa-sra), and the
+// wrapper changed what it inlines for the worse (16% on a recursive
+// walk); but it does not split them where leaf calls are inlined. (A
+// text has two words anyway.)
 
 // viewRT is the runtime type of the array a parameter of type t borrows,
 // or nil when t is something else.
@@ -757,7 +762,7 @@ func stdGlue(prog *syntax.Program) string {
 
 func generate1(prog *syntax.Program, root string, debug, tests, bench bool) string {
 	g := &gen{debug: debug, tests: tests, bench: bench, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
-		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}, convs: map[string]string{}}
+		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}, convs: map[string]string{}, leaves: map[*syntax.FnDecl][]syntax.Expr{}}
 	for _, d := range prog.Decls {
 		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
 			g.fdecls[d.Name] = d
@@ -894,11 +899,19 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 			if d.Extern {
 				g.b.WriteString(g.externProto(d)) // ffi.go
 			}
-			if g.viewed(d) {
+			cuts := g.leafCuts(d) // leaf.go
+			if g.viewed(d) && cuts != nil {
+				g.b.WriteString(g.byViews(d))
+			} else if g.viewed(d) {
 				fmt.Fprintf(&g.b, "#ifdef __clang__\n%s#else\n%s;\n#endif\n", g.byViews(d), g.header(d))
-				continue
+			} else {
+				g.b.WriteString(g.header(d) + ";\n")
 			}
-			g.b.WriteString(g.header(d) + ";\n")
+			if cuts != nil {
+				g.leaves[d] = cuts
+				head, _ := g.leafHead(d)
+				g.b.WriteString(head + ";\n")
+			}
 		}
 	}
 	protos := g.b.Len() // spawn trampolines go after the prototypes
@@ -923,11 +936,20 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 			}
 			continue
 		}
+		g.fn = d
+		if cuts := g.leaves[d]; cuts != nil {
+			g.b.WriteString(g.leafFn(d, cuts))
+			g.counter = 0
+		}
 		open := g.header(d) + " {"
 		if g.viewed(d) {
 			g.counter = 0 // the body's names must fit both headers
 			h, unview := g.viewHeader(d)
-			open = "\n#ifdef __clang__\n" + h + " {\n" + unview + "#else\n" + open + "\n#endif"
+			if g.leaves[d] != nil {
+				open = h + " {\n" + unview
+			} else {
+				open = "\n#ifdef __clang__\n" + h + " {\n" + unview + "#else\n" + open + "\n#endif"
+			}
 		}
 		body := g.expr(d.Body)
 		fmt.Fprintf(&g.b, "\n%s%s\n\treturn %s;\n}\n", g.line(d.Pos), open, body)
@@ -1641,13 +1663,20 @@ func (g *gen) match(e *syntax.MatchE) string {
 	}
 	fmt.Fprintf(&b, "({ %s %s = %s; %s %s; switch (%s%stag) { ",
 		g.ctype(e.Scrut.Info().RT), scrut, g.expr(e.Scrut), g.ctype(e.RT), res, scrut, dot)
-	wildcard := false
+	wildcard, cut := false, g.cutArms(e) // leaf.go
 	for _, arm := range e.Arms {
+		if _, ok := g.bound[arm.Body]; ok && cut != "" {
+			continue // the default does it
+		}
 		if arm.Tag < 0 {
 			wildcard = true
 			b.WriteString("default: { ")
 		} else {
 			fmt.Fprintf(&b, "case %d: { ", arm.Tag)
+		}
+		if c, ok := g.bound[arm.Body]; ok { // leaf.go: the function called there takes the node apart
+			fmt.Fprintf(&b, "%s = %s; break; } ", res, c)
+			continue
 		}
 		saved := g.env
 		for i, name := range arm.Binds {
@@ -1675,7 +1704,9 @@ func (g *gen) match(e *syntax.MatchE) string {
 		}
 		g.env = saved
 	}
-	if !wildcard && e.RTCheck {
+	if cut != "" {
+		fmt.Fprintf(&b, "default: %s = %s; ", res, cut)
+	} else if !wildcard && e.RTCheck {
 		// gradual.go: a missing arm was not proved unreachable.
 		g.checks = true
 		fmt.Fprintf(&b, "default: tl_check_match(%s, tl_names_%s[%s%stag]); ", g.at(e.Pos), cid(e.Scrut.Info().RT.Name), scrut, dot)
@@ -2103,8 +2134,12 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 		}
 		return fmt.Sprintf("%s(%s)", p, args[0])
 	}
+	fn := "tf_" + cid(e.Name)
 	if e.CName != "" {
-		return fmt.Sprintf("%s(%s)", cid(e.CName), strings.Join(args, ", "))
+		fn = cid(e.CName)
 	}
-	return fmt.Sprintf("tf_%s(%s)", cid(e.Name), strings.Join(args, ", "))
+	if g.fn != nil && g.leaves[g.fn] != nil && g.selfCall(g.fn, e) {
+		fn = "tlq_" + fn // leaf.go
+	}
+	return fmt.Sprintf("%s(%s)", fn, strings.Join(args, ", "))
 }
