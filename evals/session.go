@@ -16,6 +16,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/msorc/tygin/internal/static"
 )
 
 // session is what one 'claude -p' run did, from its stream-json output.
@@ -73,13 +75,13 @@ func hiddenDirs(secret ...string) ([]string, error) {
 }
 
 // workspace is the directory of one session, outside the repository:
-// work/ is the agent's, bin/ has tygin, tmp/ is its TMPDIR.
+// work/ is the agent's, bin/ has tygin and z3, tmp/ is its TMPDIR.
 type workspace struct{ root string }
 
 func (w workspace) work() string { return filepath.Join(w.root, "work") }
 
 // newWorkspace makes the workspace: the starter files and, for Tygin, the
-// skill and the compiler. Its path does not say what it is for.
+// skill, the compiler and its solver. Its path does not say what it is for.
 func newWorkspace(t *task, lang, skill, tygin string) (workspace, error) {
 	root, err := os.MkdirTemp("/var/tmp", "ws")
 	if err != nil {
@@ -103,11 +105,22 @@ func newWorkspace(t *task, lang, skill, tygin string) (workspace, error) {
 		if err := os.CopyFS(filepath.Join(w.work(), ".claude", "skills", "tygin"), os.DirFS(skill)); err != nil {
 			return err
 		}
-		bin := filepath.Join(root, "bin", "tygin")
-		if err := copyFile(tygin, bin); err != nil {
+		// tygin looks for z3 next to itself first. The session's PATH has
+		// only /usr/bin, and z3 may be installed anywhere.
+		z3, err := static.FindSolver()
+		if err != nil {
 			return err
 		}
-		return os.Chmod(bin, 0o755)
+		for name, src := range map[string]string{"tygin": tygin, "z3": z3} {
+			bin := filepath.Join(root, "bin", name)
+			if err := copyFile(src, bin); err != nil {
+				return err
+			}
+			if err := os.Chmod(bin, 0o755); err != nil {
+				return err
+			}
+		}
+		return nil
 	}()
 	if err != nil {
 		w.remove()

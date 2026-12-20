@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/msorc/tygin/internal/static"
 )
 
 func main() {
@@ -115,10 +117,11 @@ func runCommand(dir string, args []string) error {
 			return err
 		}
 	}
-	for _, p := range []string{"/usr/bin/z3", "/usr/bin/cc"} { // the home directory is hidden
-		if _, err := os.Stat(p); err != nil {
-			return err
-		}
+	if _, err := os.Stat("/usr/bin/cc"); err != nil { // the home directory is hidden
+		return err
+	}
+	if _, err := static.FindSolver(); err != nil { // copied into each workspace
+		return err
 	}
 	commit, err := gitCommit(repo)
 	if err != nil {

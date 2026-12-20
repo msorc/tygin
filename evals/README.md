@@ -33,9 +33,9 @@ minutes for an easy task and 45 for a hard one, and `evals/results/TIME-COMMIT`.
 existing directory, finished runs are kept and only missing ones and failed
 sessions are run: this is how to go on after an interruption or an API error.
 
-Needs Linux with `bwrap` and `socat` (the CLI's command sandbox), `z3` and
-`cc` in `/usr/bin` (the home directory is hidden from the agent), and a
-Claude Code login or `ANTHROPIC_API_KEY`.
+Needs Linux with `bwrap` and `socat` (the CLI's command sandbox), `cc` in
+`/usr/bin` (the home directory is hidden from the agent), `z3` where `tygin`
+finds it, and a Claude Code login or `ANTHROPIC_API_KEY`.
 
 ## What is graded
 
@@ -121,7 +121,7 @@ Tygin, not the task.
 ## Isolation
 
 The session runs in a new directory under `/var/tmp` with a new environment:
-`PATH` is the copied `tygin` and `/usr/bin`. The CLI loads no user settings,
+`PATH` is the copied `tygin` and `z3`, and `/usr/bin`. The CLI loads no user settings,
 memory, plugins, hooks or MCP servers. Its commands run in the CLI's OS
 sandbox without network except loopback, and see no home directory, `/tmp` or
 other sessions; the run stops if the repository would be readable. The file
