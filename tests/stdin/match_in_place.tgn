@@ -1,0 +1,77 @@
+// A match reads the value where it is (cgen, matchedInPlace): an arm that
+// changes the place still sees the payload as it was.
+
+enum shape { Dot, Box(w: int, h: i16, tag: u8), Line(len: int) }
+
+type cell {
+  s: shape,
+  n: int,
+}
+
+impl cell {
+  fn make(s: shape, n: int) -> cell = cell { s: s, n: n }
+}
+
+checked fn area(s: shape) -> int =
+  match s { Dot => 0, Box(w, h, tag) => w * h + tag, Line(len) => len }
+
+// The arm overwrites the element, then uses the payload.
+checked fn turn(a: &arr(shape, n), i: int) -> int = match a[i] {
+  Dot => {
+    a[i] = Line(1);
+    0
+  }
+  Box(w, h, tag) => {
+    a[i] = Line(999);
+    w * 100 + h * 10 + tag
+  }
+  Line(len) => {
+    a[i] = Box(len, 2, 3);
+    len
+  }
+}
+
+checked fn grow(c: &cell) -> int = match c.s {
+  Dot => 0,
+  Box(w, h, _) => {
+    c.s = Dot;
+    c.n = c.n + w;
+    w + h
+  }
+  Line(len) => {
+    c.s = Box(len, 7, 1);
+    len
+  }
+}
+
+checked fn main() {
+  let a = arr_new(3, Dot);
+  a[1] = Box(4, -5, 6);
+  a[2] = Line(8);
+  for round in 0..3 {
+    println(f"{turn(a, 0)} {turn(a, 1)} {turn(a, 2)} {area(a[0])} {area(a[1])} {area(a[2])}");
+  }
+  var s = Box(3, 4, 5);
+  for round in 0..3 {
+    let was = match s {
+      Dot => {
+        s = Line(50);
+        -1
+      }
+      Box(w, h, tag) => {
+        s = Dot;
+        w * 100 + h * 10 + tag
+      }
+      Line(len) => {
+        s = Box(len, 1, 1);
+        len
+      }
+    };
+    println(f"{was} {area(s)}");
+  }
+  let c = cell.make(Line(20), 1);
+  println(f"{grow(c)} {grow(c)} {grow(c)} {c.n}");
+  free(c);
+  println(turn(a, 3));  // out of bounds
+  free(a);
+}

@@ -3254,7 +3254,7 @@ vectorization, but its loop interchange made a repeated array update
 so `tygin` asks the compiler for its predefined macros to tell them
 apart.
 
-**Layout and calls.** Five choices were measured on the programs of the
+**Layout and calls.** Six choices were measured on the programs of the
 Goose suite (trees, arenas, interpreters):
 
 - The node of a linear enum is a union of its variants' structs, each
@@ -3280,6 +3280,11 @@ Goose suite (trees, arenas, interpreters):
   checking arena trees took a quarter to a third fewer cycles. For a
   function from numbers to numbers only clang gets it: gcc merges equal
   calls of `fib`, which leaf calls would hide.
+- A `match` on a variable, field or element reads the enum through a
+  pointer, not from a copy of its own. gcc wrote such copies in pieces of
+  one size and read them in another, and the processor stalled on each:
+  passing `log[i]` to a function that matches it took 60% more cycles. An
+  arm reads its payload before its body, so the body may change the place.
 - What formats the message of a failed check is out of line (`TL_COLD`), so
   its buffers are not in the frame of every function that tests something.
 

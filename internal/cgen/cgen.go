@@ -1649,6 +1649,25 @@ func isByteArr(t *syntax.RType) bool {
 	return isTextRT(t) || t != nil && t.Kind == syntax.RArr && t.Elem != nil && t.Elem.Name == "u8" && narrowed(t.Elem)
 }
 
+// matchedInPlace reports whether a match on the enum value x reads it
+// where it is. A copy costs more than its bytes: gcc built it with narrow
+// and wide writes and read it back with others, and the processor waited
+// for the writes to land (log[i] passed to a function that matches it took
+// 60% more cycles). An arm reads its payload before its body runs, so the
+// body may change the place.
+func matchedInPlace(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.VarE:
+		return x.Ctor == nil && x.Fn == "" && x.LenOf == ""
+	case *syntax.FieldE:
+		return matchedInPlace(x.X)
+	case *syntax.IndexE:
+		n := 0
+		return matchedInPlace(x.Arr) && quick(x.Idx, &n)
+	}
+	return false
+}
+
 // match switches on the tag; the checker proved that the listed arms
 // cover every value that can reach this point.
 func (g *gen) match(e *syntax.MatchE) string {
@@ -1657,12 +1676,16 @@ func (g *gen) match(e *syntax.MatchE) string {
 	scrut := fmt.Sprintf("m_%d", n)
 	res := fmt.Sprintf("r_%d", n)
 	var b strings.Builder
-	dot := "."
+	dot, ct, val := ".", g.ctype(e.Scrut.Info().RT), ""
 	if rt := e.Scrut.Info().RT; rt.Kind == syntax.REnum && g.boxed[rt.Name] {
 		dot = "->"
+	} else if matchedInPlace(e.Scrut) {
+		dot, ct, val = "->", ct+" *", "&("+g.lvalue(e.Scrut)+")"
 	}
-	fmt.Fprintf(&b, "({ %s %s = %s; %s %s; switch (%s%stag) { ",
-		g.ctype(e.Scrut.Info().RT), scrut, g.expr(e.Scrut), g.ctype(e.RT), res, scrut, dot)
+	if val == "" {
+		val = g.expr(e.Scrut)
+	}
+	fmt.Fprintf(&b, "({ %s %s = %s; %s %s; switch (%s%stag) { ", ct, scrut, val, g.ctype(e.RT), res, scrut, dot)
 	wildcard, cut := false, g.cutArms(e) // leaf.go
 	for _, arm := range e.Arms {
 		if _, ok := g.bound[arm.Body]; ok && cut != "" {
