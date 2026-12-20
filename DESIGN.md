@@ -3254,7 +3254,7 @@ vectorization, but its loop interchange made a repeated array update
 so `tygin` asks the compiler for its predefined macros to tell them
 apart.
 
-**Layout and calls.** Eight choices were measured on the programs of the
+**Layout and calls.** Nine choices were measured on the programs of the
 Goose suite (trees, arenas, interpreters):
 
 - The node of a linear enum is a union of its variants' structs, each
@@ -3269,9 +3269,15 @@ Goose suite (trees, arenas, interpreters):
   `break` or `?` there would leak the node.
 - An array struct has three words, which the calling conventions pass in
   memory. A function that borrows arrays takes them as two words in
-  registers (`tlv_f`, with an inline `f` around it). Only for clang and
-  for functions with leaf calls: elsewhere gcc splits such arguments by
-  itself, and the wrapper made its inlining worse.
+  registers (`tlv_f` in `cgen/view.go`, with an inline `f` around it). With
+  gcc only for functions with leaf calls, large records or a loop over two
+  borrowed things: elsewhere gcc splits such arguments by itself, and the
+  wrapper made its inlining worse.
+- The pointers of `tlv_f` are `restrict`. The checker makes that true: a
+  call may not lend overlapping places if the callee may write one, nor
+  move and lend the same one. gcc -O2 vectorizes a loop from one array to
+  another only with it: a 3x3 blur of bytes took a quarter of the cycles.
+  A change that lets two parameters reach one array must drop it.
 - A recursive function that takes an array and gives it back, as one that
   builds a tree in an arena does, gets its three words in registers, and
   gives back the first number of its result in one and the rest through

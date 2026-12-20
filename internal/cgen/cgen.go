@@ -502,105 +502,6 @@ func (g *gen) header(d *syntax.FnDecl) string {
 	return fmt.Sprintf("static %s %s(%s)", g.retType(d), cname(d), strings.Join(ps, ", "))
 }
 
-// Borrowed arrays as arguments. An array is a struct of three words
-// (length, data, room), which the calling conventions of x86-64 and arm64
-// pass in memory: each call of a recursive function that borrows one
-// would copy it. The callee never grows a borrowed array, so it needs two
-// words, and those go in registers. A function f that borrows arrays is
-// compiled as tlv_f, which takes a tl_view_T for each; f itself is an
-// inline function that calls it, so every caller keeps the types of the
-// source. Only for clang, or if f has leaf calls (leaf.go) or takes large
-// records (bigrec.go): gcc splits
-// such arguments of a static function by itself (-fipa-sra), and the
-// wrapper changed what it inlines for the worse (16% on a recursive
-// walk); but it does not split them where leaf calls are inlined. (A
-// text has two words anyway.)
-
-// viewRT is the runtime type of the array a parameter of type t borrows,
-// or nil when t is something else.
-func (g *gen) viewRT(t syntax.TypeExpr) *syntax.RType {
-	r, ok := t.(*syntax.TRef)
-	if !ok {
-		return nil
-	}
-	if rt := g.surfRT(r.Inner); rt.Kind == syntax.RArr && rt.Elem.Kind != syntax.RByte {
-		return rt
-	}
-	return nil
-}
-
-// viewed reports whether d is compiled as tlv_d. With -g it is not: the
-// wrapper would be a frame of its own in every backtrace.
-func (g *gen) viewed(d *syntax.FnDecl) bool {
-	if d.Extern || g.debug {
-		return false
-	}
-	for _, p := range d.Params {
-		if g.viewRT(p.Ty) != nil {
-			return true
-		}
-	}
-	return g.bigRecs(d)
-}
-
-// viewBoth reports whether tlv_d is used with gcc too.
-func (g *gen) viewBoth(d *syntax.FnDecl) bool {
-	return g.leaves[d] != nil || g.bigRecs(d)
-}
-
-// viewType is the C type of a view of an array of type rt.
-func (g *gen) viewType(rt *syntax.RType) string {
-	name := "tl_view_" + mangle(rt)[1:]
-	if !g.tuples[name] {
-		g.tuples[name] = true
-		fmt.Fprintf(&g.types, "typedef struct { int64_t len; %s *data; } %s;\n", g.stype(rt.Elem), name)
-	}
-	return name
-}
-
-// viewHeader is header for tlv_d, and the declarations that open its
-// body: the arrays themselves, under the names the body uses.
-func (g *gen) viewHeader(d *syntax.FnDecl) (h, unview string) {
-	var ps []string
-	g.env = nil
-	for i, p := range d.Params {
-		rt := g.surfRT(p.Ty)
-		c := g.param(p.Name, rt)
-		if vt := g.viewRT(p.Ty); vt != nil {
-			ps = append(ps, fmt.Sprintf("%s b%d", g.viewType(vt), i))
-			unview += fmt.Sprintf("\t%s %s = { b%d.len, b%d.data };\n", g.ctype(vt), c, i, i)
-			continue
-		}
-		if g.bigRecs(d) && g.byAddress(d, p.Ty) {
-			ps = append(ps, fmt.Sprintf("const %s *b%d", g.ctype(rt), i))
-			unview += fmt.Sprintf("\t%s %s = *b%d;\n", g.ctype(rt), c, i)
-			continue
-		}
-		ps = append(ps, g.ctype(rt)+" "+c)
-	}
-	return fmt.Sprintf("static %s tlv_%s(%s)", g.retType(d), cname(d), strings.Join(ps, ", ")), unview
-}
-
-// byViews is the prototype of tlv_d and the definition of d that calls it.
-func (g *gen) byViews(d *syntax.FnDecl) string {
-	var ps, full, args []string
-	for i, p := range d.Params {
-		ct := g.ptype(p.Ty)
-		a := fmt.Sprintf("a%d", i)
-		full = append(full, ct+" "+a)
-		if rt := g.viewRT(p.Ty); rt != nil {
-			ct = g.viewType(rt)
-			a = fmt.Sprintf("(%s){ %s.len, %s.data }", ct, a, a)
-		} else if g.bigRecs(d) && g.byAddress(d, p.Ty) {
-			ct, a = "const "+ct+" *", "&"+a
-		}
-		ps = append(ps, ct)
-		args = append(args, a)
-	}
-	return fmt.Sprintf("static %s tlv_%s(%s);\nstatic inline __attribute__((unused, always_inline)) %s %s(%s) { return tlv_%s(%s); }\n",
-		g.retType(d), cname(d), strings.Join(ps, ", "), g.retType(d), cname(d), strings.Join(full, ", "), cname(d), strings.Join(args, ", "))
-}
-
 func cname(d *syntax.FnDecl) string {
 	if d.CName != "" {
 		return cid(d.CName)
@@ -918,7 +819,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 				proto, def := g.flatC(d)
 				g.flats[d] = def
 				g.b.WriteString(proto)
-			} else if g.viewed(d) && (cuts != nil || g.bigRecs(d)) {
+			} else if g.viewed(d) && (cuts != nil || g.viewBoth(d)) {
 				g.b.WriteString(g.byViews(d))
 			} else if g.viewed(d) {
 				fmt.Fprintf(&g.b, "#ifdef __clang__\n%s#else\n%s;\n#endif\n", g.byViews(d), g.header(d))

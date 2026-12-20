@@ -92,15 +92,18 @@ func (g *gen) recSize(rt *syntax.RType) int {
 // directCall is a call of tlv_d in d's own body: no copy of a record that
 // is in a variable already.
 func (g *gen) directCall(d *syntax.FnDecl, args []string) string {
-	out := make([]string, len(args))
+	out, pre := make([]string, len(args)), ""
 	for i, p := range d.Params {
 		a := args[i]
 		switch rt := g.viewRT(p.Ty); {
-		case rt != nil && isCName(a):
-			out[i] = fmt.Sprintf("(%s){ %s.len, %s.data }", g.viewType(rt), a, a)
 		case rt != nil:
-			g.counter++
-			out[i] = fmt.Sprintf("({ %s w_%d = %s; (%s){ w_%d.len, w_%d.data }; })", g.ctype(rt), g.counter, a, g.viewType(rt), g.counter, g.counter)
+			if !isCName(a) {
+				g.counter++
+				w := fmt.Sprintf("w_%d", g.counter)
+				pre += fmt.Sprintf("%s %s = %s; ", g.ctype(rt), w, a)
+				a = w
+			}
+			out[i] = fmt.Sprintf("%s.len, %s.data", a, a)
 		case !g.byAddress(d, p.Ty):
 			out[i] = a
 		case isCName(a):
@@ -109,7 +112,11 @@ func (g *gen) directCall(d *syntax.FnDecl, args []string) string {
 			out[i] = fmt.Sprintf("(%s[1]){ %s }", g.ptype(p.Ty), a)
 		}
 	}
-	return fmt.Sprintf("tlv_%s(%s)", cname(d), strings.Join(out, ", "))
+	call := fmt.Sprintf("tlv_%s(%s)", cname(d), strings.Join(out, ", "))
+	if pre != "" {
+		return "({ " + pre + call + "; })"
+	}
+	return call
 }
 
 // isCName reports whether the C expression s is the name of a variable.

@@ -1,0 +1,105 @@
+// Borrowed arrays as restrict pointers (cgen/view.go): what a function
+// writes through one parameter is never read through another, and arrays
+// that are only read may be the same.
+
+type grid {
+  cells: arr(u8, 64),
+  sums: arr(int, 8),
+  name: text,
+}
+
+impl grid {
+  fn mk() -> grid =
+    grid { cells: arr_new[T = u8](64, 3), sums: arr_new(8, 0), name: text_of("g") }
+}
+
+// Bytes to bytes: gcc -O2 vectorizes this only with restrict.
+checked fn smooth(src: &arr(u8, n), dst: &arr(u8, n)) {
+  for i in 1..n - 1 {
+    dst[i] = (src[i - 1] + src[i] * 2 + src[i + 1]) >> 2;
+  }
+}
+
+// Reads only: the same array may come twice.
+checked fn dot(a: &arr(u8, n), b: &arr(u8, n)) -> int {
+  var s = 0;
+  for i in 0..n {
+    s += a[i] * b[i];
+  }
+  s
+}
+
+// Every store of a byte is to a place that 'g.sums' and 'g.name' are not in.
+checked fn fill(out: &arr(u8, n), g: &grid, t: &text(k), flags: &arr(bool, n)) -> int {
+  var s = 0;
+  for i in 0..n {
+    g.sums[i % 8] = g.sums[i % 8] + g.cells[i];
+    out[i] = g.sums[i % 8] % 251;
+    flags[i] = t[i % k] == g.name[0];
+    s += g.sums[i % 8];
+  }
+  s
+}
+
+// Rows of one array, proved apart.
+fn halves(a: &arr(int, 16)) {
+  shift(a[0..8], a[8..16]);
+  shift(a[8..16], a[0..8]);
+}
+
+checked fn shift(from: &arr(int, n), to: &arr(int, n)) {
+  for i in 0..n {
+    to[i] = to[i] + from[i];
+    from[i] = to[i] - 1;
+  }
+}
+
+// Lends what it was lent, in a recursion with a loop.
+checked fn down(a: &arr(int, n), b: &arr(int, n), depth: nat) -> int {
+  var s = 0;
+  for i in 0..n {
+    b[i] = a[i] + depth;
+    s += b[i];
+  }
+  if depth > 0 {
+    let r = down(b, a, depth - 1);
+    s + r + a[0] + b[0]
+  } else {
+    s
+  }
+}
+
+checked fn main() {
+  let a = arr_new[T = u8](1000, 0);
+  let b = arr_new[T = u8](1000, 0);
+  for i in 0..1000 {
+    a[i] = i * 7 % 256;
+  }
+  for k in 0..3 {
+    smooth(a, b);
+    smooth(b, a);
+  }
+  println(f"{dot(a, a)} {dot(a, b)} {a[500]} {b[999]}");
+  free(a);
+  free(b);
+  let g = mk();
+  let o = arr_new[T = u8](64, 0);
+  let f = arr_new(64, false);
+  let t = text_of("gig");
+  println(fill(o, g, t, f));
+  println(f"{o[63]} {f[62]} {f[61]} {g.sums[7]}");
+  free(g);
+  free(o);
+  free(f);
+  free(t);
+  let x = arr_new(16, 2);
+  halves(x);
+  println(f"{x[0]} {x[7]} {x[8]} {x[15]}");
+  free(x);
+  let y = arr_new(9, 1);
+  let z = arr_new(9, 0);
+  println(down(y, z, 6));
+  println(f"{y[0]} {z[8]}");
+  free(y);
+  free(z);
+}
