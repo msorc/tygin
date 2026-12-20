@@ -2405,7 +2405,9 @@ a new Tygin. The Go code stays stdlib-only; the generated C calls
 OpenSSL through hand-written glue (`cgen/tls.go`), included only in
 programs that use TLS, and the CLI links those with `-lssl -lcrypto`
 when it sees the `TYGIN_TLS` marker (a missing libssl gets a message
-naming the development package). Nothing of OpenSSL is copied into
+naming the development package). On macOS, which has no OpenSSL headers,
+the CLI adds the directories of Homebrew's OpenSSL, since Homebrew leaves
+them out of the compiler's search path. Nothing of OpenSSL is copied into
 Tygin; OpenSSL 3 and later is Apache-2.0 and is linked by the user's
 program, not by Tygin, so the compiler stays MIT. A TLS conn *is* a
 `conn` (its `tl_file` carries an `SSL`), so every conn built-in,

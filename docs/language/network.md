@@ -310,8 +310,9 @@ races timers against data in ninety tasks.
 TLS runs through the system's OpenSSL (1.1.1 or later; `libssl`): a
 program that calls a TLS built-in is linked with `-lssl -lcrypto`, and
 building it needs OpenSSL's development files (`libssl-dev` on
-Debian/Ubuntu, `openssl-devel` on Fedora/RHEL). Nothing of OpenSSL is
-part of Tygin; programs that use no TLS do not touch it.
+Debian/Ubuntu, `openssl-devel` on Fedora/RHEL, `brew install openssl@3`
+on macOS, where `tygin` finds Homebrew's copy by itself). Nothing of
+OpenSSL is part of Tygin; programs that use no TLS do not touch it.
 
 A TLS connection **is a `conn`**: `read_text`, `read_text_within`,
 `read_line_from`, `write_text`, `wait_readable`, `local_port` and

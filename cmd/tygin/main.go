@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -405,6 +406,14 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 	if strings.Contains(csrc, "TYGIN_RUNTIME") || strings.Contains(csrc, "TYGIN_PARALLEL") {
 		args = append(args, "-pthread") // green threads, parallel loops
 	}
+	tls := strings.Contains(csrc, "TYGIN_TLS")
+	brew := ""
+	if tls {
+		brew = brewOpenSSL(runtime.GOOS, runtime.GOARCH, os.Getenv("HOMEBREW_PREFIX"))
+	}
+	if brew != "" {
+		args = append(args, "-I"+filepath.Join(brew, "include"))
+	}
 	args = append(args, "-o", bin, tmp.Name())
 	for _, ln := range links {
 		if ln.IsFile() && ln.Src == "" { // a Src is in csrc already
@@ -419,11 +428,13 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 	if strings.Contains(csrc, "TYGIN_LIBM") {
 		args = append(args, "-lm") // float math built-ins
 	}
-	tls := strings.Contains(csrc, "TYGIN_TLS")
 	if tls {
 		args = append(args, "-lssl", "-lcrypto") // TLS through the system's OpenSSL (cgen/tls.go)
 	}
 	args = append(args, strings.Fields(ldflags)...)
+	if brew != "" { // after the user's flags: their -I and -L come first
+		args = append(args, "-L"+filepath.Join(brew, "lib"))
+	}
 	if _, err := exec.LookPath(cCompiler()); err != nil {
 		return fmt.Errorf("C compiler %q not found: install gcc or clang (Linux: apt install build-essential, dnf install gcc, pacman -S gcc; macOS: xcode-select --install) or set CC", cCompiler())
 	}
@@ -432,7 +443,7 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 	c.Stdout, c.Stderr = os.Stderr, io.MultiWriter(os.Stderr, &out)
 	if err := c.Run(); err != nil {
 		if tls && missingOpenSSL(out.String()) {
-			return fmt.Errorf("TLS needs the OpenSSL development files (libssl-dev on Debian/Ubuntu, openssl-devel on Fedora/RHEL, openssl on Arch/macOS Homebrew): %v", err)
+			return fmt.Errorf("TLS needs the OpenSSL development files (libssl-dev on Debian/Ubuntu, openssl-devel on Fedora/RHEL, openssl on Arch; macOS: brew install openssl@3): %v", err)
 		}
 		if missingSQLite(out.String()) {
 			return fmt.Errorf("std/sqlite needs the SQLite development files (libsqlite3-dev on Debian/Ubuntu, sqlite-devel on Fedora/RHEL, sqlite on Arch; macOS has them): %v", err)
@@ -440,6 +451,30 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 		return fmt.Errorf("C compiler failed: %v", err)
 	}
 	return nil
+}
+
+// brewOpenSSL is the directory of Homebrew's OpenSSL on macOS, or "".
+// macOS has no OpenSSL headers, and Homebrew does not link its own into a
+// directory that the C compiler searches. Without $HOMEBREW_PREFIX only
+// the default prefix for the CPU counts: the other one may hold libraries
+// for the other CPU.
+func brewOpenSSL(goos, goarch, prefix string) string {
+	if goos != "darwin" {
+		return ""
+	}
+	if prefix == "" {
+		prefix = "/usr/local"
+		if goarch == "arm64" {
+			prefix = "/opt/homebrew"
+		}
+	}
+	for _, name := range []string{"openssl@3", "openssl"} {
+		dir := filepath.Join(prefix, "opt", name)
+		if _, err := os.Stat(filepath.Join(dir, "include", "openssl", "ssl.h")); err == nil {
+			return dir
+		}
+	}
+	return ""
 }
 
 // missingOpenSSL tells whether the C compiler's output says that

@@ -32,6 +32,7 @@ jobs:
           scripts/get-z3.sh "$RUNNER_TEMP/z3"
           echo "$RUNNER_TEMP/z3" >> "$GITHUB_PATH"
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y --no-install-recommends libssl-dev libsqlite3-dev; fi
+          if [ "$RUNNER_OS" = macOS ]; then brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3; fi
       - name: Build
         run: go build -o tygin ./cmd/tygin
       - name: go vet
