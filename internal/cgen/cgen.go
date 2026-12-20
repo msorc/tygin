@@ -169,7 +169,8 @@ type gen struct {
 	impure map[*syntax.FnDecl]bool
 	// recursive calls that test for a leaf first (leaf.go)
 	leaves map[*syntax.FnDecl][]syntax.Expr
-	fn     *syntax.FnDecl // the function being compiled
+	fn     *syntax.FnDecl            // the function being compiled
+	flats  map[*syntax.FnDecl]string // functions that pass arrays word by word (flat.go)
 }
 
 // resetMarker is a line that Generate (in debug mode) rewrites to a
@@ -762,7 +763,7 @@ func stdGlue(prog *syntax.Program) string {
 
 func generate1(prog *syntax.Program, root string, debug, tests, bench bool) string {
 	g := &gen{debug: debug, tests: tests, bench: bench, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
-		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}, convs: map[string]string{}, leaves: map[*syntax.FnDecl][]syntax.Expr{}}
+		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}, convs: map[string]string{}, leaves: map[*syntax.FnDecl][]syntax.Expr{}, flats: map[*syntax.FnDecl]string{}}
 	for _, d := range prog.Decls {
 		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
 			g.fdecls[d.Name] = d
@@ -900,7 +901,11 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 				g.b.WriteString(g.externProto(d)) // ffi.go
 			}
 			cuts := g.leafCuts(d) // leaf.go
-			if g.viewed(d) && cuts != nil {
+			if g.flat(d) {        // flat.go
+				proto, def := g.flatC(d)
+				g.flats[d] = def
+				g.b.WriteString(proto)
+			} else if g.viewed(d) && cuts != nil {
 				g.b.WriteString(g.byViews(d))
 			} else if g.viewed(d) {
 				fmt.Fprintf(&g.b, "#ifdef __clang__\n%s#else\n%s;\n#endif\n", g.byViews(d), g.header(d))
@@ -942,7 +947,11 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 			g.counter = 0
 		}
 		open := g.header(d) + " {"
-		if g.viewed(d) {
+		flat := g.flats[d]
+		if flat != "" {
+			open = strings.Replace(open, "static ", "static inline __attribute__((always_inline)) ", 1)
+			open = strings.Replace(open, cname(d)+"(", "tlb_"+cname(d)+"(", 1)
+		} else if g.viewed(d) {
 			g.counter = 0 // the body's names must fit both headers
 			h, unview := g.viewHeader(d)
 			if g.leaves[d] != nil {
@@ -953,6 +962,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 		}
 		body := g.expr(d.Body)
 		fmt.Fprintf(&g.b, "\n%s%s\n\treturn %s;\n}\n", g.line(d.Pos), open, body)
+		g.b.WriteString(flat)
 		if g.debug {
 			g.b.WriteString(resetMarker + "\n")
 		}

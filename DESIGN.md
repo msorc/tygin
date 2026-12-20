@@ -3254,7 +3254,7 @@ vectorization, but its loop interchange made a repeated array update
 so `tygin` asks the compiler for its predefined macros to tell them
 apart.
 
-**Layout and calls.** Six choices were measured on the programs of the
+**Layout and calls.** Seven choices were measured on the programs of the
 Goose suite (trees, arenas, interpreters):
 
 - The node of a linear enum is a union of its variants' structs, each
@@ -3272,6 +3272,13 @@ Goose suite (trees, arenas, interpreters):
   registers (`tlv_f`, with an inline `f` around it). Only for clang and
   for functions with leaf calls: elsewhere gcc splits such arguments by
   itself, and the wrapper made its inlining worse.
+- A recursive function that takes an array and gives it back, as one that
+  builds a tree in an arena does, gets its three words in registers, and
+  gives back the first number of its result in one and the rest through
+  pointers (`tlp_f`, `cgen/flat.go`). In memory they were copied twice per
+  call; building and walking an arena tree took a sixth fewer cycles. A
+  function that may end in a call of itself keeps the plain form, which
+  the C compiler makes a loop.
 - Most calls of a recursion over a tree are for leaves. A function that
   calls itself twice or more, behind a cheap test with a small branch that
   does not recur, makes those calls through `tlq_f` (`cgen/leaf.go`), an

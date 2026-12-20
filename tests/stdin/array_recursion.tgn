@@ -1,0 +1,114 @@
+// Arrays that recursive functions take and give back (cgen/flat.go): each
+// shape of parameters and results arrives whole, growth included.
+
+type node {
+  v: i32,
+  l: u32,
+  r: u32,
+}
+
+impl node {
+  fn mk(v: i32, l: u32, r: u32) -> node = node { v: v, l: l, r: r }
+}
+
+// A number first, then the array.
+checked fn build(pool: arr(node, n), depth: nat, v: int) -> (at: int, q: arr(node, m)) {
+  if depth == 0 {
+    let at = len(pool);
+    (at, arr_push(pool, node.mk(v, 0, 0)))
+  } else {
+    let (l, p1) = build(pool, depth - 1, v * 2);
+    let (r, p2) = build(p1, depth - 1, v * 2 + 1);
+    let at = len(p2);
+    (at, arr_push(p2, node.mk(v, l, r)))
+  }
+}
+
+// Two arrays and a text, the number in the middle, a borrowed array.
+checked fn split(a: arr(int, n), t: text, b: arr(bool, k), w: &arr(int, j), d: nat) -> (arr(int, m), int, arr(bool, g), text) {
+  if d == 0 {
+    let x = w[len(a) % len(w)];
+    (arr_push(a, x), x, arr_push(b, x > 1), append_byte(t, 97 + x))
+  } else {
+    let (a1, x, b1, t1) = split(a, t, b, w, d - 1);
+    let (a2, y, b2, t2) = split(a1, t1, b1, w, d - 1);
+    (a2, x + y, b2, t2)
+  }
+}
+
+// Only the array comes back.
+checked fn walk(a: arr(int, n), d: nat) -> arr(int, m) {
+  if d == 0 {
+    arr_push(a, 1)
+  } else {
+    let b = walk(walk(a, d - 1), d - 1);
+    b[0] = b[0] + d;
+    b
+  }
+}
+
+// Leaves early with '?', the array freed on the way.
+checked fn fill(a: arr(int, n), d: nat, bad: int) -> result[(int, arr(int)), int] {
+  if d == 0 {
+    if len(a) == bad {
+      free(a);
+      Err(bad)
+    } else {
+      Ok((1, arr_push(a, d)))
+    }
+  } else {
+    let (x, b) = fill(a, d - 1, bad)?;
+    let (y, c) = fill(b, d - 1, bad)?;
+    Ok((x + y, c))
+  }
+}
+
+// The recursive call is the last thing it does: it must stay a jump.
+checked fn count(a: arr(int, n), i: int) -> (int, arr(int, m)) {
+  if i == 0 {
+    (a[0], a)
+  } else {
+    a[0] = a[0] + 1;
+    count(a, i - 1)
+  }
+}
+
+checked fn total(p: &arr(node, n), i: int) -> int =
+  if p[i].l == 0 && p[i].r == 0 {
+    p[i].v
+  } else {
+    p[i].v + total(p, p[i].l) + total(p, p[i].r)
+  }
+
+checked fn main() {
+  let (root, q) = build(arr_empty[T = node](0), 9, 1);
+  println(f"{root} {len(q)} {total(q, root)}");
+  free(q);
+  let w = arr_new(3, 1);
+  w[1] = 5;
+  w[2] = 0;
+  let (a, n, b, t) = split(arr_empty[T = int](1), text_of(""), arr_empty[T = bool](1), w, 4);
+  println(f"{n} {len(a)} {a[15]} {len(b)} {b[13]} {t}");
+  free(a);
+  free(b);
+  free(t);
+  free(w);
+  let x = walk(arr_empty[T = int](0), 6);
+  println(f"{len(x)} {x[0]}");
+  free(x);
+  for bad in 99..101 {
+    match fill(arr_empty[T = int](0), if bad == 99 { 7 } else { 5 }, bad) {
+      Ok(r) => {
+        let (s, c) = r;
+        println(f"{s} {len(c)}");
+        free(c);
+      }
+      Err(at) => {
+        println(f"full at {at}");
+      }
+    }
+  }
+  let (k, e) = count(arr_new(1, 0), 60_000_000);
+  println(k);
+  free(e);
+}

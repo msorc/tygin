@@ -181,19 +181,12 @@ func (g *gen) leafHead(d *syntax.FnDecl) (head, call string) {
 // (fib(41) takes 4 million cycles, and 200 million with leaf calls), so
 // there tlq_d only calls d. clang does not: its fib gains a third.
 func (g *gen) scalars(d *syntax.FnDecl) bool {
-	scalar := func(rt *syntax.RType) bool {
-		switch rt.Kind {
-		case syntax.RInt, syntax.RBool, syntax.RU64, syntax.RI128, syntax.RFloat, syntax.RF32:
-			return !rt.Ref
-		}
-		return false
-	}
 	for _, p := range d.Params {
-		if !scalar(g.surfRT(p.Ty)) {
+		if !scalarRT(g.surfRT(p.Ty)) {
 			return false
 		}
 	}
-	return d.Ret != nil && len(d.Ret.Tys) == 1 && scalar(g.surfRT(d.Ret.Tys[0]))
+	return d.Ret != nil && len(d.Ret.Tys) == 1 && scalarRT(g.surfRT(d.Ret.Tys[0]))
 }
 
 // leafFn is the definition of tlq_d.
