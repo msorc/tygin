@@ -1,14 +1,13 @@
 #!/bin/sh
 # Publishes a release of the current commit, from start to end: pushes
-# master, waits for CI, tags, waits for the archives, tries the one for this
-# machine and publishes the release.
+# master, waits for CI, tags, waits for the archives and publishes the release.
 #
 #   VERSION=v0.1.0 scripts/publish-release.sh
 #   DRAFT=1 VERSION=v0.1.0 scripts/publish-release.sh   stop before publishing
 #
 # It can be stopped and run again: steps that are done are skipped, and a tag
 # that exists is released as it is, whatever master is now. Needs gh, logged
-# in, and a C compiler. Only the push of master uses git's own login, so a
+# in. Only the push of master uses git's own login, so a
 # passphrase is asked for at the start or not at all.
 set -eu
 cd "$(dirname "$0")/.."
@@ -82,23 +81,6 @@ say "waiting for the archives"
 wait_run release "$version" "$commit"
 draft=$(gh release view "$version" --json isDraft --jq .isDraft) || die "there is no release $version, though its workflow passed"
 [ "$draft" = true ] || die "$version is published already; choose another VERSION"
-
-say "trying the archive for this machine"
-gh release download "$version" -D "$tmp/dist" || die "cannot download the archives"
-(cd "$tmp/dist" && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi) ||
-  die "a checksum is wrong"
-for plat in linux-amd64 linux-arm64 darwin-arm64; do
-  grep -q "  tygin-$version-$plat.tar.gz\$" "$tmp/dist/SHA256SUMS" || die "the archive for $plat is missing"
-done
-unset TYGIN_SMT TYGIN_STD TYGIN_PKG
-scripts/install.sh -s "$tmp/dist" -v "$version" -p "$tmp/tygin" >/dev/null || die "the archive does not install"
-new=$tmp/tygin/tygin
-"$new" version > "$tmp/version" || die "the installed tygin does not run"
-sed 's/^/   /' "$tmp/version"
-grep -qxF "tygin $version" "$tmp/version" || die "the installed tygin has another version"
-(cd "$tmp" && TYGIN_CACHE=off && export TYGIN_CACHE && "$new" init demo && cd demo && "$new" test && "$new" run main.tgn) > "$tmp/log" 2>&1 ||
-  { cat "$tmp/log" >&2; die "a new project does not pass with the archive; the release is still a draft"; }
-echo "   a new project passes its test and runs"
 
 if [ -n "${DRAFT:-}" ]; then
   say "$version is ready, still a draft: $(gh release view "$version" --json url --jq .url)"

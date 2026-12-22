@@ -34,7 +34,7 @@ says when this is needed.
 `make release` builds the archives into `dist/` (the same commit gives the
 same bytes). `make publish-release VERSION=v0.1.0` publishes one:
 it pushes `master`, waits for CI, tags the commit, waits for the archives that
-GitHub builds, tries the one for this machine and publishes the release. It can
+GitHub builds and publishes the release. It can
 be stopped and run again; with `DRAFT=1` it stops before publishing.
 
 ## Building from source

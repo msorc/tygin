@@ -43,7 +43,7 @@ site-serve: ## Generate the site and serve it: make site-serve ADDR=:8080
 release: ## Build release archives into dist/ (linux amd64/arm64, darwin arm64; needs network the first time)
 	scripts/release.sh
 
-publish-release: ## Push master, wait for CI, tag, try the archives, publish: make publish-release VERSION=v0.1.0 [DRAFT=1]
+publish-release: ## Push master, wait for CI, tag, wait for the archives, publish: make publish-release VERSION=v0.1.0 [DRAFT=1]
 	@VERSION=$(VERSION) DRAFT=$(DRAFT) scripts/publish-release.sh
 
 clean: ## Remove the built binary and the generated site
