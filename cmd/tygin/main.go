@@ -23,7 +23,7 @@ import (
 	"github.com/msorc/tygin/internal/syntax"
 )
 
-const usage = `tygin — the Tygin compiler
+const usageText = `tygin %s — the Tygin compiler
 
 usage:
   tygin init   [-name NAME] [-skill] [DIR]  start a project: tygin.pkg, main.tgn with a
@@ -47,7 +47,7 @@ usage:
   tygin lsp                        language server on stdin/stdout
   tygin pkg    get|tidy|verify    versioned packages (tygin.pkg, tygin.lock;
                                    'tygin pkg' for details)
-  tygin version                    tygin's version, the solver's, and the solver version tested
+  tygin version | -v | --version   tygin's version, the solver's, and the solver version tested
 
 environment:
   TYGIN_SMT   SMT solver binary (default: z3 next to tygin, else on PATH)
@@ -73,6 +73,8 @@ flags (before or after FILE):
   --no-color  plain diagnostics
 `
 
+func printUsage(w io.Writer) { fmt.Fprintf(w, usageText, tyginVersion()) }
+
 func main() {
 	if len(os.Args) >= 2 {
 		switch os.Args[1] {
@@ -88,6 +90,11 @@ func main() {
 			os.Exit(runPkg(os.Args[2:]))
 		case "doc":
 			os.Exit(runDoc(os.Args[2:], os.Stdout, os.Stderr)) // doc.go
+		case "-v":
+			if len(os.Args) > 2 {
+				break // the flag of check, test and bench needs its command
+			}
+			os.Exit(runVersion(os.Stdout))
 		case "version", "-version", "--version":
 			os.Exit(runVersion(os.Stdout)) // stability.go
 		case "lsp":
@@ -104,14 +111,14 @@ func main() {
 		}
 	}
 	if len(os.Args) < 2 || len(os.Args) < 3 && os.Args[1] != "check" && os.Args[1] != "test" {
-		fmt.Fprint(os.Stderr, usage)
+		printUsage(os.Stderr)
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
 	switch cmd {
 	case "check", "emit-c", "build", "run", "test", "bench":
 	default:
-		fmt.Fprint(os.Stderr, usage)
+		printUsage(os.Stderr)
 		os.Exit(2)
 	}
 	fset := flag.NewFlagSet(cmd, flag.ExitOnError)
@@ -156,7 +163,7 @@ func main() {
 	}
 	if len(files) != 1 && !several {
 		fmt.Fprintf(os.Stderr, "tygin %s: expected one FILE.tgn, got %d: %s\n\n", cmd, len(files), strings.Join(files, " "))
-		fmt.Fprint(os.Stderr, usage)
+		printUsage(os.Stderr)
 		os.Exit(2)
 	}
 	color := !*noColor && isTerminal()

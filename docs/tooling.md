@@ -933,7 +933,7 @@ comparable), so judge the slow list by ratios.
 
 ### Stability policy
 
-- `tygin version` prints tygin's revision, the solver it found (`z3
+- `tygin version` (or `-v`, `--version`) prints tygin's version, the solver it found (`z3
   --version`) and the solver version the repository is tested with;
   `tygin check -v FILE` prints the same on stderr (and, per loop, the
   invariants it [inferred](language/loops.md#what-you-need-not-write)). With a different

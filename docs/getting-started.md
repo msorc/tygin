@@ -32,9 +32,10 @@ one (`pip install z3-solver`) and set `TYGIN_SMT` to its path; `install.sh`
 says when this is needed.
 
 `make release` builds the archives into `dist/` (the same commit gives the
-same bytes). `make release-tag VERSION=v0.1.0` publishes a version: it tags
-`master` once CI has passed for it and pushes the tag, from which GitHub builds
-a draft release.
+same bytes). `make publish-release VERSION=v0.1.0` publishes one:
+it pushes `master`, waits for CI, tags the commit, waits for the archives that
+GitHub builds, tries the one for this machine and publishes the release. It can
+be stopped and run again; with `DRAFT=1` it stops before publishing.
 
 ## Building from source
 

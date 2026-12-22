@@ -32,19 +32,35 @@ const (
 // version is stamped by the release build (-ldflags "-X main.version=...").
 var version string
 
-// runVersion prints tygin's version and its solver's ('tygin version').
-func runVersion(w io.Writer) int {
-	rev := "devel"
+// tyginVersion names this build: the release that the build stamped or that
+// 'go install MODULE@VERSION' took, else "devel" with the commit if known.
+func tyginVersion() string {
 	if version != "" {
-		rev = version
-	} else if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, s := range bi.Settings {
-			if s.Key == "vcs.revision" && len(s.Value) >= 12 {
-				rev = "devel " + s.Value[:12]
-			}
+		return version
+	}
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "devel"
+	}
+	return buildVersion(bi)
+}
+
+func buildVersion(bi *debug.BuildInfo) string {
+	for _, s := range bi.Settings {
+		if s.Key == "vcs.revision" && len(s.Value) >= 12 {
+			return "devel " + s.Value[:12]
 		}
 	}
-	fmt.Fprintf(w, "tygin %s\n", rev)
+	// Without a repository the module version is that of the module cache.
+	if v := bi.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	return "devel"
+}
+
+// runVersion prints tygin's version and its solver's ('tygin version').
+func runVersion(w io.Writer) int {
+	fmt.Fprintf(w, "tygin %s\n", tyginVersion())
 	solver, err := static.NewSolver()
 	if err != nil {
 		fmt.Fprintf(w, "solver: %v\n", err)
