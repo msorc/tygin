@@ -67,6 +67,11 @@ mkdir -p "$prefix"
 tar -xzf "$tmp/$name" -C "$prefix" --strip-components=1
 echo "installed to $prefix"
 "$prefix/tygin" version 2>&1 | sed -n 1p || true
+if ! err=$("$prefix/z3" --version 2>&1 >/dev/null); then
+  echo "Note: the z3 of this archive does not run here:" >&2
+  echo "$err" | sed -n '1s/^/  /p' >&2
+  echo "Install another (pip install z3-solver) and set TYGIN_SMT to its path." >&2
+fi
 echo
 echo "Add tygin to your PATH, for example in your shell profile:"
 echo "  export PATH=\"$prefix:\$PATH\""

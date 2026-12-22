@@ -4,6 +4,10 @@ _Written at `a615524` on 2026-12-18. Merges CLAUDE_LLM_ANAL.md ("CLAUDE")
 and ASTRA_ANAL.md ("ASTRA"), after checking their claims against the
 compiler. Approved on 2026-12-18; ROADMAP.md lists what is still open._
 
+_On 2026-12-22 all numbered sections had landed except the first release (4.4)
+and its tag. The probes and counts below are those of `a615524`. The experiments
+under "Later" are not started._
+
 ## Summary
 
 Both documents agree that the type system is ahead of everything around it,

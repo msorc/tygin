@@ -9,6 +9,9 @@ compilation to C. This archive holds:
                finds by itself because it sits beside the tygin binary
   LICENSE      tygin's licence (MIT)
 
+On Linux z3 needs glibc 2.26 or newer on amd64 and 2.38 on arm64. On an older
+system, install another z3 (pip install z3-solver) and set TYGIN_SMT to it.
+
 You also need a C compiler (gcc or clang):
 
   Debian/Ubuntu  apt install build-essential

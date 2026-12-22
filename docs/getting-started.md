@@ -26,6 +26,11 @@ export PATH="$HOME/.tygin:$PATH"
 tygin version
 ```
 
+The `z3` in the archive needs glibc 2.26 or newer on `linux-amd64` and 2.38 on
+`linux-arm64` (Ubuntu 24.04, Debian 13). On an older system install another
+one (`pip install z3-solver`) and set `TYGIN_SMT` to its path; `install.sh`
+says when this is needed.
+
 `make release` builds the archives into `dist/` (the same commit gives the
 same bytes).
 
