@@ -32,8 +32,8 @@ const (
 // version is stamped by the release build (-ldflags "-X main.version=...").
 var version string
 
-// tyginVersion names this build: the release that the build stamped or that
-// 'go install MODULE@VERSION' took, else "devel" with the commit if known.
+// tyginVersion names this build: the release that the build stamped, else
+// the version that the go command recorded, else "devel".
 func tyginVersion() string {
 	if version != "" {
 		return version
@@ -45,15 +45,18 @@ func tyginVersion() string {
 	return buildVersion(bi)
 }
 
+// buildVersion is the module's version. In a checkout the go command takes it
+// from git: the tag of the commit (v0.1.1), or after a tag a version with the
+// time and the commit (v0.1.2-0.20261223080000-42b3dffb3169); "+dirty" says
+// that there were changed or untracked files.
 func buildVersion(bi *debug.BuildInfo) string {
+	if v := bi.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
 	for _, s := range bi.Settings {
 		if s.Key == "vcs.revision" && len(s.Value) >= 12 {
 			return "devel " + s.Value[:12]
 		}
-	}
-	// Without a repository the module version is that of the module cache.
-	if v := bi.Main.Version; v != "" && v != "(devel)" {
-		return v
 	}
 	return "devel"
 }

@@ -13,7 +13,9 @@ func TestBuildVersion(t *testing.T) {
 		settings     []debug.BuildSetting
 		want         string
 	}{
-		{"checkout", "v0.1.1-0.20261222144248-1a0f9316cb6a", commit, "devel 1a0f9316cb6a"},
+		{"checkout of a tag", "v0.1.1+dirty", commit, "v0.1.1+dirty"},
+		{"checkout after a tag", "v0.1.2-0.20261222144248-1a0f9316cb6a", commit, "v0.1.2-0.20261222144248-1a0f9316cb6a"},
+		{"commit only", "(devel)", commit, "devel 1a0f9316cb6a"},
 		{"go install", "v0.1.0", nil, "v0.1.0"},
 		{"no repository", "(devel)", nil, "devel"},
 		{"nothing known", "", nil, "devel"},

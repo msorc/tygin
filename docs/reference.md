@@ -590,7 +590,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | `tygin check [-json] [FILE...]` | verify the files, or without one the package (a file without `fn main` is checked as a library); exit 1 if any fails; `-json` prints one object per diagnostic and a summary ([Tooling](tooling.md#checking)); `-v` prints the solver's version and the [invariants it inferred](language/loops.md#what-you-need-not-write) for each loop |
 | `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones; the errors of a plain check are shown too (exit 1) ([Tooling](tooling.md#proof-stability)) |
 | `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`, `todo`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
-| `tygin version`, `-v`, `--version` | tygin's version (`devel` and the commit if it is not a release), the solver's version and the version tested |
+| `tygin version`, `-v`, `--version` | tygin's version (built from a checkout: that of the commit's tag, or one with the commit in it), the solver's version and the version tested |
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
 | `tygin build FILE.tgn [-o OUT]` | verify and build a binary |
 | `tygin emit-c FILE.tgn` | print the generated C |
