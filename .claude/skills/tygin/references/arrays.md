@@ -31,9 +31,13 @@
   of rows: `g[i][j] = v` then
   `g[i][j] == v`, `ensures forall i, j :: 0 <= i && i < h && 0 <= j && j
   < w ==> g[i][j] == 0`, `old(g)[i][j]`, `spec fn rect(g: arr(arr(int)),
-  h: int, w: int) -> bool`. Like a plain array, a loop or a callee that
-  writes into rows forgets their contents (not lengths) except what its
-  invariant or `ensures` states; `f(g[i])` changes only row `i`. Rows of
+  h: int, w: int) -> bool`. A loop or a callee that writes into rows
+  forgets the contents (not the lengths) of the rows it writes, except what
+  its invariant or `ensures` states. The others are kept, do not restate them,
+  when every write is to `g[i]` with `i` the `for` counter (rows not come to
+  yet), a literal, or a name that the loop or the function does not assign (for
+  a caller: a parameter). With `g[i + 1]`, `g[p[i]]` or a moving `var` state
+  what has not changed. `f(g[i])` changes only row `i`. Rows of
   strs and payload enums are unknown at each read (lend the
   row to a `&` param). In `arr(arr(arr(T)))` a loop that writes keeps only the
   outer lengths: put `len(g[i][j])` in its invariant. `vec[arr(int)]` works
@@ -70,8 +74,8 @@ the same behind its functions. Elements are read in place and moved out
 only by `replace`/`arr_pop`/`vec_pop`. Contracts name `a[k].price`,
 `len(a[k].name)`, `a[k].hours[d]`, `a[k].st.code` and whole elements in `same_value(a[k],
 old(a)[k])`, and a test of `len(a[k].hours)` holds for the next read. A loop or a callee
-forgets only the fields it writes (of all elements): do not restate the others
-in invariants or `ensures`. A field without a static value (a `str`, an
+forgets only the fields it writes, of the elements it writes (as for rows,
+above): do not restate the others in invariants or `ensures`. A field without a static value (a `str`, an
 `option[text]`) is unknown itself and makes `same_value` of whole elements an
 error. In generic code it is about the other fields: they are known after
 `vec_push(v, x)`, as after `arr_push(a, x)`.

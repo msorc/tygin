@@ -1,0 +1,29 @@
+// expect: cannot prove: a[0].w == 9
+// A caller keeps the elements but the one the parameter names. In 'any' the
+// name 'i' comes to stand for something else, so it may write each of them.
+type rec {
+  id: int,
+  w: int,
+}
+
+fn one(a: &arr(rec, n), i: int)
+  requires 0 <= i && i < n
+{
+  a[i].w = 1;
+}
+
+fn any(a: &arr(rec, n), i: int)
+  requires 0 <= i && i < n
+{
+  let i = i / 2;
+  a[i].w = 1;
+}
+
+fn f(a: &arr(rec, n))
+  requires n > 5 && a[0].w == 9
+{
+  one(a, 3);
+  assert a[0].w == 9;
+  any(a, 1);
+  assert a[0].w == 9;
+}

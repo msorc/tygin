@@ -1,0 +1,12 @@
+// expect: cannot prove: g[5][0] == 7
+// The index 'i + 1' moves and is not the counter: any row may have changed.
+fn f(g: &arr(arr(int), n))
+  requires n > 5 && len(g[5]) > 0 && g[5][0] == 7
+{
+  for i in 0..5 {
+    if len(g[i + 1]) > 0 {
+      g[i + 1][0] = 1;
+    }
+  }
+  assert g[5][0] == 7;
+}

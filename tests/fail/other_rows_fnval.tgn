@@ -1,0 +1,15 @@
+// expect: cannot prove: g[3][0] == 7
+// What a function value writes is not known.
+fn f(g: &arr(arr(int), n), h: fn(&arr(arr(int), n)) -> unit)
+  requires n > 5 && len(g[0]) > 0 && len(g[3]) > 0 && g[3][0] == 7
+{
+  for i in 0..2 {
+    if len(g[0]) > 0 {
+      g[0][0] = 1;
+    }
+    h(g);
+  }
+  if len(g[3]) > 0 {
+    assert g[3][0] == 7;
+  }
+}

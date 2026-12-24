@@ -35,6 +35,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `operators.go` | Operators on extern structs: the `operator` lines, the function for the operands' types, generic functions matched at the use, the call an operator stands for (`BinE.Call`), and the recursion an operator would hide |
 | | `real.go` | `real(x)` and the proof-only type `real`: exact values of ints and floats, their operators and errors (the terms are in `internal/static/real.go`) |
 | | `fieldpaths.go` | Which fields of a `&` record, and of the elements of its arrays, a function or a loop may write, so that the others are kept |
+| | `keptelems.go` | Which elements of an array of rows or records a loop or a function may write (by the index: the counter, a parameter, a fixed one), so that the others are kept |
 | | `structarr.go` | Elements of arrays of extern structs and of records: the struct's sort, which values it determines (`partsKnown`), `a[k].x` in contracts, writes through an element, a whole struct in `same_value` (the solver side is `internal/static/struct.go`) |
 | | `freenames.go` | The names a closure body takes from around it, with those it assigns: what the closure captures, before its body is checked |
 | | `loopinfer.go`, `loopcand.go` | Inferred loop invariants: `checkDecl` checks a declaration, and again with candidates if a proof after a loop head failed (`declPass` is one such pass); `loopcand.go` makes the candidates of a loop and reads off the body what one iteration can add to a var (`stepOf`) |

@@ -584,10 +584,10 @@ fn main() {}
 - Writes in place, calls (`f(book[i])`), `replace`, `arr_push` and `arr_pop`
   are followed. A loop or a callee that writes elements forgets the fields
   that it writes, in every element, except what its invariant or `ensures`
-  says. The others are kept without being told: after `for i in 0..n { a[i].w
+  says. The other fields are kept without being told: after `for i in 0..n { a[i].w
   = 0; }` each `a[k].id` and `len(a[k].name)` is as before. A write into an
-  array in an element (`a[i].hours[d] = h`) keeps its length. What puts other
-  elements there (`replace`, `arr_push`) keeps nothing.
+  array in an element (`a[i].hours[d] = h`) keeps its length. The elements that
+  the code [does not come to](#which-rows-a-loop-changes) keep everything.
 - The same holds in a `vec[order]` (`v.data[k].price`) and for an array in a
   field of a record.
 - In a contract, a whole element stands only in `same_value(a[k], b[k])`;
@@ -684,9 +684,9 @@ fn main() {
   do `replace(g[i], j, v)` and a call that lends the row to a writing
   `&` parameter (`scale(g[i], 3)`: row `i` gets what the callee's
   `ensures` say, every other row stays). Such a write never changes a
-  length, so a loop that only writes into rows keeps every `len(g[i])`
-  (and forgets the contents its invariant does not state), and so does
-  a caller of a function that does.
+  length, so a loop that only writes into rows keeps every `len(g[i])`,
+  and so does a caller of a function that does. What they keep of the
+  contents is [below](#which-rows-a-loop-changes).
 - `replace(g, i, r)` stores `r` (its length and tracked contents) at
   `i` and gives back the old row; a function that replaces rows of a
   `&` parameter tells its caller nothing about the new lengths unless
@@ -783,11 +783,66 @@ fn main() {
 }
 ```
 
-A write into a row is a write of the array of rows: a loop that writes
-into rows forgets their contents (not their lengths) except what its
-invariant says, and so does a caller of a function that writes into the
-rows of a `&` parameter, except what its `ensures` says. Where rows hold
-rows, only the outer lengths are kept: state `len(g[i][j])` too.
+### Which rows a loop changes
+
+A loop forgets the contents of the rows that it writes (not their lengths)
+except what its invariant says, and a caller those that the function writes,
+except what its `ensures` says. The other rows stay as they were, without
+being told:
+
+```tygin
+// Only row r changes, and the caller knows it.
+fn clear_row(g: &arr(arr(int), h), r: int)
+  requires 0 <= r && r < h
+  ensures forall j :: 0 <= j && j < len(g[r]) ==> g[r][j] == 0
+{
+  for j in 0..len(g[r])
+    invariant forall k :: 0 <= k && k < j ==> g[r][k] == 0
+  {
+    g[r][j] = 0;  // the other rows are kept
+  }
+}
+
+// Row 0 is a header.
+fn clear_body(g: &arr(arr(int), h))
+  requires h > 0 && len(g[0]) > 0
+  ensures g[0][0] == old(g)[0][0]
+  ensures forall i, j :: 1 <= i && i < h && 0 <= j && j < len(g[i]) ==> g[i][j] == 0
+{
+  for i in 1..h
+    invariant forall k, j :: 1 <= k && k < i && 0 <= j && j < len(g[k]) ==> g[k][j] == 0
+  {
+    clear_row(g, i);  // has changed the rows from 1 to i - 1, not yet the rest
+  }
+}
+
+fn main() {
+  let g = arr_empty[T = arr(int)](2);
+  let g = arr_push(g, arr_new(3, 5));
+  let g = arr_push(g, arr_new(3, 6));
+  clear_body(g);
+  assert g[0][0] == 5 && g[1][2] == 0;
+  println(g[0][0] + g[1][2]);  // 5
+  free(g);
+}
+```
+
+The checker sees which rows are written when the index of every write
+`g[i][..]`, `f(g[i])` and `replace(g, i, r)` is
+
+- the counter of the `for` itself: at the start of an iteration only the rows
+  that it has passed have changed (also with `rev` and `step`);
+- or the same through the whole loop: a literal, a name that the loop does not
+  assign, or a sum or difference of these;
+- in a function, for its callers: a literal or a parameter that is not
+  reassigned.
+
+With any other index (`g[i + 1]`, `g[order[i]]`, a `var` that moves) every row
+may have changed: say in the invariant what has not. Arrays of records are the
+same, `a[i].w = 0` leaves the elements that `i` has not come to. An array of
+plain values (`arr(int)`) is not: a loop that writes it keeps what its
+invariant says. Where rows hold rows, a loop forgets the inner lengths of the
+rows that it writes: state `len(g[i][j])` too.
 
 ### Rows of linear values
 

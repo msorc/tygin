@@ -1,0 +1,13 @@
+// expect: cannot prove: g[1][0] == 7
+// A loop keeps the rows that its counter has not come to, not those it passed.
+fn f(g: &arr(arr(int), n))
+  requires n > 5 && len(g[1]) > 0 && g[1][0] == 7 && len(g[4]) > 0 && g[4][0] == 7
+{
+  for i in 0..3 {
+    if len(g[i]) > 0 {
+      g[i][0] = 1;
+    }
+  }
+  assert g[4][0] == 7;
+  assert g[1][0] == 7;
+}

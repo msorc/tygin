@@ -1,0 +1,13 @@
+// expect: cannot prove: g[0][0] == 7
+// Backwards, the rows from the counter up to the start have changed.
+fn f(g: &arr(arr(int), n))
+  requires n > 5 && len(g[0]) > 0 && g[0][0] == 7 && len(g[3]) > 0 && g[3][0] == 7
+{
+  for i in 0..3 rev {
+    if len(g[i]) > 0 {
+      g[i][0] = 1;
+    }
+  }
+  assert g[3][0] == 7;
+  assert g[0][0] == 7;
+}

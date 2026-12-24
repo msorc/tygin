@@ -475,7 +475,8 @@ plumbing of its own everywhere contents go, which is what the single term
 avoids. Rows of rows need nothing more: a write into `g[i][j]` is a write
 of the row `g[i]`, one level at a time (`storeIntoRow`). The frame that
 keeps lengths speaks of the outer rows only, so a loop that writes three
-deep must state the inner lengths.
+deep must state the inner lengths. The rows that it does not write are kept
+whole ("Which elements a loop or a call changes", below).
 
 The solver handles the nested sort well. Measured before the
 implementation with hand-encoded obligations (Z3 4.16, best of 5, 7 ms
@@ -2876,6 +2877,27 @@ function value) keeps nothing. The terms are never the same afterwards, as they
 are for a slot not written, so the check that the write analysis missed
 nothing is a proof here (`fieldsKept`), at the end of the loop body and of the
 function.
+
+**Which elements a loop or a call changes** (`check/keptelems.go`). In an
+array of rows or of records, an inner loop over `g[i][j]` used to make every
+other row unknown, so each level of a nest restated what the levels around it
+had done. Now the analysis collects the index of each write too, the one
+nearest to the variable, and where all of them are known at the loop head the
+rest is a fact, `forall k {new[k]} :: 0 <= k < n && !written(k) ==> new[k] ==
+old[k]`. `written(k)` is `k == t` for an index `t` that no iteration changes,
+and `lo <= k < i` for the counter: what the loop has passed. A step counts the
+elements between too, which costs nothing in practice and needs no `%`. For
+callers an index is a parameter that the body never rebinds, or a literal;
+summaries go through calls to a fixed point like the paths. Any other index
+gives no fact at all, never a wrong one, and `elemsKept` proves the fact at the
+end of the iteration and of the function, as `fieldsKept` does.
+
+The trigger is the new array's element: a proof asks about the array as it is
+now, and the solver's own choice, which also took the old one, made
+`examples/particles.tgn` half as slow again. Arrays of plain values are left
+out. They were tried: every loop that fills an `arr(int)` got the fact, few
+needed it, and an invariant of `std/grid3f` that takes the solver no time ran
+into its limit (5 s to 20 s for the file).
 
 **Arrays of structs.** An element of an `arr(vec3, n)` is one value of a
 solver datatype made per struct, flat: a constructor and a selector for

@@ -1669,6 +1669,10 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 		if isView {
 			arg = view.base
 		}
+		stat := m
+		if isView {
+			stat = nil
+		}
 		post := func(now static.Term) {
 			if isView {
 				now = static.Seg(now, view.lo, view.hi)
@@ -1685,7 +1689,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				if isView {
 					fs.outside(view, nv, cells, n)
 				}
-				fs.keepWritten(nv, cells, n, callee, i, "")
+				fs.keepWritten(nv, cells, n, callee, i, "", stat)
 				return static.Row(nv, n)
 			}, keep)
 			redoAll(rp, arg.Info().Pos)
@@ -1734,7 +1738,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			}
 			if a, ok := b.ty.(TyArr); ok && len(parts) == 0 {
 				fs.c.markElems(nv, a.Elem)
-				fs.keepWritten(nv, a.Data, a.Len, callee, i, "")
+				fs.keepWritten(nv, a.Data, a.Len, callee, i, "", stat)
 				if isView && a.Data != nil {
 					fs.outside(view, nv, a.Data, a.Len)
 				}
@@ -1745,7 +1749,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				j, ok := fs.c.recs.at(r.Name).Slots[strings.Join(parts, ".")]
 				if ok {
 					keep(b)
-					fs.keepWritten(nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts), callee, i, "")
+					fs.keepWritten(nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts), callee, i, "", stat)
 					if isView {
 						fs.outside(view, nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts))
 					}
@@ -1816,7 +1820,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 					path = strings.Join(parts, ".") + "." + q
 				}
 				if j, ok := rdef.Slots[path]; ok {
-					fs.keepWritten(nv, rt.Idx[j], fs.c.slotLen(rdef, rt.Idx, strings.Split(path, ".")), callee, i, q)
+					fs.keepWritten(nv, rt.Idx[j], fs.c.slotLen(rdef, rt.Idx, strings.Split(path, ".")), callee, i, q, stat)
 					upd[j] = nv
 				}
 			}

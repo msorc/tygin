@@ -670,7 +670,8 @@ func (fs *fstate) while(s *syntax.WhileS) {
 
 // forCtr is the counter of a 'for' loop: its binding and its range.
 type forCtr struct {
-	b *binding
+	b   *binding
+	rev bool
 	forBounds
 }
 
@@ -718,7 +719,7 @@ func (fs *fstate) forLoop(s *syntax.ForS) {
 	rb := rangeBounds(s.Var, lo, hi, k, k1, s.Rev)
 	b := fs.bind(s.Var, TyInt{Idx: rb.start}, false, s.VarPos)
 	b.counter = true
-	fs.loopStmt(s.Pos, nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
+	fs.loopStmt(s.Pos, nil, nil, s.Invs, nil, s.Body, &forCtr{b: b, rev: s.Rev, forBounds: rb})
 }
 
 // loopStmt checks a loop: a 'while' (cond evaluates its condition test) or a
@@ -783,6 +784,18 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 		iv = fs.fresh(ctr.b.name, static.SInt)
 		ctr.b.ty = TyInt{Idx: iv}
 		fs.assume(ctr.head(iv))
+	}
+	name, passed := "", (func(static.Term) static.Term)(nil)
+	if ctr != nil {
+		name, passed = ctr.b.name, ctr.passed
+	}
+	hits := fs.loopHits(test, body, names, name, passed) // the elements written: the others are kept (keptelems.go)
+	for _, b := range fs.mutables() {
+		if !re[b.name] {
+			for _, t := range fs.elemFacts(entryTy[b], b.ty, hits[b.name]) {
+				fs.assume(t)
+			}
+		}
 	}
 	for _, inv := range invs {
 		fs.sliceBounds(inv) // its slices, after the invariants before it (spec.go)
@@ -859,6 +872,8 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 					"write or assign it directly in the body"+at)
 				if !re[b.name] {
 					fs.fieldsKept(b, entryTy[b], loopTy[b], b.ty, sw.paths[b.name], body.Pos, "the loop body changes '%s' in a way its start does not see",
+						"write it directly in the body"+at)
+					fs.elemsKept(b, entryTy[b], b.ty, hits[b.name], body.Pos, "the loop body changes '%s' in a way its start does not see",
 						"write it directly in the body"+at)
 				}
 			}

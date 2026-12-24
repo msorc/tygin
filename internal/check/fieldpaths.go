@@ -317,10 +317,17 @@ func (c *checker) changedFields(s static.Sort, in []string) []bool {
 
 // keepWritten is what a call leaves of the contents before of an array of n
 // elements at path q of the callee's parameter i, now after: the lengths of
-// rows and the fields of structs that it does not write.
-func (fs *fstate) keepWritten(after, before, n static.Term, callee *Sig, i int, q string) {
+// rows, the fields of structs that it does not write, and the elements that it
+// does not. m is what the statics of the callee stand for, nil if the parameter
+// is a view, whose elements count from another place.
+func (fs *fstate) keepWritten(after, before, n static.Term, callee *Sig, i int, q string, m map[string]static.Term) {
 	if callee.Decl == nil || before == nil || after.Sort() != before.Sort() {
 		return
+	}
+	if m != nil {
+		if t := keepElems(after, before, n, q, fs.c.callHits(callee, i, m)); t != nil {
+			fs.assume(t)
+		}
 	}
 	switch s := after.Sort(); {
 	case s.Is2D():

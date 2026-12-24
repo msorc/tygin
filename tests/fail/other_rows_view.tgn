@@ -1,0 +1,17 @@
+// expect: cannot prove: g[3][0] == 7
+// Through a view the callee's index counts from the start of the view.
+fn one(g: &arr(arr(int), n), i: int)
+  requires 0 <= i && i < n
+{
+  if len(g[i]) > 0 {
+    g[i][0] = 0;
+  }
+}
+
+fn f(g: &arr(arr(int), n))
+  requires n > 5 && len(g[3]) > 0 && g[3][0] == 7 && len(g[1]) > 0 && g[1][0] == 7
+{
+  one(g[2..5], 1);
+  assert g[1][0] == 7;
+  assert g[3][0] == 7;
+}

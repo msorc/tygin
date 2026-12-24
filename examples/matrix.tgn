@@ -94,7 +94,8 @@ fn scale(r: &arr(int, m), k: int)
   }
 }
 
-// old(g)[i][j] is the contents on entry.
+// old(g)[i][j] is the contents on entry. The loops say nothing of the rows that
+// they have not come to, nor the inner loop of the other rows: those are kept.
 fn negate(g: &arr(arr(int), h), w: nat)
   requires rect(g, h, w)
   requires forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> -1000000 <= g[i][j] && g[i][j] <= 1000000
@@ -103,13 +104,10 @@ fn negate(g: &arr(arr(int), h), w: nat)
 {
   for i in 0..h
     invariant forall k, j :: 0 <= k && k < i && 0 <= j && j < w ==> g[k][j] == -old(g)[k][j]
-    invariant forall k, j :: i <= k && k < h && 0 <= j && j < w ==> g[k][j] == old(g)[k][j]
   {
     for j in 0..w
       invariant forall m :: 0 <= m && m < j ==> g[i][m] == -old(g)[i][m]
       invariant forall m :: j <= m && m < w ==> g[i][m] == old(g)[i][m]
-      invariant forall k, m :: 0 <= k && k < i && 0 <= m && m < w ==> g[k][m] == -old(g)[k][m]
-      invariant forall k, m :: i < k && k < h && 0 <= m && m < w ==> g[k][m] == old(g)[k][m]
     {
       g[i][j] = -g[i][j];
     }

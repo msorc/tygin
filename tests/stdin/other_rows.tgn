@@ -1,0 +1,224 @@
+// The rows and records that a loop or a callee does not write are kept, with no
+// invariant and no 'ensures'. Every 'assert' is a proof that a run confirms.
+type rec {
+  id: int,
+  w: int,
+}
+
+impl rec {
+  fn mk(id: int) -> (r: rec)
+    ensures r.id == id && r.w == id
+  = rec { id: id, w: id }
+}
+
+type pair {
+  g: arr(arr(int)),
+  h: arr(arr(int)),
+}
+
+fn grid(v: int) -> (g: arr(arr(int), 6))
+  ensures forall k :: 0 <= k && k < 6 ==> len(g[k]) == 3
+  ensures forall k, j :: 0 <= k && k < 6 && 0 <= j && j < 3 ==> g[k][j] == v
+{
+  var g = arr_empty[T = arr(int)](6);
+  for i in 0..6
+    invariant len(g) == i
+    invariant forall k :: 0 <= k && k < i ==> len(g[k]) == 3
+    invariant forall k, j :: 0 <= k && k < i && 0 <= j && j < 3 ==> g[k][j] == v
+  {
+    g = arr_push(g, arr_new(3, v));
+  }
+  g
+}
+
+fn put(g: &arr(arr(int), n), r: int, v: int)
+  requires 0 <= r && r < n && len(g[r]) > 0
+  ensures g[r][0] == v
+{
+  g[r][0] = v;
+}
+
+// Says which row through another function.
+fn put_last(g: &arr(arr(int), n), last: int)
+  requires 0 <= last && last < n && len(g[last]) > 0
+{
+  put(g, last, 100);
+}
+
+fn first(g: &arr(arr(int), n))
+  requires n > 0 && len(g[0]) > 0
+{
+  put(g, 0, 50);
+}
+
+fn halve(a: &arr(rec, n), i: int)
+  requires 0 <= i && i < n
+{
+  a[i].w = a[i].w / 2;
+}
+
+// The name comes to stand for another row: nothing is said of the others, and
+// nothing wrong.
+fn after(g: &arr(arr(int), n), i: int)
+  requires 0 <= i && i + 1 < n && len(g[i + 1]) > 0
+{
+  let i = i + 1;
+  g[i][0] = 60;
+}
+
+// As a counter that a 'let' hides.
+fn hidden(g: &arr(arr(int), n))
+  requires n > 3 && len(g[3]) > 0
+{
+  for i in 0..2 {
+    let i = 3;
+    g[i][0] = 60;
+  }
+}
+
+fn small(x: int) -> option[int] = if x < 0 { None } else { Some(x) }
+
+// The deferred write runs where the test's '?' returns, in the loop too.
+fn deferred(g: &arr(arr(int), n), x: int) -> option[int]
+  requires n > 1 && len(g[0]) > 0 && 0 <= x && x < 100
+{
+  defer put(g, 0, 70);
+  var i = 0;
+  while small(x - i)? > 2
+    invariant i <= 200
+  {
+    if i == 200 {
+      break;
+    }
+    i = i + 1;
+  }
+  Some(i)
+}
+
+fn renew(g: &arr(arr(int), n))
+  requires n > 0
+{
+  let was = replace(g, 0, arr_new(1, 80));
+  free(was);
+}
+
+// The same with a new row.
+fn renewed(g: &arr(arr(int), n), x: int) -> option[int]
+  requires n > 1 && 0 <= x && x < 100
+{
+  defer renew(g);
+  var i = 0;
+  while small(x - i)? > 2
+    invariant i <= 200
+  {
+    if i == 200 {
+      break;
+    }
+    i = i + 1;
+  }
+  Some(i)
+}
+
+fn tests() {
+  let g = grid(7);
+  deferred(g, 5);
+  assert g[1][0] == 7 && g[5][2] == 7;
+  for i in 0..2 {
+    put(g, i, 3);
+    zero(g[4]);
+  }
+  assert g[2][0] == 7 && g[5][0] == 7;
+  after(g, 0);
+  hidden(g);
+  println(f"{g[0][0]} {g[2][0]} {g[3][0]} {g[5][0]}");
+  let c = grid(7);
+  renewed(c, 5);
+  assert len(c[1]) == 3 && c[1][0] == 7;
+  println(c[1][0]);
+  free(c);
+  free(g);
+}
+
+fn zero(r: &arr(int, n)) {
+  for i in 0..n {
+    r[i] = 0;
+  }
+}
+
+fn records() {
+  var a = arr_empty[T = rec](5);
+  a = arr_push(a, mk(1));
+  a = arr_push(a, mk(2));
+  a = arr_push(a, mk(3));
+  halve(a, 1);
+  assert a[0].w == 1 && a[2].w == 3 && a[1].id == 2;
+  for i in 0..2 {
+    a[i].w = 0;
+  }
+  assert a[2].w == 3;
+  println(a[2].w);
+  free(a);
+}
+
+impl pair {
+  fn fields() {
+    let p = pair { g: grid(1), h: grid(2) };
+    for i in 0..2 {
+      p.g[i][0] = 9;
+      p.h[3][1] = i;
+    }
+    assert p.g[2][0] == 1 && p.h[0][0] == 2 && p.h[2][1] == 2;
+    println(p.g[2][0] + p.h[2][1]);
+    let pair { g, h } = p;
+    free(g);
+    free(h);
+  }
+}
+
+fn main() {
+  let g = grid(7);
+  let r = 4;
+  for j in 0..3 {
+    g[r][j] = j;
+  }
+  assert g[3][2] == 7 && g[5][0] == 7;
+  for i in 0..2 {
+    g[i][1] = 1;
+  }
+  assert g[2][1] == 7;
+  for i in 4..6 rev {
+    g[i][1] = 1;
+  }
+  assert g[3][1] == 7;
+  for i in 0..3 step 2 {
+    g[i][2] = 1;
+  }
+  assert g[3][2] == 7;
+  for i in 0..2 {
+    let was = replace(g, i, arr_new(1, 0));
+    free(was);
+  }
+  assert len(g[3]) == 3 && g[3][0] == 7;
+  var c = 0;
+  while c < 3
+    decreases 3 - c
+  {
+    g[r - 2][c] = 5;
+    c += 1;
+  }
+  assert g[3][1] == 7;
+  parallel for i in 4..6 owns g[i] {
+    g[i][0] = 8;
+  }
+  assert g[3][0] == 7;
+  put_last(g, 5);
+  if len(g[0]) > 0 {
+    first(g);
+  }
+  assert g[3][0] == 7;
+  println(f"{g[3][0]} {g[3][1]} {g[3][2]}");
+  free(g);
+  records();
+  fields();
+  tests();
+}

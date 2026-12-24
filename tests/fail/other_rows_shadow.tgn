@@ -1,0 +1,14 @@
+// expect: cannot prove: g[1][0] == 7
+// The index that the inner loop binds is not the parameter of the same name.
+fn f(g: &arr(arr(int), n), i: int)
+  requires n > 5 && i == 4 && len(g[1]) > 0 && g[1][0] == 7
+{
+  for k in 0..3 {
+    for i in 0..2 {
+      if len(g[i]) > 0 {
+        g[i][0] = 1;
+      }
+    }
+  }
+  assert g[1][0] == 7;
+}

@@ -194,8 +194,13 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   and a text's bytes in an `arr(text)` are not tracked. A generic spec fn
   whose `T` would be an array drops its clause: `hashmap_put` says only the
   length of an array value, `vec` and `map_insert_at` its contents. A loop
-  or callee that writes into rows forgets the contents of every row
-  (its length kept, but not the lengths of rows inside it). Spec fns and
+  or callee that writes into rows keeps the others only when it is plain
+  from the syntax which ones it writes: `g[i][j] = v` with `i` the counter
+  of the `for`, a parameter that the function does not change, or an index
+  that the loop does not (and sums of them with literals, but not `g[i +
+  1]` of the counter). Of the rows written it keeps the length, but not the
+  lengths of rows inside them. In an `arr(int)` a loop keeps no element
+  without an invariant. Spec fns and
   lemmas take `arr(arr(T))` but not
   slices of it (`g[a..b]`). No rows of
   function values, no `for x in g[i]` (iterate `for j in 0..len(g[i])`),

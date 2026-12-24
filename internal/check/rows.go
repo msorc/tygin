@@ -39,7 +39,8 @@ import (
 // true) (c.dataWrites) leaves deep writes out and decides whether
 // lengths may change; c.writes counts them too. A two-dimensional array
 // written only deeply gets fresh contents with its lengths kept
-// (keepLens: in loop havoc, havocRows, and in a callee's Post).
+// (keepLens: in loop havoc, havocRows, and in a callee's Post), and the
+// rows that the code does not come to stay whole (keptelems.go).
 //
 // Arrays of structs use the same machinery (writtenInside): there too a
 // deep write changes the contents (structarr.go).
