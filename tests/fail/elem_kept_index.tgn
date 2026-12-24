@@ -1,0 +1,23 @@
+// expect: cannot prove: a[0].state == Open
+// A field written with an index takes the index along.
+enum State { Open, Shut }
+
+type door(s: State) {
+  id: int,
+  state: State(s),
+}
+
+fn shut(a: &arr(door, n)) {
+  for i in 0..n {
+    a[i].state = Shut;
+  }
+}
+
+fn f(a: &arr(door, n))
+  requires n > 0 && a[0].state == Open
+{
+  let id = a[0].id;
+  shut(a);
+  assert a[0].id == id;
+  assert a[0].state == Open;
+}

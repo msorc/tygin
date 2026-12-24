@@ -72,7 +72,9 @@ only by `replace`/`arr_pop`/`vec_pop`. When every field is a scalar, a simple
 enum, a text, an array of tracked elements or of texts, or such a record
 without indices, the elements are known: contracts name `a[k].price`,
 `len(a[k].name)`, `a[k].hours[d]` and whole elements in `same_value(a[k],
-old(a)[k])`, and a test of `len(a[k].hours)` holds for the next read. A `str`
+old(a)[k])`, and a test of `len(a[k].hours)` holds for the next read. A loop or a callee
+forgets only the fields it writes (of all elements): do not restate the others
+in invariants or `ensures`. A `str`
 or a payload enum in the record leaves its elements fresh at each read.
 
 ```tygin

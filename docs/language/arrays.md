@@ -590,8 +590,12 @@ fn main() {}
   next read, so `if d < len(a[k].hours) { a[k].hours[d] = h; }` needs nothing
   else.
 - Writes in place, calls (`f(book[i])`), `replace`, `arr_push` and `arr_pop`
-  are followed. A loop or a callee that writes elements forgets them except
-  what its invariant or `ensures` says.
+  are followed. A loop or a callee that writes elements forgets the fields
+  that it writes, in every element, except what its invariant or `ensures`
+  says. The others are kept without being told: after `for i in 0..n { a[i].w
+  = 0; }` each `a[k].id` and `len(a[k].name)` is as before. A write into an
+  array in an element (`a[i].hours[d] = h`) keeps its length. What puts other
+  elements there (`replace`, `arr_push`) keeps nothing.
 - The same holds in a `vec[order]` (`v.data[k].price`) and for an array in a
   field of a record.
 - In a contract, a whole element stands only in `same_value(a[k], b[k])`;

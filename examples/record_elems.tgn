@@ -28,15 +28,14 @@ fn pay(book: &arr(order, n), i: int)
   book[i].state = Paid;
 }
 
-// Every price falls, by at most 'by', and nothing else changes.
+// Every price falls, by at most 'by', and nothing else changes: the loop and
+// the callers keep the fields that are not written, without being told.
 fn discount(book: &arr(order, n), by: nat)
   ensures forall k :: 0 <= k && k < n ==> book[k].price <= old(book)[k].price
-  ensures forall k :: 0 <= k && k < n ==> book[k].id == old(book)[k].id
 {
   for i in 0..n
     invariant forall k :: 0 <= k && k < n ==> book[k].price <= old(book)[k].price
     invariant forall k :: i <= k && k < n ==> book[k].price == old(book)[k].price
-    invariant forall k :: 0 <= k && k < n ==> book[k].id == old(book)[k].id
   {
     let p = book[i].price;
     book[i].price = if p >= by { p - by } else { 0 };
@@ -68,6 +67,7 @@ fn main() {
   book = vec_push(book, new_order(8, 50));
   assert book.data[0].id == 7 && book.data[1].price == 50;  // vec_push keeps the rest
   discount(book.data, 40);
+  assert book.data[1].id == 8 && book.data[1].price <= 50;
   let i = find(book.data, 8);
   if i >= 0 && i < vec_len(book) {
     pay(book.data, i);

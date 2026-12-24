@@ -180,7 +180,7 @@ func (fs *fstate) poisonAfter(node syntax.Expr, binds []boundName) {
 			if assigned[b.name] {
 				fs.havoc(b, re[b.name] || fw[b.name] != nil) // a field write may have changed indices
 			} else if rw[b.name] {
-				fs.havocRows(b) // rows.go
+				fs.havocRows(b, nil) // rows.go
 			}
 		}
 		for _, v := range fs.vars[mark:] {

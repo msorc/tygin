@@ -160,6 +160,7 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 	names, rows := map[string]bool{}, map[string]bool{}
 	fs.c.assignedIn(s.Body, names)
 	fs.c.rowWritesIn(s.Body, rows)
+	sw := fs.slotWritesIn(s.Body)
 	replaced := map[string]bool{}
 	walkExpr(s.Body, func(x syntax.Expr) {
 		if c, ok := x.(*syntax.CallE); ok && c.Name == "replace" && len(c.Args) > 0 {
@@ -172,7 +173,7 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 		p.written = names[p.b.name] || rows[p.b.name]
 		p.resized = replaced[p.b.name+"."+p.path]
 		if p.written && !seenPart(par.parts[:i], p) {
-			fs.havocPart(p)
+			fs.havocPart(p, sw)
 		}
 	}
 	for _, p := range par.parts {
@@ -205,6 +206,10 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 			if b := sc.b; par.reds[b] == nil {
 				fs.stillKept(b, par.pre[b], headTy[b], b.ty, s.Body.Pos, "the loop body changes '%s' in a way the code after the loop does not see", // kept.go
 					"write it directly in the body, not through another name")
+				if par.owned(b) {
+					fs.fieldsKept(b, par.pre[b], headTy[b], b.ty, sw.paths[b.name], s.Body.Pos, "the loop body changes '%s' in a way the code after the loop does not see",
+						"write it directly in the body, not through another name")
+				}
 			}
 		}
 		at := ""
@@ -255,7 +260,7 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 		if !p.written || seenPart(par.parts[:i], p) {
 			continue
 		}
-		fs.havocPart(p)
+		fs.havocPart(p, sw)
 		fs.wrote = append(fs.wrote, p.b)
 		after, before := fs.partData(p.b.ty, p), fs.partData(par.pre[p.b], p)
 		if after == nil {
@@ -519,8 +524,9 @@ func (fs *fstate) partData(t Ty, p *ownedPart) static.Term {
 }
 
 // havocPart forgets the contents of p's array. Its length stays, and so
-// do the lengths of its rows unless the body replaces some.
-func (fs *fstate) havocPart(p *ownedPart) {
+// do the lengths of its rows unless the body replaces some, and the fields
+// of its structs that the body does not write (sw).
+func (fs *fstate) havocPart(p *ownedPart, sw *slotWrites) {
 	switch t := p.b.ty.(type) {
 	case TyArr:
 		if t.Data == nil || isRow(t.Elem) && !p.resized && !t.Data.Sort().Is2D() {
@@ -530,6 +536,8 @@ func (fs *fstate) havocPart(p *ownedPart) {
 		fs.c.markElems(v, t.Elem)
 		if v.S.Is2D() && !p.resized {
 			fs.assume(keepLens(v, t.Data, t.Len))
+		} else if v.S.IsStructArray() {
+			fs.keepPaths(v, t.Data, t.Len, sw.paths[p.b.name], "")
 		}
 		t.Data = v
 		p.b.ty = t
@@ -541,8 +549,10 @@ func (fs *fstate) havocPart(p *ownedPart) {
 		}
 		v := fs.fresh(p.b.name+"."+p.path, t.Idx[j].Sort())
 		v.Names = def.Params[j].Names
-		if v.S.Is2D() && !p.resized {
-			fs.assume(keepLens(v, t.Idx[j], fs.c.slotLen(def, t.Idx, strings.Split(p.path, "."))))
+		if n := fs.c.slotLen(def, t.Idx, strings.Split(p.path, ".")); v.S.Is2D() && !p.resized {
+			fs.assume(keepLens(v, t.Idx[j], n))
+		} else if v.S.IsStructArray() {
+			fs.keepPaths(v, t.Idx[j], n, sw.paths[p.b.name], p.path)
 		}
 		idx := append([]static.Term(nil), t.Idx...)
 		idx[j] = v

@@ -356,7 +356,8 @@ More: [references/std.md](references/std.md#parsing-and-printing-json).
    missing a fact.
 6. A loop that writes an array or record forgets its contents except what the
    invariant says: `forall k :: 0 <= k && k < i ==> a[k] == v`, and for the
-   rest `forall k :: i <= k && k < n ==> a[k] == old(a)[k]`. Split a big
+   rest `forall k :: i <= k && k < n ==> a[k] == old(a)[k]`. In an array of
+   records only the fields it writes are forgotten. Split a big
    invariant into several `invariant` clauses.
 
 ## Arithmetic

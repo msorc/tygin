@@ -493,8 +493,13 @@ func (c *checker) rowWritesIn(e syntax.Expr, out map[string]bool) {
 // havocRows forgets what a loop (or a failed statement) may have written
 // into the rows of the two-dimensional arrays b holds: their contents
 // become fresh with every row's length kept (keepLens), and a record's
-// invariant is assumed again. The structs of an array are forgotten too.
-func (fs *fstate) havocRows(b *binding) {
+// invariant is assumed again. Of the structs of an array it forgets the
+// fields written (keepFields); ws is nil if those are not known.
+func (fs *fstate) havocRows(b *binding, ws *slotWrites) {
+	paths := []string{""}
+	if ws != nil {
+		paths = ws.paths[b.name]
+	}
 	switch t := b.ty.(type) {
 	case TyArr:
 		if t.Data == nil || !writtenInside(t.Data.Sort()) {
@@ -503,6 +508,8 @@ func (fs *fstate) havocRows(b *binding) {
 		v := fs.fresh(b.name, t.Data.Sort())
 		if v.S.Is2D() {
 			fs.assume(keepLens(v, t.Data, t.Len))
+		} else {
+			fs.keepPaths(v, t.Data, t.Len, paths, "")
 		}
 		t.Data = v
 		b.ty = t
@@ -510,7 +517,7 @@ func (fs *fstate) havocRows(b *binding) {
 		es := make([]Ty, len(t.Elems))
 		for i, x := range t.Elems {
 			part := &binding{name: fmt.Sprintf("%s.%d", b.name, i), ty: x}
-			fs.havocRows(part)
+			fs.havocRows(part, nil)
 			es[i] = part.ty
 		}
 		b.ty = TyTup{es}
@@ -523,9 +530,14 @@ func (fs *fstate) havocRows(b *binding) {
 			if !writtenInside(idx[j].Sort()) {
 				continue
 			}
+			if ws != nil && !ws.may(b.name, q) {
+				continue
+			}
 			v := fs.fresh(b.name+"."+q, idx[j].Sort())
-			if v.S.Is2D() {
-				fs.assume(keepLens(v, idx[j], fs.c.slotLen(def, t.Idx, strings.Split(q, "."))))
+			if n := fs.c.slotLen(def, t.Idx, strings.Split(q, ".")); v.S.Is2D() {
+				fs.assume(keepLens(v, idx[j], n))
+			} else {
+				fs.keepPaths(v, idx[j], n, paths, q)
 			}
 			idx[j] = v
 			changed = true

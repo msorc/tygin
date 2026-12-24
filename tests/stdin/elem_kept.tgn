@@ -1,0 +1,93 @@
+// The fields that a loop or a callee does not write are kept, with no
+// invariant and no 'ensures'. Every 'assert' is a proof that a run confirms.
+import "std/vec"
+
+type side {
+  u: int,
+  v: int,
+}
+
+type rec {
+  id: int,
+  w: int,
+  name: text,
+  qtys: arr(int),
+  at: side,
+}
+
+impl side {
+  fn side_of(v: int) -> (r: side)
+    ensures r.u == v && r.v == v
+  = side { u: v, v: v }
+}
+
+impl rec {
+  fn mk(id: int) -> (r: rec)
+    ensures r.id == id && r.w == id && len(r.name) == 2 && len(r.qtys) == 2 && r.at.v == id
+    ensures r.qtys[0] == id && r.name[0] == 97
+  = rec { id: id, w: id, name: text_of("ab"), qtys: arr_new(2, id), at: side_of(id) }
+}
+
+fn grow(r: &rec) {
+  r.w = 50;
+  r.at.u = 51;
+}
+
+// Says nothing: its callers know which fields it writes.
+fn grow_all(a: &arr(rec, n)) {
+  for i in 0..n {
+    grow(a[i]);
+  }
+}
+
+fn fill(a: &arr(rec, n)) {
+  for i in 0..n {
+    for k in 0..len(a[i].qtys) {  // the lengths stay through both loops
+      a[i].qtys[k] = 60;
+    }
+  }
+}
+
+fn show(a: &arr(rec, n))
+  requires n > 1 && len(a[0].qtys) > 1 && len(a[0].name) > 0
+{
+  println(f"{a[0].id} {a[0].w} {a[0].at.u} {a[0].at.v} {a[0].qtys[0]} {a[0].qtys[1]} {a[0].name[0]} {a[1].id}");
+}
+
+fn main() {
+  var v = vec_empty[T = rec]();
+  v = vec_push(v, mk(1));
+  v = vec_push(v, mk(2));
+  show(v.data);
+
+  grow_all(v.data);
+  assert v.data[0].id == 1 && v.data[0].at.v == 1 && v.data[0].qtys[0] == 1 && v.data[0].name[0] == 97;
+  show(v.data);
+
+  fill(v.data);
+  assert v.data[1].id == 2 && v.data[0].at.v == 1 && len(v.data[0].qtys) == 2;
+  show(v.data);
+
+  // Only a part of the array is lent.
+  grow_all(v.data[1..2]);
+  assert v.data[1].id == 2 && len(v.data[1].qtys) == 2;
+
+  var i = 0;
+  while i < 2 decreases 2 - i {
+    if v.data[i].id == 1 {
+      v.data[i].w = 7;
+    } else {
+      v.data[i].at.u = 8;
+    }
+    i += 1;
+  }
+  assert v.data[0].id == 1 && v.data[0].at.v == 1 && len(v.data[0].qtys) == 2;
+  show(v.data);
+
+  parallel for j in 0..2 owns v.data[j] {
+    v.data[j].w = 9;
+  }
+  assert v.data[0].id == 1 && len(v.data[0].qtys) == 2;
+  show(v.data);
+  free(v);
+}

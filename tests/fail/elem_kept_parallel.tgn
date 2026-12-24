@@ -1,0 +1,24 @@
+// expect: cannot prove: b.items[0].w == w
+// A parallel loop too forgets just the fields that its body writes.
+type rec {
+  id: int,
+  w: int,
+  name: text,
+  qtys: arr(int),
+}
+
+type box {
+  items: arr(rec),
+}
+
+fn f(b: &box)
+  requires len(b.items) > 0
+{
+  let id = b.items[0].id;
+  let w = b.items[0].w;
+  parallel for i in 0..len(b.items) owns b.items[i] {
+    b.items[i].w = i;
+  }
+  assert b.items[0].id == id;
+  assert b.items[0].w == w;
+}

@@ -33,6 +33,16 @@ fn initial(crew: &arr(worker, n), i: int) -> int
   requires 0 <= i && i < n
 = if len(crew[i].name) > 0 { crew[i].name[0] } else { 63 }
 
+// A loop that writes cells: the lengths and the other fields stay, so the
+// second loop needs no invariant to be in bounds.
+fn clear(crew: &arr(worker, n)) {
+  for i in 0..n {
+    for d in 0..len(crew[i].hours) {
+      crew[i].hours[d] = 0;
+    }
+  }
+}
+
 fn main() {
   var crew = vec_empty[T = worker]();
   crew = vec_push(crew, new_worker(7, text_of("Ada"), 5));
@@ -45,6 +55,9 @@ fn main() {
   for i in 0..vec_len(crew) {
     println(f"{crew.data[i].id} {initial(crew.data, i)} {len(crew.data[i].hours)}");
   }
+  println(crew.data[0]);
+  clear(crew.data);
+  assert crew.data[0].id == 7 && len(crew.data[0].hours) == 5;
   println(crew.data[0]);
   free(crew);
 }

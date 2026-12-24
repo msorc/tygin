@@ -1,0 +1,27 @@
+// expect: cannot prove: a[0].id == id
+// A function that may put another element there keeps nothing of the old one.
+type rec {
+  id: int,
+  w: int,
+  name: text,
+  qtys: arr(int),
+}
+
+impl rec {
+  fn mk() -> rec = rec { id: 0, w: 0, name: text_of(""), qtys: arr_new(1, 0) }
+}
+
+fn renew(a: &arr(rec, n), i: int) {
+  if 0 <= i && i < n {
+    a[i].w = 1;
+    free(replace(a, i, mk()));
+  }
+}
+
+fn f(a: &arr(rec, n), i: int)
+  requires n > 0
+{
+  let id = a[0].id;
+  renew(a, i);
+  assert a[0].id == id;
+}

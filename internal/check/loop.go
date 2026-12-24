@@ -466,11 +466,14 @@ func (fs *fstate) havocKeep(b *binding, reassigned bool, ws *slotWrites) {
 		}
 		for _, q := range def.Paths {
 			j := def.Slots[q]
-			if !reassigned && ws != nil && scalarSort(idx[j].Sort()) && !ws.may(b.name, q) {
+			if !reassigned && ws != nil && !ws.may(b.name, q) {
 				continue // a field the loop never writes
 			}
 			v := fs.fresh(b.name+"."+slotShown(def, q), idx[j].Sort())
 			v.Names = def.Params[j].Names
+			if !reassigned && ws != nil && v.S.IsStructArray() {
+				fs.keepPaths(v, idx[j], fs.c.slotLen(def, r.Idx, strings.Split(q, ".")), ws.paths[b.name], q)
+			}
 			idx[j] = v
 		}
 		r.Idx = idx
@@ -771,7 +774,7 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 				fs.havocFields(b, fw[b.name])
 			}
 		} else if rw[b.name] {
-			fs.havocRows(b) // writes into rows: lengths kept (rows.go)
+			fs.havocRows(b, sw) // writes into rows: lengths kept (rows.go)
 		}
 	}
 	var iv static.Term
@@ -854,6 +857,10 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 			if ctr == nil || b != ctr.b {
 				fs.stillKept(b, entryTy[b], loopTy[b], b.ty, body.Pos, "the loop body changes '%s' in a way its start does not see", // kept.go
 					"write or assign it directly in the body"+at)
+				if !re[b.name] {
+					fs.fieldsKept(b, entryTy[b], loopTy[b], b.ty, sw.paths[b.name], body.Pos, "the loop body changes '%s' in a way its start does not see",
+						"write it directly in the body"+at)
+				}
 			}
 		}
 		if len(decs) > 0 {

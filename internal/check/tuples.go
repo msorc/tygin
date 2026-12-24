@@ -477,7 +477,6 @@ func (fs *fstate) havocParts(name string, t TyTup, paths []string) TyTup {
 type tupLeaf struct {
 	path string      // "1", "0.2"
 	term static.Term // its value, or an array's contents
-	rec  string      // the path of the record that it is a slot of, or ""
 }
 
 // tupLeaves lists the leaves of t in order (prefix is the path of t). The
@@ -495,11 +494,11 @@ func (c *checker) tupLeaves(t TyTup, prefix string) []tupLeaf {
 		case TyRec:
 			def := c.recs.at(e.Name)
 			for _, q := range def.Paths {
-				out = append(out, tupLeaf{path + "." + q, e.Idx[def.Slots[q]], path})
+				out = append(out, tupLeaf{path + "." + q, e.Idx[def.Slots[q]]})
 			}
 		default:
 			if x := leafTerm(e); x != nil {
-				out = append(out, tupLeaf{path, x, ""})
+				out = append(out, tupLeaf{path, x})
 			}
 		}
 	}
@@ -647,11 +646,7 @@ func (c *checker) tupPost(ps *ParamSig, t TyTup, te *syntax.TTuple, d *syntax.Fn
 	post := make([]*static.Var, len(leaves))
 	any := false
 	for j, l := range leaves {
-		at := l.path
-		if l.rec != "" && !scalarSort(l.term.Sort()) {
-			at = l.rec // as for a '&R' (recPost): a write into the record forgets its contents
-		}
-		if fixed[l.path] || !c.writesSlot(d, i, at) {
+		if fixed[l.path] || !c.writesSlot(d, i, l.path) {
 			continue
 		}
 		shown := ps.Name + "." + l.path

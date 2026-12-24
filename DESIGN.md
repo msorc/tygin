@@ -2857,15 +2857,29 @@ NaN, with a note that names `same_value`.
 writes `p.x` used to make its caller forget every float field of `p`. For
 int fields, which could not change before they were slots, that would have
 broken programs that rely on `p.id` after a call. So the write analysis
-collects paths, through calls and to a fixed point, and only the scalar
+collects paths, through calls and to a fixed point, and only the
 slots under a written path get a post-state. It is the one fact about a
 callee that does not come from its contract, like the existing one that
 an array is not written at all: an edit of a body that writes a new field
-can break a caller. Arrays inside a record stay coarse. The analysis is
+can break a caller. An array in a record is kept in the same way when no path
+leads into it. The analysis is
 syntactic and errs to "written": a call through a function value or a
 field of function type writes everything lent to it. (The older analysis
 of arrays missed calls through a field, so `h.cb(a)` inside a called
 function left `a` "unchanged" for the caller.)
+
+The elements of an array are kept the same way, by loops and by callees. A
+path goes through an element as `[]`: `p.items[i].at.x = v` writes
+`items.[].at.x`, which changes the slot `items` and, of each element, the
+field `at.x` (`changedFields`, with an index that the field carries; never a
+length or the bytes of a text, which only a new value has). What is kept is one
+fact, `forall k :: 0 <= k < n ==> new[k] == rec { id: old[k].id, x: new[k].x,
+.. }` (`keepFields`). One fact per field took the solver twice as long. A write
+that ends at the array and not in an element (`replace`, a call through a
+function value) keeps nothing. The terms are never the same afterwards, as they
+are for a slot not written, so the check that the write analysis missed
+nothing is a proof here (`fieldsKept`), at the end of the loop body and of the
+function.
 
 **Arrays of structs.** An element of an `arr(vec3, n)` is one value of a
 solver datatype made per struct, flat: a constructor and a selector for

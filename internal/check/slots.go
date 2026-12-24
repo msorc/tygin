@@ -1660,9 +1660,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				if isView {
 					fs.outside(view, nv, cells, n)
 				}
-				if nv.S.Is2D() && callee.Decl != nil && !fs.c.writesData(callee.Decl, i) {
-					fs.assume(keepLens(nv, cells, n)) // rows of rows
-				}
+				fs.keepWritten(nv, cells, n, callee, i, "")
 				return static.Row(nv, n)
 			}, keep)
 			redoAll(rp, arg.Info().Pos)
@@ -1703,9 +1701,6 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				b, parts, commit = sb, rest, cm
 			}
 		}
-		// A callee that writes only into the rows of a two-dimensional
-		// array keeps their lengths (rows.go).
-		lensKept := callee.Decl != nil && !fs.c.writesData(callee.Decl, i)
 		if p.Post != nil {
 			nv := fs.fresh(describe(arg), p.Post.S)
 			post(nv)
@@ -1714,9 +1709,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			}
 			if a, ok := b.ty.(TyArr); ok && len(parts) == 0 {
 				fs.c.markElems(nv, a.Elem)
-				if lensKept && nv.S.Is2D() && a.Data != nil {
-					fs.assume(keepLens(nv, a.Data, a.Len))
-				}
+				fs.keepWritten(nv, a.Data, a.Len, callee, i, "")
 				if isView && a.Data != nil {
 					fs.outside(view, nv, a.Data, a.Len)
 				}
@@ -1727,9 +1720,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				j, ok := fs.c.recs.at(r.Name).Slots[strings.Join(parts, ".")]
 				if ok {
 					keep(b)
-					if lensKept && nv.S.Is2D() {
-						fs.assume(keepLens(nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts)))
-					}
+					fs.keepWritten(nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts), callee, i, "")
 					if isView {
 						fs.outside(view, nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts))
 					}
@@ -1800,9 +1791,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 					path = strings.Join(parts, ".") + "." + q
 				}
 				if j, ok := rdef.Slots[path]; ok {
-					if lensKept && nv.S.Is2D() {
-						fs.assume(keepLens(nv, rt.Idx[j], fs.c.slotLen(rdef, rt.Idx, strings.Split(path, "."))))
-					}
+					fs.keepWritten(nv, rt.Idx[j], fs.c.slotLen(rdef, rt.Idx, strings.Split(path, ".")), callee, i, q)
 					upd[j] = nv
 				}
 			}
@@ -1834,7 +1823,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 // of its arrays) only the slots of two-dimensional arrays of rows
 // (rows.go) and of arrays of structs (structarr.go) change.
 //
-// A scalar slot that d, whose parameter i this is, never writes keeps its
+// A slot that d, whose parameter i this is, never writes keeps its
 // value and has no post-state (fieldpaths.go).
 func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool, d *syntax.FnDecl, i int) {
 	def := c.recs.at(r.Name)
@@ -1856,7 +1845,7 @@ func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool, d *syntax.FnDecl
 		if rowsOnly && !writtenInside(r.Idx[j].Sort()) {
 			continue
 		}
-		if scalarSort(r.Idx[j].Sort()) && !c.writesSlot(d, i, q) {
+		if !c.writesSlot(d, i, q) {
 			continue
 		}
 		shown := ps.Name + "." + slotShown(def, q)

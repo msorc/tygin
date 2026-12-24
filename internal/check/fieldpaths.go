@@ -1,10 +1,13 @@
 package check
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/static"
 	"github.com/msorc/tygin/internal/syntax"
 )
 
@@ -29,8 +32,12 @@ const maxWritePath = 8
 // each parameter.
 type fieldWrites map[string][]map[string]bool
 
-// writePath is the place e as a root variable and the path of fields to
-// it. A place inside an array ('p.items[i].x') writes the array's field.
+// inElem is the step of a path into an element of an array: 'p.items[i].x = v'
+// writes "items.[].x".
+const inElem = "[]"
+
+// writePath is the place e as a root variable and the path of fields and
+// elements to it.
 func writePath(e syntax.Expr) (*syntax.VarE, []string) {
 	var parts []string
 	for {
@@ -44,7 +51,8 @@ func writePath(e syntax.Expr) (*syntax.VarE, []string) {
 			parts = append(parts, x.Field)
 			e = x.X
 		case *syntax.IndexE:
-			parts, e = nil, x.Arr
+			parts = append(parts, inElem)
+			e = x.Arr
 		case *syntax.SliceE:
 			e = x.Arr
 		default:
@@ -65,7 +73,16 @@ func joinPath(parts []string, q string) string {
 }
 
 // covers reports whether a write at path p may change the slot at path q.
+// One inside an element changes the contents of the array.
 func covers(p, q string) bool {
+	if i := strings.Index(p, inElem); i >= 0 {
+		p = strings.TrimSuffix(p[:i], ".")
+	}
+	return overlap(p, q)
+}
+
+// overlap reports whether one of the paths p and q is inside the other.
+func overlap(p, q string) bool {
 	return p == "" || p == q || strings.HasPrefix(q, p+".") || strings.HasPrefix(p, q+".")
 }
 
@@ -203,4 +220,164 @@ func (c *checker) writesSlot(d *syntax.FnDecl, i int, q string) bool {
 		}
 	}
 	return false
+}
+
+// elemPaths is where in the elements of the array at path q the writes at
+// paths ps go: "x" for 'items.[].x' at "items", "" for the whole element. ok
+// is false when a write may also change which elements there are.
+func elemPaths(ps []string, q string) (in []string, ok bool) {
+	for _, p := range ps {
+		if !covers(p, q) {
+			continue
+		}
+		if q != "" {
+			p = strings.TrimPrefix(p, q+".")
+		}
+		rest, isElem := strings.CutPrefix(p, inElem)
+		if !isElem {
+			return nil, false
+		}
+		in = append(in, strings.TrimPrefix(rest, "."))
+	}
+	return in, true
+}
+
+// paramPaths are the paths of its parameter i that d may write.
+func (c *checker) paramPaths(d *syntax.FnDecl, i int) []string {
+	if ws := c.fieldWrites[baseName(d.Name)]; d.Name != fnDeclName && i < len(ws) {
+		return slices.Sorted(maps.Keys(ws[i]))
+	}
+	return []string{""}
+}
+
+// keepFields is what holds of the contents after of an array of n structs
+// (nil: not known), before in place of them, when writes inside its elements
+// went only to the paths in: an element is the one from before with new
+// values in the fields written. It is one fact per element, not one per
+// field. ok is false when nothing is kept.
+func (c *checker) keepFields(after, before, n static.Term, in []string) (static.Term, bool) {
+	s := static.ElemOf(after.Sort())
+	may := c.changedFields(s, in)
+	k := &static.Var{ID: boundID(), Display: "k", S: static.SInt}
+	now, was := static.Select(after, k), static.Select(before, k)
+	fields := make([]static.Term, len(may))
+	kept := false
+	for i := range may {
+		fields[i] = static.Field(was, i)
+		if may[i] {
+			fields[i] = static.Field(now, i)
+		} else {
+			kept = true
+		}
+	}
+	if !kept {
+		return nil, false
+	}
+	body := static.Eq(now, static.Struct(s, fields))
+	if n != nil {
+		body = static.Implies(static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, n)), body)
+	}
+	return &static.Quant{All: true, Vars: []*static.Var{k}, Body: body}, true
+}
+
+// changedFields tells which fields of a value of the struct sort s writes in
+// place at the paths in may change.
+func (c *checker) changedFields(s static.Sort, in []string) []bool {
+	fs := s.StructFields()
+	may := make([]bool, len(fs))
+	hit := func(q string) bool {
+		return slices.ContainsFunc(in, func(p string) bool { return covers(p, q) })
+	}
+	def, ok := c.recs.get(s.StructName())
+	if !ok || def == nil { // a tuple
+		for i, f := range fs {
+			may[i] = hit(f.Name)
+		}
+		return may
+	}
+	for q, j := range def.Slots {
+		// A frozen slot (the bytes of a text, a length) goes only with the
+		// whole record.
+		may[j] = !slices.Contains(def.Frozen, q) && hit(q)
+	}
+	for _, fd := range def.Fields {
+		if !hit(fd.Name) {
+			continue
+		}
+		vars := map[string]bool{} // the indices that the field carries
+		for _, t := range fieldTerms(fd.Ty) {
+			collectVars(t, vars)
+		}
+		for i, p := range def.Params[:len(def.Params)-def.Extra] {
+			may[i] = may[i] || vars[p.ID]
+		}
+	}
+	return may
+}
+
+// keepWritten is what a call leaves of the contents before of an array of n
+// elements at path q of the callee's parameter i, now after: the lengths of
+// rows and the fields of structs that it does not write.
+func (fs *fstate) keepWritten(after, before, n static.Term, callee *Sig, i int, q string) {
+	if callee.Decl == nil || before == nil || after.Sort() != before.Sort() {
+		return
+	}
+	switch s := after.Sort(); {
+	case s.Is2D():
+		if !fs.c.writesData(callee.Decl, i) {
+			fs.assume(keepLens(after, before, n))
+		}
+	case s.IsStructArray():
+		fs.keepPaths(after, before, n, fs.c.paramPaths(callee.Decl, i), q)
+	}
+}
+
+// keepPaths assumes keepFields for the array at path q, of which code
+// writes the paths ps.
+func (fs *fstate) keepPaths(after, before, n static.Term, ps []string, q string) {
+	if in, ok := elemPaths(ps, q); ok {
+		if t, ok := fs.c.keepFields(after, before, n, in); ok {
+			fs.assume(t)
+		}
+	}
+}
+
+// fieldsKept proves what keepPaths assumes elsewhere of the arrays of structs
+// in b, where a loop body or a function that writes the paths ps of it ends:
+// now against before. start is what b was where the code began, equal to now
+// if nothing was written.
+func (fs *fstate) fieldsKept(b *binding, before, start, now Ty, ps []string, pos diag.Pos, msg, note string) {
+	var kept []static.Term
+	check := func(was, head, is, n static.Term, q string) {
+		if was == nil || head == nil || is == nil || !is.Sort().IsStructArray() || was.Sort() != is.Sort() || is.SMT() == head.SMT() {
+			return
+		}
+		if in, ok := elemPaths(ps, q); ok {
+			if t, ok := fs.c.keepFields(is, was, n, in); ok {
+				kept = append(kept, t)
+			}
+		}
+	}
+	switch is := now.(type) {
+	case TyArr:
+		was, ok1 := before.(TyArr)
+		head, ok2 := start.(TyArr)
+		if ok1 && ok2 {
+			check(was.Data, head.Data, is.Data, is.Len, "")
+		}
+	case TyRec:
+		was, ok1 := before.(TyRec)
+		head, ok2 := start.(TyRec)
+		if !ok1 || !ok2 || was.Name != is.Name || head.Name != is.Name {
+			return
+		}
+		def := fs.c.recs.at(is.Name)
+		for _, q := range def.Paths {
+			j := def.Slots[q]
+			check(was.Idx[j], head.Idx[j], is.Idx[j], fs.c.slotLen(def, is.Idx, strings.Split(q, ".")), q)
+		}
+	}
+	if len(kept) > 0 {
+		fs.prove(static.And(kept...), pos, fmt.Sprintf(msg, b.name), note)
+	}
 }

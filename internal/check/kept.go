@@ -16,7 +16,8 @@ import (
 // function ends, a kept index that is not the term it was at the start
 // must be proved equal to it. The terms are the same unless the syntactic
 // pass missed a write, so this normally costs nothing; a miss is an
-// error here instead of a false fact there.
+// error here instead of a false fact there. The same goes for the fields of
+// the elements of an array (fieldsKept): there it is a fact about them all.
 
 // stateTerms are the static terms of a value that a write may change,
 // in an order that depends only on its shape.
@@ -71,6 +72,10 @@ func (fs *fstate) paramsKept() {
 			continue
 		}
 		start, now := p.Ty, b.ty
+		if fs.sig.Decl != nil {
+			fs.fieldsKept(b, start, start, now, fs.c.paramPaths(fs.sig.Decl, i), fs.sig.Decl.Pos, "the function changes '%s', which its callers do not see",
+				"write it directly in the function, not through another name")
+		}
 		// A part with a post-state tells the caller its new value itself.
 		switch t := now.(type) {
 		case TyArr:
