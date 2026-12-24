@@ -108,7 +108,7 @@ var tags = []string{"Ea", "Eb", "Ec"}
 // kindNames are the vars a program may have, in a fixed order: what a seed
 // gives depends on it.
 var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "os", "g", "gb", "gr", "gc", "tg", "x", "l", "it", "tr",
-	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on", "hs", "cr", "mx"}
+	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on", "hs", "cr", "mx", "vm"}
 
 var kinds map[string]*kind
 
@@ -262,6 +262,23 @@ func init() {
 						sf("free(mx); mx = mixes(%d);", v))
 				}
 				return g.parallel(o, "mx", sf("mx[i].t.0 = %d;", v))
+			}},
+		// The same records in a vec, moved by generic code.
+		"vm": {decl: lit("var vm = vec_push(vec_push(vec_empty[T = mix](), mkmix(1, 2)), mkmix(%d, 1));"), free: "free(vm);", param: "&vec[mix]",
+			places: []place{intPlace("vm", "len(vm.data)", ""), intPlace("vm", "vm.data[0].id", "len(vm.data) > 0"), intPlace("vm", "vm.data[0].t.0", "len(vm.data) > 0"),
+				intPlace("vm", "vm.data[1].id", "len(vm.data) > 1"), intPlace("vm", "vm.data[1].t.1", "len(vm.data) > 1"),
+				intPlace("vm", "len(vm.data[1].c.xs)", "len(vm.data) > 1")},
+			writes: func(g *gen, v int) []string {
+				i := g.r.Intn(2)
+				in, at := sf("if len(vm.data) > %d", i), sf("vm.data[%d]", i)
+				o := []string{sf("%s { %s.id = %d; }", in, at, v), sf("%s { mixt(%s, %d); }", in, at, v), sf("mixall(vm.data, %d);", v),
+					sf("%s { free(vec_replace(vm, %d, mkmix(%d, 3))); }", in, i, v),
+					sf("%s { let z1 = vec_replace(vm, %d, mkmix(%d, 4)); mixt(z1, 5); free(vec_replace(vm, 0, z1)); }", in, i, v)}
+				if g.owns {
+					o = append(o, sf("vm = vec_push(vm, mkmix(%d, 6));", v), "if vec_len(vm) > 0 { let (z1, z2) = vec_pop(vm); free(z1); vm = z2; }",
+						"if vec_len(vm) > 0 { let (z1, z2) = vec_pop(vm); vm = vec_push(z2, z1); }")
+				}
+				return o
 			}},
 		"g": {decl: lit("var g = rows(%d);"), free: "free(g);", param: "&arr(arr(int), ng)", places: rowPlaces("g", "g"),
 			writes: func(g *gen, v int) []string {

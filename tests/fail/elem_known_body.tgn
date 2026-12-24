@@ -1,0 +1,24 @@
+// expect: cannot prove: a[0].id == old(a)[0].id
+// In an instance at a record with a str, same_value is about the known fields,
+// and they are proved.
+type job {
+  id: int,
+  tag: str,
+}
+
+impl job {
+  fn mk(id: int) -> (r: job)
+    ensures r.id == id
+  = job { id: id, tag: "a" }
+}
+
+fn put[T: type](a: &arr(T, n), x: T) -> T
+  requires n > 0
+  ensures same_value(a[0], old(a)[0])
+= replace(a, 0, x)
+
+fn f(a: &arr(job, n))
+  requires n > 0
+{
+  free(put(a, mk(1)));
+}

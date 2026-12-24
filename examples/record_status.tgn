@@ -1,6 +1,9 @@
 // Elements with an enum that has payloads, a tuple and a str. Contracts name
 // the variant and the payload of one, 'jobs[k].st.code', and the parts of the
-// tuple. Only the str has no static value, and only it stays unknown.
+// tuple. Only the str has no static value, and only it stays unknown,
+// in a vec too.
+import "std/vec"
+
 enum status { Waiting, Running(done: int), Failed(code: int) }
 
 type job
@@ -64,4 +67,14 @@ fn main() {
   let second = retry(jobs, 0);
   println(f"{first} {second} {jobs[0]}");
   free(jobs);
+
+  // Generic code keeps what is known of the jobs it moves.
+  var queue = vec_push(vec_empty[T = job](), new_job(1, "mail", 3));
+  queue = vec_push(queue, new_job(2, "print", 5));
+  assert queue.data[0].id == 1 && queue.data[1].tries.1 == 5;
+  let (last, rest) = vec_pop(queue);
+  assert last.id == 2 && last.st == Waiting && rest.data[0].id == 1;
+  println(last);
+  free(last);
+  free(rest);
 }

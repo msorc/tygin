@@ -50,7 +50,7 @@ func sameElems(e *syntax.CallE, x, y static.Term, look lookupFn) (static.Term, b
 	}
 	w := k.c.newWalk(true)
 	t := w.eq(structValue(x), structValue(y), nil, describeOld(e.Args[0]))
-	if w.miss != "" {
+	if w.drops(e.Known) {
 		throwIf(true, w.err(e))
 	}
 	return t, true

@@ -262,16 +262,23 @@ with arguments, so `map[bool, int]` is "type 'bool' does not satisfy
 
 ## Contents specs in generic code
 
-Contents are tracked only for int, bool, float, extern struct and simple-enum arrays, so a
-clause about the contents of an `arr(T, n)` means something at `T = int`,
-`T = float` or `T = Color` (an enum without payloads) and nothing at a
-`str`, an enum with payloads or the archetype of a bounded declaration. A
+Contents are tracked only for some element types, so a clause about the
+contents of an `arr(T, n)` means something at `T = int`, `T = float`, `T =
+Color` (an enum without payloads) or a record, and nothing at a `str`, an enum
+with payloads or the archetype of a bounded declaration. A
 generic may still write such clauses: in each instance, a conjunct of a
 `requires`, `ensures`, record invariant, loop invariant or `assert`
 that names contents not tracked there (or a value of the archetype
 type) is **dropped**: it is neither proved nor assumed in
 that instance. At `T = int` it is an ordinary clause, proved by the
 body and assumed by callers.
+
+At a record of which only some fields have a static value (`type job { id: int,
+tag: str }`), `same_value(a, b)` in an instance says that the known fields are
+the same, `a.id == b.id`, and so does `a == b` on whole values or arrays. So
+`vec_push(v, x)` keeps `x.id` known. Where that would claim more than was
+written (`!same_value(a, b)`, `ok == same_value(a, b)`, the condition of an
+`if`), and in the contract of a trait's method, the clause is dropped.
 
 ```tygin
 // a[i .. s) moves one place up; the contents clauses hold at T = int.

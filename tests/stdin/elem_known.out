@@ -1,0 +1,5 @@
+job { id: 1, tag: "new", note: None, st: Failed(4), hours: [1, 1] }
+job { id: 3, tag: "new", note: None, st: Idle, hours: [3, 3] }
+job { id: 2, tag: "new", note: None, st: Idle, hours: [2, 2] }
+job { id: 30, tag: "new", note: None, st: Failed(5), hours: [30, 30] }
+job { id: 2, tag: "new", note: None, st: Idle, hours: [2, 2] }

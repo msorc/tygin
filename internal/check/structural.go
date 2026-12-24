@@ -235,7 +235,7 @@ func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
 func (fs *fstate) valueEqTy(e *syntax.BinE, lt, rt Ty) Ty {
 	w := fs.codeWalk()
 	res := w.eq(lt, rt, nil, srcText(e.L))
-	if w.miss != "" {
+	if w.drops(e.Known) { // Known: an assert in an instance (opaque.go)
 		if fs.erasedCmp() {
 			throwIf(true, w.err(e))
 		}

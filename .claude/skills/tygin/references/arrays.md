@@ -71,8 +71,8 @@ old(a)[k])`, and a test of `len(a[k].hours)` holds for the next read. A loop or 
 forgets only the fields it writes (of all elements): do not restate the others
 in invariants or `ensures`. A field without a static value (a `str`, an
 `option[text]`) is unknown itself and makes `same_value` of whole elements an
-error, which generic code drops: after `vec_push(v, x)` nothing is known of
-such an element, after `arr_push(a, x)` its other fields are.
+error. In generic code it is about the other fields: they are known after
+`vec_push(v, x)`, as after `arr_push(a, x)`.
 
 ```tygin
 import "std/vec"

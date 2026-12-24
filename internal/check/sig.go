@@ -259,7 +259,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			if l.Sort() != r.Sort() {
 				errf(e.Pos, "cannot compare %s with %s", l.Sort(), r.Sort())
 			}
-			if k, _ := look(checkerKey); k.c != nil && writtenInside(l.Sort()) {
+			if k, _ := look(checkerKey); k.c != nil && !e.Known && writtenInside(l.Sort()) {
 				if miss := k.c.unknownPart(l.Sort(), describeOld(e.L)); miss != "" {
 					throwIf(true, (&valWalk{miss: miss}).err(e))
 				}

@@ -446,6 +446,9 @@ func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Po
 	h.Write([]byte(key))
 	d.CName = fmt.Sprintf("ti_%s_%08x", g.decl.Name, h.Sum32())
 	d.InstPos = pos
+	if g.decl.Trait == "" {
+		markKnown(d) // opaque.go
+	}
 	if root {
 		defer archErr()
 	} else {

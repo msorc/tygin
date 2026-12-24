@@ -600,9 +600,9 @@ fn main() {}
 - A field without a static value leaves only itself unknown: a `str`, the text
   in an `option[text]`, the variant of an indexed enum. But two whole elements
   that hold one cannot be compared in a contract: `same_value(a[k], x)` and `a
-  == old(a)` are errors, and an instance of a generic drops such a clause. So
-  `vec_push(v, x)` says nothing of `x` in `v`; with `arr_push` the known fields
-  stay known.
+  == old(a)` are errors. In an instance of a generic `same_value` compares the
+  known fields ([Generics](generics.md#contents-specs-in-generic-code)), so
+  after `v = vec_push(v, x)` they stay known.
 
 See [`examples/record_elems.tgn`](../../examples/record_elems.tgn) for scalars,
 [`examples/record_parts.tgn`](../../examples/record_parts.tgn) for texts and

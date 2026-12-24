@@ -1,0 +1,43 @@
+// expect: cannot prove: a[0].id == x
+// The impl at 'job' need not keep a clause that has no static value there, so
+// a caller through the trait object does not learn it.
+type job {
+  id: int,
+  tag: str,
+}
+
+impl job {
+  fn mk(id: int) -> (r: job)
+    ensures r.id == id
+  = job { id: id, tag: "a" }
+}
+
+trait Work {
+  type Item;
+
+  fn work(s: &Self, a: &arr(Self.Item, n))
+    requires n > 0
+    ensures same_value(a[0], old(a)[0])
+}
+
+type w {
+  k: int,
+}
+
+impl Work for w {
+  type Item = job;
+
+  fn work(s: &w, a: &arr(job, n))
+    requires n > 0
+  {
+    a[0].id = s.k;
+  }
+}
+
+fn use_dyn(d: &dyn Work[Item = job], a: &arr(job, n))
+  requires n > 0
+{
+  let x = a[0].id;
+  work(d, a);
+  assert a[0].id == x;
+}

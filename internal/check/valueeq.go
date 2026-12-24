@@ -35,6 +35,7 @@ type valWalk struct {
 	c     *checker
 	ident bool // same_value: floats by identity
 	miss  string
+	known bool            // some part was compared, if only with itself
 	deep  bool            // the missing part is a recursive enum's inner node
 	stack map[string]bool // enums being walked (a cycle is not followed)
 	// In code: a fresh term for an untracked part of an order, and a
@@ -45,6 +46,13 @@ type valWalk struct {
 
 func (c *checker) newWalk(ident bool) *valWalk {
 	return &valWalk{c: c, ident: ident, stack: map[string]bool{}}
+}
+
+// drops reports whether a clause with the comparison is dropped or an error:
+// a part is missing, and it may not be about the others alone (Known,
+// opaque.go) or there are none.
+func (w *valWalk) drops(known bool) bool {
+	return w.miss != "" && !(known && w.known)
 }
 
 func (w *valWalk) untracked(format string, args ...any) {
@@ -111,6 +119,7 @@ func (w *valWalk) eq(a, b Ty, holes map[string]bool, path string) static.Term {
 			w.untracked("'%s' is not recorded by the type that holds it", path)
 			return static.Bool(true)
 		}
+		w.known = true
 		if sameTerm(x, y) {
 			return static.Bool(true)
 		}
@@ -139,6 +148,7 @@ func (w *valWalk) eq(a, b Ty, holes map[string]bool, path string) static.Term {
 				w.untracked("the float '%s' is not recorded by the type that holds it", path)
 				return static.Bool(true)
 			}
+			w.known = true
 			if w.ident {
 				if sameTerm(x.Idx, y.Idx) {
 					return static.Bool(true)
@@ -182,6 +192,7 @@ func (w *valWalk) arr(x, y TyArr, holes map[string]bool, path string) static.Ter
 		w.untracked("the length of %s '%s' is not tracked", what, path)
 		return static.Bool(true)
 	}
+	w.known = true
 	n := static.Eq(x.Len, y.Len)
 	if sameTerm(x.Len, y.Len) {
 		n = static.Bool(true)
@@ -567,7 +578,7 @@ func convValueOp(e *syntax.BinE, look lookupFn) (static.Term, bool) {
 	} else {
 		t = cmpOp(e.Op, w.order(a.ty, b.ty, holes, describeOld(e.L)))
 	}
-	if w.miss != "" {
+	if w.drops(e.Known) {
 		throwIf(true, w.err(e))
 	}
 	return t, true
@@ -593,7 +604,7 @@ func convSameWhole(e *syntax.CallE, look lookupFn) (static.Term, bool) {
 		holes[id] = true
 	}
 	t := w.eq(a.ty, b.ty, holes, describeOld(e.Args[0]))
-	if w.miss != "" {
+	if w.drops(e.Known) {
 		throwIf(true, w.err(e))
 	}
 	return t, true

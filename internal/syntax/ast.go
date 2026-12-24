@@ -156,6 +156,8 @@ type (
 		// Call is set by the checker on an operator of extern structs:
 		// the call it stands for (check/operators.go).
 		Call *CallE
+		// Known is CallE.Known for an '=='.
+		Known bool
 	}
 	UnE struct {
 		Node
@@ -180,6 +182,10 @@ type (
 		// Bare marks 'V[i = e]' written without parentheses (only
 		// variants may be used this way).
 		Bare bool
+		// Known is set by the checker on a same_value in an instance of a
+		// generic that may compare the parts with a static value only
+		// (check/opaque.go).
+		Known bool
 		// Ctor is set by the checker when Name is an enum variant.
 		Ctor *CtorRef
 		// CName is set by the checker for calls to an instance of a

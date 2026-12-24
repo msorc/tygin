@@ -2921,9 +2921,17 @@ elements with the same term may then differ, so whatever takes equal terms for
 equal values asks first: `oneTerm` for elements, `unknownPart` for `==` on
 contents. In a contract such a comparison is an error. Comparing the known parts
 instead would let `ensures a == old(a)` hold for a function that writes the
-`str`. In an instance of a generic it is dropped like any clause without a
-static value, so `vec_push` tells nothing of an order with a `str`: a weaker
-clause there would mean less than it says.
+`str`. In an instance of a generic nobody wrote the clause for this type, and
+dropping it as a whole left `vec_push` saying nothing of an order with a `str`.
+There `same_value` (and `==`) is about the known parts (`markKnown`,
+opaque.go), on both sides: the body proves it, the caller learns it. That claims
+less than was written, so the clause stays dropped where claiming less of the
+comparison claims more of the values (under `!`, in an `==` or a condition): a
+trusted fn that finds two values different may have seen it in the `str`. It
+also stays dropped in the contract of a trait's method: an impl is checked
+against that contract without the clause, so a call through `dyn` may not learn
+it. A comparison that is `true` because both sides are one term (before a loop,
+`b` is `a`) still counts as known; only one with no known part is dropped.
 
 A text or an array in an element is two fields of the datatype, its contents
 and its length, as it is two slots of a record in a variable. So datatypes

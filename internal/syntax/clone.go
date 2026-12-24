@@ -372,11 +372,11 @@ func (c *cloner) expr(e Expr) Expr {
 		}
 		return &VarE{Node: node(e.Node), Name: e.Name}
 	case *BinE:
-		return &BinE{Node: node(e.Node), Op: e.Op, L: c.expr(e.L), R: c.expr(e.R)}
+		return &BinE{Node: node(e.Node), Op: e.Op, L: c.expr(e.L), R: c.expr(e.R), Known: e.Known}
 	case *UnE:
 		return &UnE{Node: node(e.Node), Op: e.Op, X: c.expr(e.X)}
 	case *CallE:
-		n := &CallE{Node: node(e.Node), Name: e.Name, StaticArgs: c.sargs(e.StaticArgs), Args: c.exprs(e.Args), Bare: e.Bare, Fmt: e.Fmt, Method: e.Method, Spawn: e.Spawn, Overloads: e.Overloads}
+		n := &CallE{Node: node(e.Node), Name: e.Name, StaticArgs: c.sargs(e.StaticArgs), Args: c.exprs(e.Args), Bare: e.Bare, Fmt: e.Fmt, Method: e.Method, Spawn: e.Spawn, Overloads: e.Overloads, Known: e.Known}
 		if e.Field != nil {
 			n.Field = c.expr(e.Field).(*FieldE)
 		}

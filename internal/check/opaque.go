@@ -27,6 +27,62 @@ import (
 // Outside instances (ordinary functions and types) the same conversion
 // failures stay errors.
 
+// same_value(a, b), or a == b, of two values or contents of which some part
+// has no static value (a str) is not dropped but means that the known parts
+// are the same: so vec_push says of an element all that can be said
+// (markKnown). That claims less than same_value, so it may stand where less is
+// claimed by it: under '&&', '||', a quantifier, to the right of '==>'. Under
+// '!', in an '==' or as a condition the clause is still dropped: a trusted fn
+// that finds two values different may have seen it in their strs. So is one
+// about values of which no part is known (an archetype's). It is dropped in
+// the contract of a trait's method too: a caller through 'dyn' relies on that
+// one, and the impl was checked against it without the clause (implSpecs).
+
+// markKnown lets the comparisons in the clauses of the instance d compare
+// known parts.
+func markKnown(d *syntax.FnDecl) {
+	all := func(es []syntax.Expr) {
+		for _, e := range es {
+			markSame(e)
+		}
+	}
+	all(d.Requires)
+	all(d.Ensures)
+	walkStmts(d.Body, func(s syntax.Stmt) {
+		switch s := s.(type) {
+		case *syntax.WhileS:
+			all(s.Invs)
+		case *syntax.ForS:
+			all(s.Invs)
+			if s.Par != nil {
+				all(s.Par.Ensures)
+			}
+		case *syntax.AssertS:
+			markSame(s.Cond)
+		}
+	})
+}
+
+// markSame marks the comparisons in e that make e weaker by claiming less.
+func markSame(e syntax.Expr) {
+	switch e := e.(type) {
+	case *syntax.CallE:
+		e.Known = e.Name == "same_value"
+	case *syntax.BinE:
+		switch e.Op {
+		case "==": // of whole values, or of contents
+			e.Known = true
+		case "&&", "||":
+			markSame(e.L)
+			markSame(e.R)
+		case "==>":
+			markSame(e.R)
+		}
+	case *syntax.QuantE:
+		markSame(e.Body)
+	}
+}
+
 // throwIf throws e, tagged as opaque when opaque is set.
 func throwIf(opaque bool, e *diag.Error) { panic(fail{err: e, opaque: opaque}) }
 

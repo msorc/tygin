@@ -598,10 +598,11 @@ known) and the variant of an indexed enum (`reply(ok)`). In code such a
 part leaves the result partly unknown (`a == b` still implies every
 tracked field equal); in an `assert` or a contract it is an error that
 names it ("'r == a' has no static value: the length of the text
-'r.orders[k].note.value' is not tracked"), and in an instance of a
-generic the clause is dropped. Compare the parts you need instead
-(`len(a.items) == len(b.items)`), or state the fact with a spec fn. The
-order of two texts is known only as far as whether they are equal. See
+'r.orders[k].note.value' is not tracked"). In an instance of a
+generic it compares the other parts
+([Generics](generics.md#contents-specs-in-generic-code)). Compare the parts
+you need instead (`len(a.items) == len(b.items)`), or state the fact with a
+spec fn. The order of two texts is known only as far as whether they are equal. See
 [`examples/structural_eq.tgn`](../../examples/structural_eq.tgn).
 
 ## Tuples

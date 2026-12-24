@@ -180,9 +180,9 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   `a[i].items[k] = v`) and known field by field. A field without a static
   value (a `str`, the text in an `option[text]`, the variant of an indexed
   enum) is not known, and whole elements that hold one cannot be compared in
-  a contract: `same_value(a[i], x)` is an error, and generic code drops it, so
-  after `v = vec_push(v, x)` nothing is known of such an element
-  (`arr_push`, `replace` and writes in place do keep what is known). A `match
+  a contract: `same_value(a[i], x)` is an error (in an instance of a generic it is
+  about the known fields, or dropped where that would claim more: under `!`,
+  in an `==` or a condition, and in the contract of a trait's method). A `match
   a[i]` after `if a[i] == V` on an array of enums needs all
   arms (name the element first: `let e = &a[i];`). A borrowed `match` on
   `a[i]` may not change `a` at all in its arms, even at another index.

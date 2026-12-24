@@ -1,0 +1,17 @@
+// expect: cannot prove: s
+// A test for the same value is not decided by the known fields.
+type job {
+  id: int,
+  tag: str,
+}
+
+trusted fn is_same[T: type](a: &T, b: &T) -> bool
+  ensures result == same_value(a, b)
+= false
+
+fn f(a: &job, b: &job)
+  requires a.id == b.id
+{
+  let s = is_same(a, b);
+  assert s;
+}

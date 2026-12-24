@@ -1,0 +1,18 @@
+// expect: cannot prove: !d
+// Two jobs whose known fields agree may differ in the str: 'not the same' says
+// nothing about the known fields.
+type job {
+  id: int,
+  tag: str,
+}
+
+trusted fn differ[T: type](a: &T, b: &T) -> bool
+  ensures result ==> !same_value(a, b)
+= true
+
+fn f(a: &job, b: &job)
+  requires a.id == b.id
+{
+  let d = differ(a, b);
+  assert !d;
+}

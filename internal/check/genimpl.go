@@ -306,6 +306,7 @@ func (c *checker) implInstance(gi *genImpl, full string, targs []syntax.TypeExpr
 	h.Write([]byte(name))
 	d.CName = fmt.Sprintf("tm_%s_%08x", full, h.Sum32())
 	d.InstPos = pos
+	markKnown(d) // opaque.go: the impl's own contract
 	if root {
 		defer archErr()
 	} else {

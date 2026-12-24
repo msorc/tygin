@@ -1,0 +1,23 @@
+// expect: cannot prove: v.data[0].id == 2
+// vec_push says of a record with a str what it says of its known fields.
+import "std/vec"
+
+type job {
+  id: int,
+  tag: str,
+}
+
+impl job {
+  fn mk(id: int) -> (r: job)
+    ensures r.id == id
+  = job { id: id, tag: "a" }
+}
+
+fn main() {
+  var v = vec_empty[T = job]();
+  v = vec_push(v, mk(1));
+  v = vec_push(v, mk(2));
+  assert v.data[0].id == 1 && v.data[1].id == 2;
+  assert v.data[0].id == 2;
+  free(v);
+}

@@ -1,0 +1,158 @@
+// Generic code moves records with a str: of each, the known fields stay known.
+// Every 'assert' is a proof that a run confirms.
+import "std/map"
+import "std/vec"
+
+enum status { Idle, Failed(code: int) }
+
+type job {
+  id: int,
+  tag: str,
+  note: option[text],
+  st: status,
+  hours: arr(int),
+}
+
+impl job {
+  fn mk(id: int, st: status) -> (r: job)
+    ensures r.id == id && r.st == st && len(r.hours) == 2 && r.hours[0] == id && r.note == None
+  = job { id: id, tag: "new", note: None, st: st, hours: arr_new(2, id) }
+}
+
+// A generic of one's own: a vec whose first element comes back, x in its place.
+fn first_out[T: type](v: &vec[T], x: T) -> (o: T)
+  requires v.n > 0
+  ensures same_value(o, old(v.data)[0]) && same_value(v.data[0], x)
+  ensures forall k :: 0 < k && k < v.n ==> same_value(v.data[k], old(v.data)[k])
+= vec_replace(v, 0, x)
+
+// '==' of the contents the same way, in every kind of clause. Each element is
+// swapped out and back in.
+fn still[T: type](a: arr(T, n), x: T) -> (r: arr(T, n), y: T)
+  ensures r == a
+{
+  let k = len(a);
+  var b = a;
+  var z = x;
+  var j = 0;
+  while j < k
+    invariant len(b) == n && b == a
+    decreases n - j
+  {
+    let t = replace(b, j, z);
+    z = replace(b, j, t);
+    j = j + 1;
+  }
+  assert b == a;
+  (b, z)
+}
+
+// Before the loop b is a, and what is known is compared with itself.
+fn from[T: Eq](a: arr(T, n), i: int, x: T) -> (r: arr(T, n), c: T)
+  requires 0 <= i && i <= n
+  ensures forall q :: 0 <= q && q < i ==> same_value(r[q], a[q])
+{
+  let k = len(a);
+  var b = a;
+  var carry = x;
+  var j = i;
+  while j < k
+    invariant i <= j && len(b) == n
+    invariant forall q :: 0 <= q && q < i ==> same_value(b[q], a[q])
+    decreases n - j
+  {
+    carry = replace(b, j, carry);
+    j = j + 1;
+  }
+  (b, carry)
+}
+
+type memo {
+  id: int,
+  note: option[text],
+}
+
+fn keep(a: arr(memo, n), x: memo) -> (r: arr(memo, n))
+  requires n > 1 && a[0].id == 4
+  ensures r[0].id == 4
+{
+  let (b, y) = still(a, x);
+  let (r, c) = from(b, 1, y);
+  free(c);
+  r
+}
+
+fn agree[T: Eq](a: &T, b: &T)
+  requires a == b
+{
+  assert a == b && same_value(b, b);
+}
+
+fn agree_all(a: &memo, b: &memo)
+  requires a.id == b.id && a.note == None && b.note == None
+{
+  agree(a, b);
+}
+
+// Puts x at i and moves the rest up by one; the last one comes out.
+fn shift_in[T: type](a: arr(T, n), i: int, x: T) -> (o: T, r: arr(T, n))
+  requires 0 <= i && i < n
+  ensures same_value(r[i], x) && same_value(o, a[n - 1])
+  ensures forall q :: 0 <= q && q < i ==> same_value(r[q], a[q])
+  ensures forall q :: i < q && q < n ==> same_value(r[q], a[q - 1])
+{
+  let k = len(a);
+  var b = a;
+  var carry = replace(b, i, x);
+  var j = i + 1;
+  while j < k
+    invariant i < j && len(b) == n && same_value(b[i], x)
+    invariant same_value(carry, a[j - 1])
+    invariant forall q :: 0 <= q && q < i ==> same_value(b[q], a[q])
+    invariant forall q :: j <= q && q < n ==> same_value(b[q], a[q])
+    invariant forall q :: i < q && q < j ==> same_value(b[q], a[q - 1])
+    decreases n - j
+  {
+    carry = replace(b, j, carry);
+    j = j + 1;
+  }
+  (carry, b)
+}
+
+fn jobs() -> (r: arr(job, 2))
+  ensures r[0].id == 1 && r[1].id == 2
+= arr_push(arr_push(arr_empty[T = job](2), mk(1, Idle)), mk(2, Idle))
+
+fn main() {
+  var v = vec_empty[T = job]();
+  v = vec_push(v, mk(1, Failed(4)));
+  v = vec_push(v, mk(2, Idle));
+  v = vec_push(v, mk(3, Idle));
+  assert v.data[0].id == 1 && v.data[0].st == Failed && v.data[0].st.code == 4;
+  assert v.data[1].hours[0] == 2;
+
+  let o = first_out(v, mk(9, Idle));
+  assert o.id == 1 && o.st.code == 4 && v.data[0].id == 9 && v.data[2].id == 3;
+  println(o);
+  free(o);
+
+  let (last, rest) = vec_pop(v);
+  assert last.id == 3 && len(last.hours) == 2 && last.hours[0] == 3 && rest.data[1].id == 2;
+  println(last);
+  println(rest.data[1]);
+  free(last);
+  free(rest);
+
+  // Moved by the loops of std/map, whose invariants say same_value.
+  let (o1, m1) = map_put(map_empty[K = int, V = job](), 7, mk(70, Idle));
+  let (o2, m2) = map_put(m1, 3, mk(30, Failed(5)));
+  free(o1);
+  free(o2);
+  println(m2.vals[0]);
+  let (x, vals) = shift_in(jobs(), 0, mk(5, Idle));
+  assert vals[0].id == 5 && vals[1].id == 1 && x.id == 2;
+  println(x);
+  free(x);
+  free(vals);
+  free(m2);
+}
