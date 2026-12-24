@@ -344,6 +344,12 @@ looked at in C after all the operands have run. One that frees a `var` and
 gives it a new value (`a[{ free(a); a = arr_new(1, 0); 5 }]`) is rejected
 from the syntax, as the flow analysis sees an owned array before and after.
 
+The same goes for the element that a place goes through. `g[0][5] = v` loads
+the row before `v` runs, so a `v` that swaps the row out (`replace(g, 0, x)`,
+or a call that does) would leave the write in freed memory. Such an operand is
+an error too (`heldElem`), for writes, reads and `replace`; ordinary calls had
+that rule already.
+
 ## Termination
 
 Functions that call each other form recursive groups: the SCCs of the

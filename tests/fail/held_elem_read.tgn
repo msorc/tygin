@@ -1,0 +1,12 @@
+// expect: this may replace elements of 'g' while 'g[0]' is being used
+// The index is computed after the row is loaded.
+fn shrink(g: &arr(arr(int), n)) -> int(5)
+  requires n > 0
+{
+  free(replace(g, 0, arr_new(1, 0)));
+  5
+}
+
+fn f(g: &arr(arr(int), n)) -> int
+  requires n > 0 && len(g[0]) > 5
+= g[0][shrink(g)]

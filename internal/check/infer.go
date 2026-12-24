@@ -420,6 +420,7 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 		return fs.staticOnly(e, "reading array contents")
 	}
 	fs.held(e.Arr, e.Idx)
+	fs.heldElem(e.Arr, e.Idx)
 	own := fs.parPlace(e.Arr) // parallel.go
 	a := fs.borrow(e.Arr)
 	i := fs.wantIndex(e.Idx, fs.infer(e.Idx))
@@ -1830,6 +1831,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		fs.parWrite(s.Arr, s.Pos)    // parallel.go
 		fs.writesPlace(s.Arr, s.Pos) // localborrow.go
 		fs.held(s.Arr, s.Idx, s.Val)
+		fs.heldElem(s.Arr, s.Idx, s.Val)
 		if fe, ok := s.Arr.(*syntax.FieldE); ok {
 			if root, _ := fieldPath(fe); root == nil {
 				if ie := elemRoot(fe); ie != nil {

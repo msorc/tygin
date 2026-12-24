@@ -213,6 +213,7 @@ error: array index may be out of bounds
 | `two views may overlap: 'a[0..i]' and 'a[j..n]', ...` | A call that may write one of two parts of an array | Prove that one ends before the other starts (`requires i <= j`), or make two calls |
 | `'a' cannot be written here: 't' borrows 'a' (line 5) until the end of its block` (also `used up`, `assigned`) | `let t = &a;` is still in scope | `{ let t = &a; ... }` around the uses of `t`; `defer free(a);` before the `let` |
 | `this assigns 'a' while 'a' is being used` | An index or argument frees `a` and gives it a new value | Compute it with `let` before |
+| `this may replace elements of 'g' while 'g[0]' is being used` | The index or value swaps out the row or element that is being read or written | Compute it with `let` before |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
 | `'==' compares ints, bools, enums, texts or records, not str` | `==` does not take a str | `text_eq(a, "x")`, `text_cmp(a, b) < 0`; or an enum |
 | `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |

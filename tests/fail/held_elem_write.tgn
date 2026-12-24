@@ -1,0 +1,12 @@
+// expect: this may replace elements of 'g' while 'g[0]' is being used
+// The row is loaded before the value runs: the write would go into the
+// freed row, past the end of the new one.
+fn main() {
+  var g = arr_empty[T = arr(int)](1);
+  g = arr_push(g, arr_new(3000, 0));
+  g[0][2500] = {
+    free(replace(g, 0, arr_new(1, 7)));
+    5
+  };
+  free(g);
+}

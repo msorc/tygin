@@ -423,7 +423,9 @@ block, `{ let t = &a; ... }`, or write before. `'a[0]' is int, which is
 copied rather than borrowed` (leave out the `&`) and `this assigns 'a'
 while 'a' is being used` (an argument or index that frees `a` and gives it
 a new value: compute it with `let` first). `this changes 't' while 't' is
-being compared` is the same for the right side of `t == u`.
+being compared` is the same for the right side of `t == u`. `this may
+replace elements of 'g' while 'g[0]' is being used` is the same for a row or an
+element that the index or the value swaps out (`g[0][5] = f(g)`).
 
 ### Function values and closures ([page](language/functions.md))
 

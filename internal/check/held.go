@@ -39,6 +39,45 @@ func (fs *fstate) held(operands ...syntax.Expr) {
 	}
 }
 
+// heldElem rejects operands that may swap out the element which the array at
+// the place arr is in or is ('g[r]', 'a[i].items', where C has loaded the
+// array before they run): 'g[0][5] = { free(replace(g, 0, x)); 1 }' would
+// write into the freed row, past the end of the new one. An array inside two
+// elements (c[i][j]) may also go by a write into the outer one.
+func (fs *fstate) heldElem(arr syntax.Expr, operands ...syntax.Expr) {
+	v := rootVar(arr)
+	if v == nil || fs.ghost || fs.erased > 0 {
+		return
+	}
+	in := 0
+	for x := arr; ; {
+		ie, ok := x.(*syntax.IndexE)
+		if !ok {
+			fe, isField := x.(*syntax.FieldE)
+			if !isField {
+				break
+			}
+			x = fe.X
+			continue
+		}
+		in++
+		x = ie.Arr
+	}
+	if in == 0 {
+		return
+	}
+	for _, y := range operands {
+		set := map[string]bool{}
+		fs.c.assignedIn(y, set)
+		fs.fnValueWritesIn(y, set, map[string]bool{})
+		if !set[v.Name] && (in == 1 || !fs.mayChange(y, v.Name)) {
+			continue
+		}
+		throw(diag.Errorf(y.Info().Pos, "this may replace elements of '%s' while '%s' is being used", v.Name, srcText(arr)).
+			Note("compute the value with 'let' before"))
+	}
+}
+
 // heldLeft is the same for 't == u', which reads a text, a record or an enum
 // on the left in place, after the right side has run. The right side may not
 // write it either: the checker compares what it was before.

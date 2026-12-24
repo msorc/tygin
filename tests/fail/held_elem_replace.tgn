@@ -1,0 +1,8 @@
+// expect: this may replace elements of 'c' while 'c[0][0]' is being used
+// Rows of rows: the outer row can be changed in place too.
+fn f(c: &arr(arr(arr(int)), n), x: arr(int, m)) -> int
+  requires n > 0 && len(c[0]) > 0 && len(c[0][0]) > 5
+= replace(c[0][0], 5, {
+  free(replace(c[0], 0, x));
+  1
+})

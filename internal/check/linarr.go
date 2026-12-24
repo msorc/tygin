@@ -95,6 +95,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 		errf(e.Pos, "erased code (an assert or a lemma argument) cannot write into an array: it never runs")
 	}
 	arr := e.Args[0]
+	fs.heldElem(arr, e.Args[1:]...)
 	fs.parWrite(arr, e.Pos) // parallel.go
 	fs.writesPlace(arr, e.Pos)
 	own := fs.parPlace(arr)

@@ -50,6 +50,9 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 	fe := s.Place
 	fs.writesPlace(fe, s.Pos) // localborrow.go
 	fs.held(fe, s.Val)
+	if ie := elemRoot(fe); ie != nil {
+		fs.heldElem(ie.Arr, s.Val)
+	}
 	if fs.assignTuplePart(s) { // tuples.go
 		return
 	}
