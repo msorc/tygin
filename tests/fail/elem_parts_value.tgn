@@ -1,0 +1,24 @@
+// expect: may break the invariant
+// The value of an assignment writes the same element: the invariant is
+// checked for what both leave.
+type pair requires x == 0 || y == 0 {
+  x: int,
+  y: int,
+}
+
+impl pair {
+  fn mk() -> (r: pair)
+    ensures r.x == 0 && r.y == 0
+  = pair { x: 0, y: 0 }
+}
+
+fn main() {
+  var a = arr_empty[T = pair](1);
+  a = arr_push(a, mk());
+  a[0].x = {
+    a[0].y = 1;
+    1
+  };
+  println(a[0]);
+  free(a);
+}

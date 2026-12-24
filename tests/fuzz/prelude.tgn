@@ -117,6 +117,21 @@ type box[T: type] {
   k: int,
 }
 
+// An element that owns a text, an array and a record with a text.
+type hold
+  requires id >= 0 || len(g) == 0
+{
+  id: int,
+  s: text,
+  g: arr(int),
+  j: note,
+}
+
+type crate {
+  items: arr(hold),
+  k: int,
+}
+
 trait Zap {
   fn zap(s: &Self, n: int)
 
@@ -228,6 +243,70 @@ impl note {
 fn first_byte(c: &coded) -> (r: int)
   ensures 97 <= r && r <= 99 && r == c.s[0]
 = c.s[0]
+
+impl hold {
+  fn mkhold(id: nat, n: int) -> (r: hold)
+    ensures r.id == id && len(r.g) == 2 && r.g[0] == n && r.g[1] == n && r.j.k == n
+  = hold { id: id, s: mktext(n), g: arr_new(2, n), j: mknote(n, n) }
+}
+
+fn holds(v: nat) -> (r: arr(hold, 2))
+  ensures r[0].id == v && r[1].id == 1 && len(r[0].g) == 2 && len(r[1].g) == 2
+{
+  let a = arr_push(arr_empty[T = hold](1), mkhold(v, 1));
+  arr_push(a, mkhold(1, v))
+}
+
+fn holdid(h: &hold, v: nat)
+  ensures h.id == v
+{
+  h.id = v;
+}
+
+fn holdj(h: &hold, v: int) {
+  h.j.k = v;
+}
+
+// Two parts of one element, lent together.
+fn holdtwo(g: &arr(int, m), j: &note, v: int) {
+  if m > 0 {
+    g[0] = v;
+  }
+  j.k = v + 1;
+}
+
+// Writes one field of every element.
+fn holdall(a: &arr(hold, n), v: int) {
+  for i in 0..n {
+    a[i].j.k = v;
+  }
+}
+
+fn holdcells(a: &arr(hold, n), v: int) {
+  for i in 0..n {
+    if len(a[i].g) > 1 {
+      a[i].g[1] = v;
+    }
+  }
+}
+
+fn holdnew(a: &arr(hold, n), v: nat)
+  ensures n > 0 ==> a[0].id == v
+{
+  if n > 0 {
+    free(replace(a, 0, mkhold(v, 3)));
+  }
+}
+
+impl crate {
+  fn mkcrate(v: nat) -> (r: crate)
+    ensures r.k == 1 && len(r.items) == 2 && r.items[0].id == v
+  = crate { items: holds(v), k: 1 }
+
+  fn cratew(c: &crate, v: int) {
+    holdall(c.items, v);
+  }
+}
 
 impl big {
   fn mkbig(v: int) -> (b: big)

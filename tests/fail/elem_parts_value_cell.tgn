@@ -1,0 +1,15 @@
+// expect: may break the invariant
+// The same for a cell of an array in the element.
+type tank requires len(q) == 1 && (q[0] == 0 || y == 0) {
+  q: arr(int),
+  y: int,
+}
+
+fn f(a: &arr(tank, n))
+  requires n > 0 && a[0].y == 0 && len(a[0].q) == 1 && a[0].q[0] == 0
+{
+  a[0].q[0] = {
+    a[0].y = 1;
+    1
+  };
+}

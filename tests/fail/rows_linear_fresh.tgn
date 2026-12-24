@@ -1,8 +1,9 @@
 // expect: may be out of bounds
-// A record with a text is not tracked: the text is fresh per read, so a
+// A record with a str is not tracked: its text is fresh per read, so a
 // check on one read says nothing of the next.
 type msg {
   body: text,
+  from: str,
 }
 
 fn f(g: &arr(arr(msg), h)) -> int requires h > 0 {

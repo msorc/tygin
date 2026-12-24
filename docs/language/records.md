@@ -193,8 +193,8 @@ The rules:
   line 9) may write 'o.id', so the caller knows of it only what the
   'ensures' of 'renumber' says"); the fields it never writes they keep
   without one. A loop forgets the fields it writes except what its
-  invariant says. In an array of records these fields are known too when
-  the record holds [nothing but scalars](arrays.md#known-fields-of-elements);
+  invariant says. In an array of records these fields are known too,
+  for [most records](arrays.md#known-fields-of-elements);
   elements of other arrays of records are read fresh. `==` and `<` on whole
   records are known through these fields
   ([below](#structural-equality-and-order)). See
@@ -476,8 +476,9 @@ fn main() {
   that another field also carries must keep its value.
 - **Arrays inside an element** are written the same way:
   `a[i].items[k] = v` proves the element's invariant (and that of every
-  record on the path) for the new contents. Nothing is remembered about
-  the element afterwards, so its length is known only from its
+  record on the path) for the new contents. If the record is not one of
+  those [with known fields](arrays.md#known-fields-of-elements), nothing is
+  remembered about the element afterwards, so its length is known only from its
   invariant: `a[i].items[k]` with `k` beyond what the invariant promises
   needs a check (`checked fn`) or a `requires` on the type.
 - **A local record** (`let o = ...`, a `var`, or a parameter taken by
@@ -593,8 +594,8 @@ the same comparison with floats compared as values (a NaN is the same
 value as itself). Indices no field carries (`n` in `type tok(n) { id:
 int }`) are not compared, since the run time does not compare them.
 
-Some parts have no term: the contents of an array of records that hold more
-than [scalars](arrays.md#known-fields-of-elements), a text
+Some parts have no term: the contents of an array of records that hold a
+`str` or a payload enum ([Known fields](arrays.md#known-fields-of-elements)), a text
 that a variant holds, the inner node of a recursive enum (only the outer one is
 known) and the variant of an indexed enum (`reply(ok)`). In code such a
 part leaves the result partly unknown (`a == b` still implies every

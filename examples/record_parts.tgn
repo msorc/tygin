@@ -1,0 +1,62 @@
+// The elements of an array may own texts and arrays: contracts name those
+// too, as len(crew[i].name) and crew[i].hours[d], and a write into one of
+// them is remembered.
+import "std/vec"
+
+type worker {
+  id: int,
+  name: text,
+  hours: arr(int),  // one per day
+}
+
+impl worker {
+  fn new_worker(id: int, name: text(m), days: nat) -> (w: worker)
+    ensures w.id == id && len(w.name) == m && len(w.hours) == days
+    ensures forall d :: 0 <= d && d < days ==> w.hours[d] == 0
+  = worker { id: id, name: name, hours: arr_new(days, 0) }
+}
+
+// One cell of one element changes: the rest of that element, and every other
+// element, are as before.
+fn book(crew: &arr(worker, n), i: int, d: int, h: int)
+  requires 0 <= i && i < n && 0 <= d && d < len(crew[i].hours)
+  ensures crew[i].hours[d] == h
+  ensures len(crew[i].hours) == len(old(crew)[i].hours) && crew[i].name == old(crew)[i].name
+  ensures forall e :: 0 <= e && e < len(crew[i].hours) && e != d ==> crew[i].hours[e] == old(crew)[i].hours[e]
+  ensures forall k :: 0 <= k && k < n && k != i ==> same_value(crew[k], old(crew)[k])
+{
+  crew[i].hours[d] = h;
+}
+
+// A test on one read holds for the next one.
+fn initial(crew: &arr(worker, n), i: int) -> int
+  requires 0 <= i && i < n
+= if len(crew[i].name) > 0 { crew[i].name[0] } else { 63 }
+
+fn main() {
+  var crew = vec_empty[T = worker]();
+  crew = vec_push(crew, new_worker(7, text_of("Ada"), 5));
+  crew = vec_push(crew, new_worker(8, text_of(""), 2));
+  assert len(crew.data[0].name) == 3 && len(crew.data[1].hours) == 2;  // vec_push keeps the rest
+  book(crew.data, 0, 4, 8);
+  book(crew.data, 1, 0, 6);
+  assert crew.data[0].hours[4] == 8 && crew.data[1].hours[0] == 6;
+  assert crew.data[0].hours[0] == 0;
+  for i in 0..vec_len(crew) {
+    println(f"{crew.data[i].id} {initial(crew.data, i)} {len(crew.data[i].hours)}");
+  }
+  println(crew.data[0]);
+  free(crew);
+}
+
+test fn replace_gives_the_parts_too() {
+  var a = arr_empty[T = worker](1);
+  a = arr_push(a, new_worker(1, text_of("ab"), 3));
+  a[0].hours[2] = 9;
+  let old = replace(a, 0, new_worker(2, text_of(""), 1));
+  assert len(old.name) == 2 && old.hours[2] == 9 && len(a[0].hours) == 1;
+  expect_eq(old.hours[2], 9);
+  expect_eq(len(a[0].name), 0);
+  free(old);
+  free(a);
+}

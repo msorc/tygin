@@ -1,6 +1,7 @@
 package check
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -55,8 +56,7 @@ func (fs *fstate) writeSlot(fe *syntax.FieldE, owner string, fd FieldDef, vt Ty,
 		b = fs.lookupBinding(root.Name)
 	} else {
 		// Inside an array element ('a[i].pos.x = v'): a stand-in for the
-		// element as it was read, whose invariants are proved for the
-		// new value and then forgotten (the next read is fresh).
+		// element, whose invariants are proved for the new value.
 		b, parts = fs.elemStandIn(fe, "")
 	}
 	if b == nil {
@@ -132,7 +132,12 @@ func (fs *fstate) writeSlot(fe *syntax.FieldE, owner string, fd FieldDef, vt Ty,
 		}
 	}
 	fs.setSlots(b, upd)
+	var up *rowPlace
+	if root == nil {
+		up = fs.putElem(elemRoot(fe), b, slices.Collect(maps.Keys(upd)), nil)
+	}
 	fs.reprove(b, before, parts, s.Pos)
+	fs.reproveUp(up, s.Pos)
 	return true
 }
 

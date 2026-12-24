@@ -2,7 +2,6 @@ package static
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -170,26 +169,10 @@ func (s Sort) under(f func(Sort)) {
 	}
 }
 
-// rowDecls declares the datatypes of the rows of the given sorts of cells:
-// those of rows in rows first.
-func rowDecls(cells map[Sort]bool) []string {
-	list := make([]Sort, 0, len(cells))
-	for s := range cells {
-		list = append(list, s)
-	}
-	sort.Slice(list, func(i, j int) bool {
-		a, b := rowID(list[i]), rowID(list[j])
-		if d, e := list[i].depth(), list[j].depth(); d != e {
-			return d < e
-		}
-		return a < b
-	})
-	out := make([]string, len(list))
-	for i, s := range list {
-		id := rowID(s)
-		out[i] = fmt.Sprintf("(declare-datatypes ((TgR_%s 0)) (((tgr_%s (tgr_cells_%s %s) (tgr_len_%s Int)))))", id, id, id, s.smt(), id)
-	}
-	return out
+// rowDecl declares the datatype of the rows with contents of sort cells.
+func rowDecl(cells Sort) string {
+	id := rowID(cells)
+	return fmt.Sprintf("(declare-datatypes ((TgR_%s 0)) (((tgr_%s (tgr_cells_%s %s) (tgr_len_%s Int)))))", id, id, id, cells.smt(), id)
 }
 
 // depth is how many datatypes of rows are inside contents of sort s.

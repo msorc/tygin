@@ -1,0 +1,13 @@
+// expect: cannot prove: a[0].rows[1][2] == q
+// Rows in elements: a write goes back through the row and the element.
+type sheet {
+  rows: arr(arr(int)),
+}
+
+fn f(a: &arr(sheet, n), j: int)
+  requires n > 0 && len(a[0].rows) > 1 && len(a[0].rows[1]) > 2 && 0 <= j && j < len(a[0].rows[1])
+{
+  let q = a[0].rows[1][2];
+  a[0].rows[1][j] = 4;
+  assert a[0].rows[1][2] == q;
+}

@@ -1,0 +1,22 @@
+// expect: cannot prove: a[0].qtys[0] == q
+// A function that says nothing of the array lent to it may have written it.
+type rec {
+  id: int,
+  name: text,
+  qtys: arr(int),
+}
+
+fn poke(q: &arr(int, m), v: int)
+  requires m > 0
+{
+  q[0] = v;
+}
+
+fn f(a: &arr(rec, n))
+  requires n > 0 && len(a[0].qtys) > 0
+{
+  let q = a[0].qtys[0];
+  poke(a[0].qtys, 7);
+  assert len(a[0].qtys) > 0;
+  assert a[0].qtys[0] == q;
+}

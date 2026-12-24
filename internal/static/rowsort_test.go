@@ -83,3 +83,24 @@ func TestRowDecls(t *testing.T) {
 		t.Errorf("declared %q", ds)
 	}
 }
+
+// A struct may hold rows, and rows structs: each is declared after what it
+// is made of.
+func TestRowsInStructs(t *testing.T) {
+	inner := StructSort("inner", []StructField{{Name: "on", Sort: ArrayOf(ArrayOf(SArrBool))}})
+	outer := StructSort("outer", []StructField{{Name: "rows", Sort: ArrayOf(ArrayOf(inner))}})
+	ds := structSupport(nil, map[string]*Var{"a": {ID: "a", S: ArrayOf(ArrayOf(outer))}})
+	seen := map[string]bool{}
+	for _, d := range ds {
+		name, rest, _ := strings.Cut(strings.TrimPrefix(d, "(declare-datatypes (("), " ")
+		for _, w := range strings.FieldsFunc(rest, func(r rune) bool { return r == ' ' || r == '(' || r == ')' }) {
+			if strings.HasPrefix(w, "Tg") && !seen[w] {
+				t.Errorf("%s is declared before %s in %q", name, w, ds)
+			}
+		}
+		seen[name] = true
+	}
+	if len(ds) != 6 {
+		t.Errorf("declared %q", ds)
+	}
+}

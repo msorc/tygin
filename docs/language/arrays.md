@@ -538,10 +538,9 @@ fn main() {
   `&` parameter, `print(a[i])` shows it, `len(names[i])` measures a text
   (texts' lengths are tracked, as for [arrays of arrays](#arrays-of-arrays)).
   `let x = a[i];` would move it: "cannot move an element out of the array".
-- Each read knows the record's invariant (`price >= 0` above). Which
-  `order(p)` is where is known when the record holds only scalars
-  ([below](#known-fields-of-elements)). Otherwise each read gets fresh
-  indices, and the contents of arrays inside an element are not tracked.
+- Each read knows the record's invariant (`price >= 0` above). What each
+  element holds is known too, for [most records](#known-fields-of-elements).
+  Otherwise each read is fresh.
 - An element is a place that may be written when the array may (owned,
   a `&` parameter or a field of one): `a[i].price = 5` assigns a field
   and `a[i].items[k] = v` (or a call, `fill(a[i].items, 0)`) writes an
@@ -558,8 +557,14 @@ fn main() {
 ### Known fields of elements
 
 The contents of an `arr(order, n)` are tracked when every field of the
-record is a scalar (an int, a fixed width, a `u64`, an `i128`, a bool, a
-float), a simple enum, or a record without indices of which the same holds.
+record is one of these:
+
+- a scalar (an int, a fixed width, a `u64`, an `i128`, a bool, a float) or a
+  simple enum;
+- a text;
+- an array whose own contents are tracked, or an array of texts;
+- a record without indices of which the same holds.
+
 If the record has indices, each must be the value of exactly one field, as in
 `price: int(p)`. Contracts, invariants and asserts then name the fields of
 an element:
@@ -580,6 +585,10 @@ fn pay(book: &arr(order, n), i: int)
 fn main() {}
 ```
 
+- Texts and arrays in an element are named the same way: `len(a[k].name)`,
+  `a[k].name[0]`, `len(a[k].hours)`, `a[k].hours[d]`. A test holds for the
+  next read, so `if d < len(a[k].hours) { a[k].hours[d] = h; }` needs nothing
+  else.
 - Writes in place, calls (`f(book[i])`), `replace`, `arr_push` and `arr_pop`
   are followed. A loop or a callee that writes elements forgets them except
   what its invariant or `ensures` says.
@@ -589,10 +598,13 @@ fn main() {}
   otherwise name its fields.
 - The record's invariant is known of an element that code reads, not inside a
   `forall`, of `old(a)[k]` or in a lemma: state it there if you need it.
-- One field of another kind (a text, an array, a `str`, an enum with
-  payloads) leaves the whole element untracked.
+- `same_value` compares texts and arrays by length and contents, as `==` does.
+- One field of another kind (a `str`, an enum with payloads, an array of
+  those) leaves the whole element untracked.
 
-See [`examples/record_elems.tgn`](../../examples/record_elems.tgn).
+See [`examples/record_elems.tgn`](../../examples/record_elems.tgn) for scalars
+and [`examples/record_parts.tgn`](../../examples/record_parts.tgn) for texts and
+arrays.
 
 Trait objects are elements the same way: `arr(dyn Shape, n)` is a
 mixed array, built with `arr_empty[T = dyn Shape](cap)` and
@@ -619,7 +631,7 @@ bounds from what the program checked or stored, and contracts and
 invariants speak about rows with `len(g[i])`. It also tracks the
 **rows' contents** when it would track those of the row alone: for rows
 of ints, bools, floats, simple enums, scalar tuples, extern structs,
-[records of scalars](#known-fields-of-elements), texts (the texts'
+[records with known fields](#known-fields-of-elements), texts (the texts'
 lengths) and rows again. `g[i][j] = v` then `g[i][j]` reads `v`, and
 contracts say `g[i][j]`, `g[i][j].price`, `old(g)[i][j]` and
 `forall i, j :: ... ==> g[i][j] == 0`. Rows of strs, payload enums and
@@ -783,7 +795,7 @@ parameter, `g[i][j].price = 5`), `replace(g[i], j, v)` swaps an element
 out, and `free(g)` frees every element of every row.
 
 What is tracked is the same as for other rows: every row's length, the
-fields of records of scalars, and for rows of texts the texts' lengths,
+[known fields](#known-fields-of-elements) of records, and for rows of texts the texts' lengths,
 so a check of `len(g[0][1])` holds at the next read of `g[0][1]` until
 something writes into the row. Of rows of linear enums and of other
 records only the length is known: each read of an element is fresh. A

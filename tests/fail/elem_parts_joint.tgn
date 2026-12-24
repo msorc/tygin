@@ -1,0 +1,36 @@
+// expect: may break the invariant of 'a[0]' (pair)
+// A call that writes two parts of one element: the invariant is checked for
+// what the two writes leave together.
+type side {
+  v: int,
+}
+
+type pair requires x.v == 0 || y.v == 0 {
+  x: side,
+  y: side,
+}
+
+impl side {
+  fn side_of(v: int) -> (r: side) ensures r.v == v = side { v: v }
+}
+
+impl pair {
+  fn mk() -> (r: pair) ensures r.x.v == 0 && r.y.v == 0 =
+    pair { x: side_of(0), y: side_of(0) }
+}
+
+fn set2(a: &side, b: &side, p: int, q: int)
+  ensures a.v == p && b.v == q
+{
+  a.v = p;
+  b.v = q;
+}
+
+fn main() {
+  var a = arr_empty[T = pair](1);
+  a = arr_push(a, mk());
+  set2(a[0].x, a[0].y, 1, 1);
+  assert a[0].x.v == 0 || a[0].y.v == 0;
+  println(f"{a[0].x.v} {a[0].y.v}");
+  free(a);
+}

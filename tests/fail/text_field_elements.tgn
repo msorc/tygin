@@ -1,4 +1,4 @@
-// expect: cannot prove: v[...].name[0] == 65
+// expect: cannot prove: v[1].name[0] == 65
 // A test on one element of an array says nothing about the others.
 type word { name: text }
 

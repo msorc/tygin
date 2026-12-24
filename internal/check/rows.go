@@ -211,6 +211,16 @@ type rowPlace struct {
 	b      *binding
 	before TyRec
 	parts  []string
+	elem   *syntax.IndexE // set when b stands for this element (elemStandIn)
+	up     *rowPlace      // the record that holds the element's array, if any
+}
+
+// reproveUp proves again the invariants of the record at rp and of those
+// around it (nil: none).
+func (fs *fstate) reproveUp(rp *rowPlace, pos diag.Pos) {
+	for ; rp != nil; rp = rp.up {
+		fs.reprove(rp.b, rp.before, rp.parts, pos)
+	}
 }
 
 // writtenInside reports whether contents of sort s change by a write into
@@ -224,14 +234,13 @@ func writtenInside(s static.Sort) bool { return s.Is2D() || s.IsStructArray() }
 // f(row i), stored back into g (a variable, or the slot of a record's
 // field; keep, if set, sees the record first). It returns the record to
 // re-prove, if any: for a place inside a record that is itself an element
-// (a[k].rows[i]), a stand-in for that record. A write into an untracked
-// array changes nothing tracked.
+// (a[k].rows[i]), a stand-in for that record, which goes back into its own
+// array. A write into an untracked array changes nothing tracked.
 func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static.Term, keep func(*binding)) *rowPlace {
 	i, ok := fs.rowIdx[ie]
 	if !ok {
 		return nil
 	}
-	delete(fs.rowIdx, ie)
 	inVar := func(b *binding) {
 		cur, ok := b.ty.(TyArr)
 		if !ok || cur.Data == nil || !writtenInside(cur.Data.Sort()) {
@@ -258,13 +267,14 @@ func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static
 	case *syntax.FieldE:
 		root, parts := fieldPath(x)
 		var b *binding
+		var elem *syntax.IndexE
 		if root != nil {
 			b = fs.lookupBinding(root.Name)
 		} else {
 			// In a record that is itself an element (a[k].rows[i],
-			// a[k].verts[i]): a stand-in for that record, whose invariant
-			// is re-proved and which is then forgotten (slots.go).
+			// a[k].verts[i]): a stand-in for that record (slots.go).
 			b, parts = fs.elemStandIn(x, "")
+			elem = elemRoot(x)
 		}
 		if b == nil {
 			return nil
@@ -288,7 +298,11 @@ func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static
 		}
 		cur := before.Idx[j]
 		fs.setSlots(b, map[int]static.Term{j: static.Store(cur, i, f(static.Select(cur, i)))})
-		return &rowPlace{b, before, parts}
+		rp := &rowPlace{b: b, before: before, parts: parts, elem: elem}
+		if elem != nil {
+			rp.up = fs.putElem(elem, b, []int{j}, keep)
+		}
+		return rp
 	}
 	return nil
 }
@@ -351,7 +365,9 @@ func rowLenStatic(e syntax.Expr, look lookupFn, implicit implicitFn) (static.Ter
 	case *syntax.VarE:
 		s, ok = look(x.Name)
 	case *syntax.FieldE:
-		s, ok = convField(x, look, false)
+		if s, ok = elemField(x, look, implicit); !ok {
+			s, ok = convField(x, look, false)
+		}
 	case *syntax.IndexE: // a row of a row
 		if s, ok = rowsOfRow(x, look, implicit); !ok {
 			return nil, false
@@ -429,9 +445,7 @@ func (fs *fstate) replaceInRow(ie *syntax.IndexE, a TyArr, i static.Term, vt Ty,
 			old = fs.readElem(TyArr{a.Elem, a.Len, static.RowCells(row)}, i, display)
 			return static.SetCell(row, i, x)
 		}, nil)
-		if rp != nil {
-			fs.reprove(rp.b, rp.before, rp.parts, pos)
-		}
+		fs.reproveUp(rp, pos)
 	}
 	if old == nil {
 		old = fs.readElem(a, i, display) // untracked: the row's contents are fresh per read

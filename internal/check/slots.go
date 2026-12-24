@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -1567,7 +1568,7 @@ func (fs *fstate) noOverlap(e *syntax.CallE, places []argPlace) {
 
 // elemStandIn is, for a field path fe through an array element
 // ('a[i].items', 'a[i].inner.items'), a binding standing for the
-// element as the call's argument read it, and the path from it to fe
+// element as it is now, and the path from it to fe
 // (nil if fe does not go through an element). The array must be one we
 // may change (placeRoot; what words the error, "" when already
 // checked).
@@ -1593,7 +1594,7 @@ func (fs *fstate) elemStandIn(fe *syntax.FieldE, what string) (*binding, []strin
 	if !ok {
 		return nil, nil
 	}
-	return &binding{name: describe(ie), ty: rec}, parts
+	return &binding{name: describe(ie), ty: fs.elemNow(ie, rec)}, parts
 }
 
 // writtenArgs gives the places a callee may write their contents after
@@ -1605,6 +1606,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 		b     *binding
 		parts []string
 		pos   diag.Pos
+		elem  *syntax.IndexE // b stands for this element
 	}
 	var todo []redo
 	// What each record was before the call: one call may write several
@@ -1613,6 +1615,25 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 	keep := func(b *binding) {
 		if _, ok := before[b]; !ok {
 			before[b], _ = b.ty.(TyRec)
+		}
+	}
+	// The same for the elements that arguments are inside of. Two arguments
+	// may be parts of one element, so what is proved again in the end is the
+	// element as all writes leave it, not a stand-in that saw one of them.
+	were := map[*syntax.IndexE]TyRec{}
+	for _, arg := range e.Args {
+		for ie := elemRoot(viewBase(arg)); ie != nil; ie = elemRoot(ie.Arr) {
+			if r, ok := fs.elemReads[ie]; ok {
+				were[ie] = fs.elemNow(ie, r)
+			}
+		}
+	}
+	redoAll := func(rp *rowPlace, pos diag.Pos) {
+		for ; rp != nil; rp = rp.up {
+			if rp.elem != nil {
+				before[rp.b] = were[rp.elem]
+			}
+			todo = append(todo, redo{rp.b, rp.parts, pos, rp.elem})
 		}
 	}
 	for i, p := range callee.Params {
@@ -1644,28 +1665,36 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				}
 				return static.Row(nv, n)
 			}, keep)
-			if rp != nil {
-				todo = append(todo, redo{rp.b, rp.parts, arg.Info().Pos})
-			}
+			redoAll(rp, arg.Info().Pos)
 			continue
 		}
 		root, parts := fieldPath(arg)
 		var b *binding
+		var in *syntax.IndexE // the element that b stands for
 		if root != nil {
 			b = fs.lookupBinding(root.Name)
 		} else if fe, ok := arg.(*syntax.FieldE); ok && (p.Post != nil || p.PostIdx != nil) {
 			// A place inside an array element: written through a
-			// stand-in for the element, whose invariant is re-proved and
-			// then forgotten (the next read of it is fresh).
-			b, parts = fs.elemStandIn(fe, "")
+			// stand-in for the element, which goes back into its array.
+			if b, parts = fs.elemStandIn(fe, ""); b != nil {
+				in = elemRoot(fe)
+			}
 		}
-		var elem *syntax.IndexE // the struct element that the place is, or is in
-		if p.PostIdx != nil && root == nil {
-			if ie, _, ok := fs.trackedElem(arg); ok {
-				elem = ie
-				if b == nil { // f(a[i]) itself
-					b, parts = &binding{name: describe(ie), ty: fs.elemReads[ie]}, nil
-				}
+		// changed notes that the slots js of b, at parts, have new values.
+		changed := func(js []int) {
+			var up *rowPlace
+			if in != nil {
+				up = fs.putElem(in, b, js, keep)
+				before[b] = were[in]
+			}
+			if len(parts) > 0 {
+				todo = append(todo, redo{b, parts, arg.Info().Pos, in})
+			}
+			redoAll(up, arg.Info().Pos)
+		}
+		if ie, ok := arg.(*syntax.IndexE); ok && p.PostIdx != nil {
+			if r, ok := fs.elemReads[ie]; ok && fs.elemTerm(ie) != nil { // f(a[i]) itself
+				b, parts, in = &binding{name: describe(ie), ty: fs.elemNow(ie, r)}, nil, ie
 			}
 		}
 		var commit func() // a part of a tuple goes back into it (tuples.go)
@@ -1705,7 +1734,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 						fs.outside(view, nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts))
 					}
 					fs.setSlots(b, map[int]static.Term{j: nv})
-					todo = append(todo, redo{b, parts, arg.Info().Pos})
+					changed([]int{j})
 				}
 			}
 		}
@@ -1780,14 +1809,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			if len(upd) > 0 {
 				keep(b)
 				fs.setSlots(b, upd)
-				if len(parts) > 0 {
-					todo = append(todo, redo{b, parts, arg.Info().Pos})
-				}
-				if elem != nil { // the element goes back into its array
-					if rp := fs.storeElem(elem, upd, keep); rp != nil {
-						todo = append(todo, redo{rp.b, rp.parts, arg.Info().Pos})
-					}
-				}
+				changed(slices.Collect(maps.Keys(upd)))
 			}
 		}
 		if commit != nil {
@@ -1796,6 +1818,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 	}
 	return func() {
 		for _, r := range todo {
+			if r.elem != nil {
+				r.b.ty = fs.elemNow(r.elem, r.b.ty.(TyRec))
+			}
 			fs.reprove(r.b, before[r.b], r.parts, r.pos)
 		}
 	}

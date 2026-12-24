@@ -879,8 +879,7 @@ func partDef(fd FieldDef, steps []int) FieldDef {
 
 // assignElemPart checks 'a[i].p.0 = v': the element r, as this read gave
 // it, stands for itself; a scalar part that is a slot of it takes v's
-// value, and the element's invariant is proved for the result (which is
-// then forgotten: the next read is fresh). Other parts carry no value
+// value, and the element's invariant is proved for the result. Other parts carry no value
 // (str, function values) or an index of the element, which cannot
 // change here.
 func (fs *fstate) assignElemPart(s *syntax.AssignFieldS, base *syntax.FieldE, r TyRec, part FieldDef, steps []int, vt Ty) {
@@ -905,11 +904,20 @@ func (fs *fstate) assignElemPart(s *syntax.AssignFieldS, base *syntax.FieldE, r 
 	if !ok {
 		return
 	}
+	ie, isElem := base.X.(*syntax.IndexE)
+	if isElem {
+		r = fs.elemNow(ie, r)
+	}
 	tb := &binding{name: describe(base.X), ty: r}
 	fs.setSlots(tb, map[int]static.Term{j: v})
+	var up *rowPlace
+	if isElem {
+		up = fs.putElem(ie, tb, []int{j}, nil)
+	}
 	parts := []string{base.Field}
 	for _, k := range steps {
 		parts = append(parts, strconv.Itoa(k))
 	}
 	fs.reprove(tb, r, parts, s.Pos)
+	fs.reproveUp(up, s.Pos)
 }

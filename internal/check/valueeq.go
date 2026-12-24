@@ -202,6 +202,8 @@ func (w *valWalk) arr(x, y TyArr, holes map[string]bool, path string) static.Ter
 	ea, eb := static.Select(x.Data, k), static.Select(y.Data, k)
 	var e static.Term
 	switch {
+	case el.IsStruct() && !w.c.oneTerm(el):
+		e = w.eq(structValue(ea), structValue(eb), holes, path+"[k]")
 	case el.IsStruct():
 		var conj []static.Term
 		for i, f := range el.StructFields() {

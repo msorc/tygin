@@ -1,0 +1,22 @@
+// expect: cannot prove: v[0].on[1][0] == b
+// A record that holds rows of bools, in rows: each solver datatype is
+// declared after those it is made of.
+type mask {
+  on: arr(arr(bool)),
+}
+
+type page {
+  masks: arr(arr(mask)),
+}
+
+fn f(p: &arr(page, n), v: &arr(mask, m), i: int)
+  requires n > 0 && len(p[0].masks) > 0 && len(p[0].masks[0]) > 0
+  requires m > 0 && len(v[0].on) > 1 && len(v[0].on[1]) > 0 && 0 <= i && i < len(v[0].on)
+{
+  assert len(p[0].masks[0]) > 0;
+  let b = v[0].on[1][0];
+  if len(v[0].on[i]) > 0 {
+    v[0].on[i][0] = !b;
+  }
+  assert v[0].on[1][0] == b;
+}

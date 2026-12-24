@@ -1,7 +1,7 @@
 // expect: an element of another array of records is known by the record's invariant
 type item {
   x: float,
-  note: text,
+  note: str,
 }
 fn f(a: &arr(item, n))
   requires n > 0 && a[0].x == 1.0

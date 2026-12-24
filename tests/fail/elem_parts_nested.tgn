@@ -1,0 +1,21 @@
+// expect: cannot prove: a[i].at.x == x
+// A record in an element: the write goes back into the element.
+type point {
+  x: int,
+  y: int,
+}
+
+type stop {
+  at: point,
+  name: text,
+}
+
+fn f(a: &arr(stop, n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+{
+  let x = a[i].at.x;
+  a[j].at.y = 4;
+  assert a[i].at.x == x && a[j].at.y == 4;
+  a[j].at.x = 5;
+  assert a[i].at.x == x;
+}

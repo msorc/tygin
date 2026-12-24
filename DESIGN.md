@@ -598,7 +598,7 @@ that a `&job` callee could change it behind the caller's type. The cost
 is one more term per scalar field per record value; `make bench-check`
 showed no measurable change (terms are free until a goal mentions them,
 and loops havoc only the paths they write). Elements of arrays of
-records with more than scalars are still read fresh, and the indices of an indexed enum in a field
+records with a `str` or a payload enum are still read fresh, and the indices of an indexed enum in a field
 written without them are still holes. Those of a record in a field were
 too, so each read of `p.rest` had its own length and `for i in
 0..vec_len(p.rest) { p.rest.data[i] }` could not be proved. A frozen slot
@@ -619,7 +619,7 @@ walk substitutes the owner's indices into each field's template and
 treats a term that mentions one of the template's holes as untracked:
 a hole is fresh at every read, and both operands would share the same
 template variable, which would make the conjunct trivially true. What
-cannot be expressed (an array of records with more than scalars, a text in a payload, the
+cannot be expressed (an array of records with a `str` or a payload enum, a text in a payload, the
 self-typed field of a recursive enum, a cycle of enums, an indexed enum's variant, a type parameter)
 makes the term K incomplete. In code the result is then `K && u` with
 one fresh bool u per comparison, sound because u is free; with every
@@ -750,9 +750,9 @@ element type, so `std/vec` is one type for all of them: `data: arr(T,
 n)` grown by `arr_push`, with the capacity `c` a field kept for the type
 (it tracks the C capacity exactly: the vector starts with room for `c`
 and doubles when full, as `arr_push` does). The elements of an array of
-records that hold only scalars are tracked ("Arrays of structs"). Of others
+most records are tracked ("Arrays of structs"). Of others
 an element read gets fresh indices and the record's invariant (like a channel
-message); contents of arrays inside an element are not tracked.
+message).
 
 Since nothing about such an element survives its read, writing into one in
 place is cheap to make sound: `a[i].price = v` and `a[i].items[k] = v`
@@ -2889,9 +2889,9 @@ invariant, which is proved again on a stand-in. Rows lacked that proof:
 `gs[0].cells[0][0] = 2` was accepted against an invariant about that
 entry until this was written.
 
-Records of scalars are elements of the same kind (`scalarRec`): a record
-whose fields are all scalars, simple enums or such records is one value of a
-datatype. An index is allowed where it is the value of exactly one field; the
+Records are elements of the same kind (`scalarRec`): a record
+whose fields are all scalars, simple enums, texts, tracked arrays or such
+records is one value of a datatype. An index is allowed where it is the value of exactly one field; the
 datatype's field then has the field's name, so contracts and writes go by
 paths and never see the index. Any other index would be part of the element
 with no field to name it. Three things differ from structs. Elements stay
@@ -2902,8 +2902,36 @@ contents are total, and entries outside the array (a slice is zero there)
 hold no record, so a read of `old(a)[k]`, a ghost or a lemma's contents
 assumes nothing. And whether a record qualifies is decided once, at the first
 question, because slots are given before generic field types are resolved and
-the two answers must agree. A record with an array, a text or a payload would
-need contents inside a datatype; it is read fresh as before.
+the two answers must agree. A record with a `str` or a payload enum has a part without a term; it is read
+fresh.
+
+A text or an array in an element is two fields of the datatype, its contents
+and its length, as it is two slots of a record in a variable. So datatypes
+hold arrays and arrays datatypes, and `structSupport` declares each after what
+it is made of. Every write goes one way: the element is read as it is now, the
+part replaced (`elemField`, `putElem`), and the element stored back, through as
+many rows and elements as the place has. What is read of the element before
+the statement's operands run is of no use then: they may write it. A call that
+writes two parts of one element (`set2(a[0].x, a[0].y)`) proves the invariant
+once, of the element both writes leave: proved after each on the part alone, `x
+== 0 || y == 0` held twice and not at the end.
+
+Two such elements are the same when a walk over their fields says so
+(`sameElems`), with texts and arrays compared up to their lengths. The solver's
+equality on datatypes compares what lies past the length too, and two texts
+that were built in different ways differ there. Elements of scalars keep the
+one equation (`oneTerm`).
+
+The cost is in failed proofs. Z3 looks for a counterexample among arrays inside
+datatypes inside arrays, and after a write through a part of an element's array
+it often found none within its 5 s. Without its axiom of extensionality it
+answers those in 20 ms, but some proofs need the axiom. So a query about
+structs that hold arrays gets a tenth of the time as it is, and without an
+answer is asked again without the axiom (`answerParts`): fewer axioms prove
+nothing false. What is lost is a proof that needs the axiom and more than half
+a second. A joined value of such an array is also given a name
+(`fs.named`): every field of every element is read from it, and a few `if`s on
+one element that write another made terms of megabytes.
 
 A struct with a `str` has a part without a term. Tracking the rest would make `same_value(a[0], a[1])` hold
 for structs that differ, so their arrays are not tracked at all.

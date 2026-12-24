@@ -1,0 +1,22 @@
+// expect: cannot prove: a[0].qtys[2] == q
+// A write through a part of an element's array reaches the array.
+type rec {
+  id: int,
+  name: text,
+  qtys: arr(int),
+}
+
+fn first(q: &arr(int, m))
+  requires m > 0
+  ensures q[0] == 1
+{
+  q[0] = 1;
+}
+
+fn f(a: &arr(rec, n))
+  requires n > 0 && len(a[0].qtys) > 3
+{
+  let q = a[0].qtys[2];
+  first(a[0].qtys[2..4]);
+  assert a[0].qtys[2] == q;
+}

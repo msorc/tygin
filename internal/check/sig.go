@@ -397,7 +397,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 					return s.chanLeft // the messages a counted endpoint has left
 				}
 			}
-			if f, ok := convField(e.Args[0], look, false); ok {
+			f, ok := elemField(e.Args[0], look, implicit) // len(a[k].name) (structarr.go)
+			if !ok || f.term != nil {
+				f, ok = convField(e.Args[0], look, false)
+			}
+			if ok {
 				if f.arrLen == nil {
 					throwIf(true, diag.Errorf(e.Pos, "the length of '%s' is not known here: no index holds it", describe(e.Args[0])).
 						Note("write the length as an index of the type that holds the array, like 'enum held(n) { Boxed(b: box(n)) }' or 'items: arr(int, n)'"))

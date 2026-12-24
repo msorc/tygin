@@ -249,7 +249,7 @@ func startProc(path string, timeoutMs, seed int) (*proc, error) {
 		return nil, err
 	}
 	p := &proc{cmd: cmd, in: in, stdout: out, out: bufio.NewReader(out),
-		opts: fmt.Sprintf("(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n(set-option :rlimit 0)\n%s", timeoutMs, seedOptions(seed))}
+		opts: fmt.Sprintf("(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n(set-option :rlimit 0)\n(set-option "+extensional+" true)\n%s", timeoutMs, seedOptions(seed))}
 	return p, nil
 }
 
@@ -579,7 +579,7 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term, l limit) (Result, ma
 		fmt.Fprintf(&b, "(declare-const v%d %s)\n", k, used[id].S.smt())
 	}
 	b.WriteString(canon)
-	r, m, err := s.answer(b.String(), order, l)
+	r, m, err := s.answerParts(b.String(), order, l, holdsContents(all, used))
 	for id, v := range used {
 		if v.S == SF32 && m[id] != "" {
 			m[id] = f32Value(m[id]) // float.go
@@ -587,6 +587,30 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term, l limit) (Result, ma
 	}
 	return r, m, err
 }
+
+// answerParts is answer for a script about structs that hold arrays, if
+// parts says so. Z3 can search for a model of those until the time limit:
+// its axiom that arrays with equal cells are equal makes it compare every two
+// arrays in every two elements. So a query without a quick answer is asked
+// again without the axiom. Proved, it holds (fewer axioms); a model found then
+// may have two equal arrays that it calls different, and is the counterexample
+// of a goal that was not proved with the axiom either.
+func (s *Solver) answerParts(script string, order []string, l limit, parts bool) (Result, map[string]string, error) {
+	if !parts || l != (limit{}) {
+		return s.answer(script, order, l)
+	}
+	quick := limit{ms: s.TimeoutMs / partsShare}
+	r, m, err := s.answer(fmt.Sprintf("(set-option :timeout %d)\n", quick.ms)+script, order, quick)
+	if err != nil || r == Valid || r == Invalid || r == Canceled {
+		return r, m, err
+	}
+	return s.answer("(set-option "+extensional+" false)\n"+script, order, l)
+}
+
+const (
+	partsShare  = 10 // of the time limit: the first try of answerParts
+	extensional = ":smt.array.extensional"
+)
 
 // answer asks a canonical script (variables v0, v1, ... standing for
 // the IDs in order), through the caches, and maps the model back to IDs.

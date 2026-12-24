@@ -87,9 +87,11 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 	if hasErr(vt) {
 		return
 	}
-	_, elem := fe.X.(*syntax.IndexE)
+	ie, elem := fe.X.(*syntax.IndexE)
+	if elem {
+		r = fs.elemNow(ie, r) // the value may have written the element too
+	}
 	if !elem && fs.writeSlot(fe, r.Name, fd, vt, s) { // floatslot.go
-		fs.assignElemField(fe, vt, s.Pos) // structarr.go
 		if root != nil {
 			fs.wrote = append(fs.wrote, root)
 		}
@@ -168,7 +170,16 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 	if local && len(params) > 0 {
 		root.ty = TyRec{r.Name, idx, r.Copy}
 	}
-	fs.assignElemField(fe, vt, s.Pos) // structarr.go
+	if elem {
+		var js []int
+		for i, p := range def.Params {
+			if solv[p.ID] {
+				js = append(js, i)
+			}
+		}
+		after := &binding{name: describe(ie), ty: TyRec{r.Name, idx, r.Copy}}
+		fs.reproveUp(fs.putElem(ie, after, js, nil), s.Pos) // structarr.go
+	}
 	if root != nil {
 		fs.wrote = append(fs.wrote, root)
 	}
@@ -389,8 +400,11 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 	}
 	v := fs.stored(a, vt)
 	// A stand-in binding for the element: what the write leaves is
-	// checked and then forgotten (the next read is fresh).
+	// checked, and goes back into the array (putElem).
+	rec = fs.elemNow(ie, rec) // the value may have written it too
 	tb := &binding{name: describe(ie), ty: rec}
 	fs.setSlots(tb, map[int]static.Term{j: static.Store(rec.Idx[j], i, v)})
+	up := fs.putElem(ie, tb, []int{j}, nil)
 	fs.reprove(tb, rec, parts, s.Pos)
+	fs.reproveUp(up, s.Pos)
 }

@@ -30,7 +30,7 @@
   (state it as `forall i :: 0 <= i && i < n ==> len(g[i]) == w`; writes
   into rows keep it), and so are the contents of rows whose elements a
   plain array tracks (ints, bools, floats, simple enums, tuples, extern
-  structs, records of scalars), of rows of texts (their lengths) and of rows
+  structs, most records), of rows of texts (their lengths) and of rows
   of rows: `g[i][j] = v` then
   `g[i][j] == v`, `ensures forall i, j :: 0 <= i && i < h && 0 <= j && j
   < w ==> g[i][j] == 0`, `old(g)[i][j]`, `spec fn rect(g: arr(arr(int)),
@@ -68,7 +68,12 @@
 An `arr(order, n)` holds the records themselves. Nothing can fill every
 slot of a new one, so it starts empty and grows; a `vec[order]` does
 the same behind its functions. Elements are read in place and moved out
-only by `replace`/`arr_pop`/`vec_pop`.
+only by `replace`/`arr_pop`/`vec_pop`. When every field is a scalar, a simple
+enum, a text, an array of tracked elements or of texts, or such a record
+without indices, the elements are known: contracts name `a[k].price`,
+`len(a[k].name)`, `a[k].hours[d]` and whole elements in `same_value(a[k],
+old(a)[k])`, and a test of `len(a[k].hours)` holds for the next read. A `str`
+or a payload enum in the record leaves its elements fresh at each read.
 
 ```tygin
 import "std/vec"

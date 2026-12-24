@@ -33,7 +33,42 @@ func convSameValue(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 	if x.Sort() != y.Sort() {
 		errf(e.Pos, "same_value compares two values of one type, not %s with %s", x.Sort(), y.Sort())
 	}
+	if t, ok := sameElems(e, x, y, look); ok {
+		return t
+	}
 	return static.Eq(x, y)
+}
+
+// sameElems is same_value of two elements that are records with texts
+// or arrays: the walk that compares two records (valueeq.go), so that a text
+// or an array counts up to its length wherever the two values stand. The
+// solver's equality would compare what lies past it too.
+func sameElems(e *syntax.CallE, x, y static.Term, look lookupFn) (static.Term, bool) {
+	k, _ := look(checkerKey)
+	if k.c == nil || !x.Sort().IsStruct() || k.c.oneTerm(x.Sort()) {
+		return nil, false
+	}
+	w := k.c.newWalk(true)
+	t := w.eq(structValue(x), structValue(y), nil, describeOld(e.Args[0]))
+	if w.miss != "" {
+		throwIf(true, w.err(e))
+	}
+	return t, true
+}
+
+// oneTerm reports whether two values of the struct sort s are the same just
+// when their terms are: a tuple, an extern struct, a record of scalars.
+func (c *checker) oneTerm(s static.Sort) bool {
+	def, ok := c.recs.get(s.StructName())
+	if !ok || def == nil || def.Decl.CStruct {
+		return true
+	}
+	for _, f := range s.StructFields() {
+		if !scalarSort(f.Sort) {
+			return false
+		}
+	}
+	return true
 }
 
 // nanNote adds to a failed goal the advice for a '==' that fails because

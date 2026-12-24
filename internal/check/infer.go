@@ -1879,9 +1879,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 				fs.wrote = append(fs.wrote, b)
 			} else if ie, ok := s.Arr.(*syntax.IndexE); ok {
 				// g[r][i] = v: the row's new contents go back into g (rows.go)
-				if rp := fs.storeIntoRow(ie, func(row static.Term) static.Term { return static.SetCell(row, i, v) }, nil); rp != nil {
-					fs.reprove(rp.b, rp.before, rp.parts, s.Pos)
-				}
+				fs.reproveUp(fs.storeIntoRow(ie, func(row static.Term) static.Term { return static.SetCell(row, i, v) }, nil), s.Pos)
 			}
 		}
 	case *syntax.ExprS:
@@ -2042,11 +2040,26 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 		// Indices and contents made by this statement are shown as
 		// fields of the name: 'v.n', 'v.data'.
 		def := fs.c.recs.at(tt.Name)
-		for i, x := range tt.Idx {
-			if v, isVar := x.(*static.Var); isVar && fs.isNew(v, mark) && i < len(def.Params) {
-				v.Display = subDisplay(name, def.Params[i].Display)
+		idx := append([]static.Term(nil), tt.Idx...)
+		for i, x := range idx {
+			if i >= len(def.Params) {
+				break
+			}
+			shown := subDisplay(name, def.Params[i].Display)
+			if v, isVar := x.(*static.Var); isVar && fs.isNew(v, mark) {
+				v.Display = shown
+			} else if !isVar && x.Sort().IsStructArray() {
+				// Joined at the end of an 'if', say. Every field of every
+				// element is read from this term, so without a name a few
+				// 'if' on one element that write another give terms of
+				// megabytes.
+				nv := fs.fresh(shown, x.Sort())
+				nv.Names = def.Params[i].Names
+				fs.assume(static.Eq(nv, x))
+				idx[i] = nv
 			}
 		}
+		t = TyRec{tt.Name, idx, tt.Copy}
 	case TyEnum:
 		// Payload slots made by this statement read 'c.xs', 'len(c.xs)'.
 		if def := fs.c.enums.at(tt.Name); len(def.Slots) > 0 && len(tt.Idx) == len(def.Params) {

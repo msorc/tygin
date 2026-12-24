@@ -3,6 +3,7 @@ package static
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -189,11 +190,26 @@ func (a *App) structOpString() string {
 		in := a.Sort().info()
 		parts := make([]string, len(a.Args))
 		for i, x := range a.Args {
-			parts[i] = in.fields[i].Name + ": " + x.String()
+			parts[i] = in.shown(i, "") + ": " + x.String()
 		}
 		return in.name + " { " + strings.Join(parts, ", ") + " }"
 	}
-	return wrap(a.Args[0], precAtom) + "." + a.Args[0].Sort().StructFields()[fieldNum(a.Op)].Name
+	return a.Args[0].Sort().info().shown(fieldNum(a.Op), wrap(a.Args[0], precAtom)+".")
+}
+
+// shown is how messages name field i of the value of, 'a[0].' or "": the
+// length of the array or text 'name' is a field 'name.len', and an index of
+// a record held by a field 'box' a field 'box@n' (check/slots.go).
+func (in *structInfo) shown(i int, of string) string {
+	name := in.fields[i].Name
+	if arr, ok := strings.CutSuffix(name, ".len"); ok {
+		for _, f := range in.fields {
+			if f.Name == arr && f.Sort.isContents() {
+				return "len(" + of + arr + ")"
+			}
+		}
+	}
+	return of + strings.ReplaceAll(name, "@", ".")
 }
 
 // zeroStruct is the struct whose fields are 0, false and 0.0: what a
@@ -207,21 +223,38 @@ func zeroStruct(s Sort) Term {
 	return Struct(s, zeros)
 }
 
+// holdsContents reports whether the terms ts or the variables vars speak of
+// structs that hold arrays.
+func holdsContents(ts []Term, vars map[string]*Var) bool {
+	found := false
+	note := func(s Sort) {
+		s.under(func(s Sort) {
+			if s.IsStruct() {
+				found = found || slices.ContainsFunc(s.StructFields(), func(f StructField) bool { return f.Sort.isContents() })
+			}
+		})
+	}
+	for _, v := range vars {
+		note(v.S)
+	}
+	for _, t := range ts {
+		walk(t, func(x Term) {
+			if q, ok := x.(*Quant); ok {
+				for _, v := range q.Vars {
+					note(v.S)
+				}
+			}
+		})
+	}
+	return found
+}
+
 // structSupport declares the datatypes of the structs and rows (rowsort.go)
 // that the terms ts and the variables vars speak of, after the sort of
 // floats.
 func structSupport(ts []Term, vars map[string]*Var) []string {
-	used, cells := map[string]Sort{}, map[Sort]bool{}
-	note := func(s Sort) {
-		s.under(func(s Sort) {
-			if s.IsStruct() {
-				used[s.info().hash] = s
-			}
-			if s >= rowSorts {
-				cells[CellsOf(s)] = true
-			}
-		})
-	}
+	used := map[string]Sort{} // by their names, for an order that does not vary
+	note := func(s Sort) { used[s.smt()] = s }
 	for _, t := range ts {
 		walk(t, func(x Term) {
 			note(x.Sort())
@@ -245,16 +278,40 @@ func structSupport(ts []Term, vars map[string]*Var) []string {
 		note(v.S)
 	}
 	var out []string
-	for _, h := range sortedKeys(used) {
-		var b strings.Builder
-		fmt.Fprintf(&b, "(declare-datatypes ((TgS_%s 0)) (((tgs_%s", h, h)
-		for i, f := range used[h].StructFields() {
-			fmt.Fprintf(&b, " (%s %s)", selector(h, i), f.Sort.smt())
+	done := map[Sort]bool{}
+	var declare func(s Sort)
+	declare = func(s Sort) { // what s is made of first
+		if s.Is2D() && s >= rowSorts {
+			s = ElemOf(s)
 		}
-		b.WriteString("))))")
-		out = append(out, b.String())
+		if done[s] {
+			return
+		}
+		done[s] = true
+		switch {
+		case s >= rowSorts:
+			declare(CellsOf(s))
+			out = append(out, rowDecl(CellsOf(s)))
+		case s.IsStructArray():
+			declare(ElemOf(s))
+		case s.IsStruct():
+			for _, f := range s.StructFields() {
+				declare(f.Sort)
+			}
+			h := s.info().hash
+			var b strings.Builder
+			fmt.Fprintf(&b, "(declare-datatypes ((TgS_%s 0)) (((tgs_%s", h, h)
+			for i, f := range s.StructFields() {
+				fmt.Fprintf(&b, " (%s %s)", selector(h, i), f.Sort.smt())
+			}
+			b.WriteString("))))")
+			out = append(out, b.String())
+		}
 	}
-	return append(out, rowDecls(cells)...)
+	for _, name := range sortedKeys(used) {
+		declare(used[name])
+	}
+	return out
 }
 
 // structValue renders a struct in a counterexample.
@@ -279,7 +336,7 @@ func structValue(s *sexp) (string, bool) {
 		if k, err := strconv.Atoi(v); err == nil && 0 <= k && k < len(f.Enum) {
 			v = f.Enum[k]
 		}
-		parts[i] = f.Name + ": " + v
+		parts[i] = of.info().shown(i, "") + ": " + v
 	}
 	return of.StructName() + " { " + strings.Join(parts, ", ") + " }", true
 }

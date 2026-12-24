@@ -1,0 +1,76 @@
+// What stays known of elements that own texts, arrays and records, after each
+// way of writing into them. Every 'assert' is a proof that a run confirms.
+type side {
+  v: int,
+}
+
+type pair requires x.v == 0 || y.v == 0 {
+  x: side,
+  y: side,
+  log: arr(int),
+  name: text,
+}
+
+impl side {
+  fn side_of(v: int) -> (r: side)
+    ensures r.v == v
+  = side { v: v }
+}
+
+impl pair {
+  fn mk(v: int) -> (r: pair)
+    ensures r.x.v == 0 && r.y.v == v && len(r.log) == 3 && len(r.name) == 2
+    ensures forall k :: 0 <= k && k < 3 ==> r.log[k] == v
+  = pair { x: side_of(0), y: side_of(v), log: arr_new(3, v), name: text_of("ab") }
+}
+
+fn set2(a: &side, b: &side, p: int, q: int)
+  ensures a.v == p && b.v == q
+{
+  a.v = p;
+  b.v = q;
+}
+
+fn put(q: &arr(int, m), v: int)
+  requires m > 0
+  ensures q[0] == v
+  ensures forall k :: 1 <= k && k < m ==> q[k] == old(q)[k]
+{
+  q[0] = v;
+}
+
+fn main() {
+  var a = arr_empty[T = pair](2);
+  a = arr_push(a, mk(4));
+  a = arr_push(a, mk(5));
+
+  // Two parts in one call. After the first write alone the invariant would
+  // be broken: only what the call leaves counts.
+  set2(a[0].x, a[0].y, 7, 0);
+  assert a[0].x.v == 7 && a[0].y.v == 0 && a[1].y.v == 5;
+  println(f"{a[0].x.v} {a[0].y.v} {a[1].y.v}");
+
+  // A cell, a part of the array, the whole array.
+  a[0].log[2] = 9;
+  put(a[0].log[1..3], 8);
+  put(a[1].log, 6);
+  assert a[0].log[0] == 4 && a[0].log[1] == 8 && a[0].log[2] == 9;
+  assert a[1].log[0] == 6 && a[1].log[1] == 5 && a[0].x.v == 7;
+  println(f"{a[0].log[0]} {a[0].log[1]} {a[0].log[2]} {a[1].log[0]} {a[1].log[1]}");
+
+  // The value writes another part of the element first.
+  a[0].x.v = {
+    a[0].log[1] = 3;
+    2
+  };
+  assert a[0].x.v == 2 && a[0].log[1] == 3;
+  println(f"{a[0].x.v} {a[0].log[1]}");
+
+  // A new element, and the old one with all its parts.
+  let was = replace(a, 0, mk(1));
+  assert was.log[1] == 3 && was.x.v == 2 && len(was.name) == 2;
+  assert a[0].log[1] == 1 && a[1].log[0] == 6;
+  println(f"{was.log[1]} {was.x.v} {len(was.name)} {a[0].log[1]}");
+  free(was);
+  free(a);
+}

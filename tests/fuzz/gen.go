@@ -72,6 +72,18 @@ func rowPlaces(of, g string) []place {
 		intPlace(of, g+"[1][1]", "len("+g+") > 1 && len("+g+"[1]) > 1")}
 }
 
+// holdPlaces are what there is to see of an array of records that own things:
+// half of it in each element, for every probe repeats it all.
+func holdPlaces(of, a string) []place {
+	one, two := "len("+a+") > 0", "len("+a+") > 1"
+	x, y := a+"[0]", a+"[1]"
+	return []place{intPlace(of, "len("+a+")", ""),
+		intPlace(of, x+".id", one), intPlace(of, "len("+x+".s)", one), intPlace(of, x+".s[0]", one+" && len("+x+".s) > 0"),
+		intPlace(of, x+".g[0]", one+" && len("+x+".g) > 0"),
+		intPlace(of, y+".j.k", two), intPlace(of, "len("+y+".j.s)", two), intPlace(of, "len("+y+".g)", two),
+		intPlace(of, y+".g[1]", two+" && len("+y+".g) > 1")}
+}
+
 // kind is a var that a program may have as state.
 type kind struct {
 	decl   func(g *gen) string
@@ -96,7 +108,7 @@ var tags = []string{"Ea", "Eb", "Ec"}
 // kindNames are the vars a program may have, in a fixed order: what a seed
 // gives depends on it.
 var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "os", "g", "gb", "gr", "gc", "tg", "x", "l", "it", "tr",
-	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on"}
+	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on", "hs", "cr"}
 
 var kinds map[string]*kind
 
@@ -203,6 +215,26 @@ func init() {
 						sf("free(os); os = ords(%d);", v))
 				}
 				return g.parallel(o, "os", sf("os[i].id = %d;", v))
+			}},
+		// Records that own a text, an array and a record: what a write into one
+		// part leaves of the others, and of the other element.
+		"hs": {decl: lit("var hs = holds(%d);"), free: "free(hs);", param: "&arr(hold, nhs)", places: holdPlaces("hs", "hs"),
+			writes: func(g *gen, v int) []string {
+				o := g.holdWrites("hs", v)
+				if g.owns {
+					o = append(o, sf("hs = arr_push(hs, mkhold(%d, 6));", v), "if len(hs) > 0 { let (z1, z2) = arr_pop(hs); free(z1); hs = z2; }",
+						sf("free(hs); hs = holds(%d);", v))
+				}
+				return o
+			}},
+		"cr": {decl: lit("var cr = mkcrate(%d);"), free: "free(cr);", param: "&crate",
+			places: append(holdPlaces("cr", "cr.items"), intPlace("cr", "cr.k", "")),
+			writes: func(g *gen, v int) []string {
+				o := append(g.holdWrites("cr.items", v), sf("cr.k = %d;", v), sf("cratew(cr, %d);", v))
+				if g.owns {
+					o = append(o, sf("free(cr); cr = mkcrate(%d);", v))
+				}
+				return o
 			}},
 		"g": {decl: lit("var g = rows(%d);"), free: "free(g);", param: "&arr(arr(int), ng)", places: rowPlaces("g", "g"),
 			writes: func(g *gen, v int) []string {
@@ -438,6 +470,22 @@ func sf(format string, args ...any) string { return fmt.Sprintf(format, args...)
 func recWrites(r string, v int) []string {
 	return []string{sf("%s.k = %d;", r, v), sf("pokeg(%s, %d);", r, v), sf("zap(%s, %d);", r, v), sf("zap2(%s, %d);", r, v),
 		sf("if len(%s.g) > 0 { %s.g[0] = %d; }", r, r, v), sf("{ let z1 = c == %d && { %s.k = %d; true }; }", v, r, v)}
+}
+
+// holdWrites are the ways to write into an array of records that own things.
+func (g *gen) holdWrites(a string, v int) []string {
+	i, j := g.r.Intn(2), g.r.Intn(2)
+	in, at := sf("if len(%s) > %d", a, i), sf("%s[%d]", a, i)
+	cell := sf("%s && len(%s.g) > %d", in, at, j)
+	o := []string{sf("%s { %s.id = %d; }", in, at, v), sf("%s { %s.j.k = %d; }", in, at, v), sf("%s { %s.g[%d] = %d; }", cell, at, j, v),
+		sf("%s { holdid(%s, %d); }", in, at, v), sf("%s { holdj(%s, %d); }", in, at, v), sf("%s { %s.j.poke(%d); }", in, at, v),
+		sf("%s { write_first(%s.g, %d); }", in, at, v), sf("%s { write_first(%s.g[%d..len(%s.g)], %d); }", cell, at, j, at, v),
+		sf("%s { holdtwo(%s.g, %s.j, %d); }", in, at, at, v), sf("holdall(%s, %d);", a, v), sf("holdcells(%s, %d);", a, v),
+		sf("%s { holdcells(%s[%d..len(%s)], %d); }", in, a, i, a, v), sf("holdnew(%s, %d);", a, v),
+		sf("%s { free(replace(%s, %d, mkhold(%d, 3))); }", in, a, i, v),
+		sf("%s { let z1 = replace(%s, %d, mkhold(%d, 4)); holdj(z1, 5); free(replace(%s, 0, z1)); }", in, a, i, v, a),
+		sf("%s { if %s.s == %s[0].j.s { %s.id = %d; } }", in, at, a, at, v)}
+	return g.parallel(o, a, sf("%s[i].j.k = %d;", a, v))
 }
 
 // arrWrites are the ways to write into the array at a place.

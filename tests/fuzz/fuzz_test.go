@@ -21,7 +21,7 @@ func TestFixedSeeds(t *testing.T) {
 		n = int64(len(modes))
 	}
 	var out strings.Builder
-	s, err := run(options{seed: 1, n: n, jobs: 4, each: 5 * time.Minute, out: t.TempDir(), verbose: true}, &out)
+	s, err := run(options{seed: 13, n: n, jobs: 4, each: 5 * time.Minute, out: t.TempDir(), verbose: true}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,15 @@
+// expect: cannot prove: a[i].qtys[0] == q
+// The elements a[i] and a[j] may be the same one.
+type rec {
+  id: int,
+  name: text,
+  qtys: arr(int),
+}
+
+fn f(a: &arr(rec, n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n && len(a[i].qtys) > 0 && len(a[j].qtys) > 0
+{
+  let q = a[i].qtys[0];
+  a[j].qtys[0] = 5;
+  assert a[i].qtys[0] == q;
+}

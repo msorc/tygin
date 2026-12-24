@@ -1,0 +1,14 @@
+// expect: cannot prove: a[0].id == a[1].id
+// Texts and arrays are compared up to their lengths, and every field counts.
+type rec {
+  id: int,
+  name: text,
+  qtys: arr(int),
+}
+
+fn f(a: &arr(rec, n))
+  requires n > 1 && len(a[0].name) == 0 && len(a[1].name) == 0
+  requires len(a[0].qtys) == 0 && len(a[1].qtys) == 0
+  ensures same_value(a[0], a[1])
+{
+}

@@ -339,9 +339,7 @@ func (fs *fstate) assignElemTuplePart(s *syntax.AssignFieldS, ie *syntax.IndexE,
 			}
 		}
 	}
-	if rp := fs.storeElem(ie, upd, nil); rp != nil {
-		fs.reprove(rp.b, rp.before, rp.parts, s.Pos)
-	}
+	fs.reproveUp(fs.storeElem(ie, upd, nil), s.Pos)
 }
 
 // inTupElem reports whether the place e is inside an element of an
@@ -369,9 +367,7 @@ func (fs *fstate) storeTupElem(ie *syntax.IndexE, upd map[string]static.Term, ke
 		}
 		return static.Struct(el.Sort(), fields)
 	}, keep)
-	if rp != nil {
-		fs.reprove(rp.b, rp.before, rp.parts, ie.Pos)
-	}
+	fs.reproveUp(rp, ie.Pos)
 }
 
 // tupSlotSort is the sort of an element of an array of the tuple type
