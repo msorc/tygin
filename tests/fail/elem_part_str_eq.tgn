@@ -1,0 +1,17 @@
+// expect: 'a == old(a)' has no static value: 'a[k].tag' is str
+// Nothing is known of a str, so nothing is claimed of elements that hold one.
+enum status { Idle, Failed(code: int) }
+
+type job {
+  id: int,
+  tag: str,
+  st: status,
+  at: (int, bool),
+}
+
+fn f(a: &arr(job, n))
+  requires n > 0
+  ensures a == old(a)
+{
+  a[0].tag = "new";
+}

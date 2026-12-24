@@ -8,15 +8,12 @@
   `a[i].price = 5` and `a[i].items[k] = v` write in place (the record's
   invariant proved for the new value),
   `let x = a[i];` is an error, `replace(a, i, v)` swaps one out, and
-  `free(a)` frees all. Each read knows the record's invariant. **If every
-  field is a scalar, a simple enum or such a record** (an index only as the
-  value of one field, `price: int(p)`), contracts name the elements' fields:
+  `free(a)` frees all. Each read knows the record's invariant. Contracts name the elements' fields:
   `requires forall k :: 0 <= k && k < n ==> a[k].price > 0`, `ensures a[i].id
   == old(a)[i].id`, `same_value(a[k], old(a)[k])` for a whole one, `v.data[k].id`
-  in a `vec`. Loops and callees that write elements forget them except what
+  in a `vec`. Loops and callees forget the fields that they write, except what
   the invariant or `ensures` says. The record's own invariant is not known
-  under a `forall`: state it. With a text or array field elements are read
-  fresh. Array elements and channel
+  under a `forall`: state it. Array elements and channel
   messages are written without indices (`arr(order, n)`, `sender[part]`,
   `sender[arr(int)]`); a message cannot be an array of records or texts.
 
@@ -37,7 +34,7 @@
   h: int, w: int) -> bool`. Like a plain array, a loop or a callee that
   writes into rows forgets their contents (not lengths) except what its
   invariant or `ensures` states; `f(g[i])` changes only row `i`. Rows of
-  strs, payload enums and other records are unknown at each read (lend the
+  strs and payload enums are unknown at each read (lend the
   row to a `&` param). In `arr(arr(arr(T)))` a loop that writes keeps only the
   outer lengths: put `len(g[i][j])` in its invariant. `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
 
@@ -68,14 +65,14 @@
 An `arr(order, n)` holds the records themselves. Nothing can fill every
 slot of a new one, so it starts empty and grows; a `vec[order]` does
 the same behind its functions. Elements are read in place and moved out
-only by `replace`/`arr_pop`/`vec_pop`. When every field is a scalar, a simple
-enum, a text, an array of tracked elements or of texts, or such a record
-without indices, the elements are known: contracts name `a[k].price`,
-`len(a[k].name)`, `a[k].hours[d]` and whole elements in `same_value(a[k],
+only by `replace`/`arr_pop`/`vec_pop`. Contracts name `a[k].price`,
+`len(a[k].name)`, `a[k].hours[d]`, `a[k].st.code` and whole elements in `same_value(a[k],
 old(a)[k])`, and a test of `len(a[k].hours)` holds for the next read. A loop or a callee
 forgets only the fields it writes (of all elements): do not restate the others
-in invariants or `ensures`. A `str`
-or a payload enum in the record leaves its elements fresh at each read.
+in invariants or `ensures`. A field without a static value (a `str`, an
+`option[text]`) is unknown itself and makes `same_value` of whole elements an
+error, which generic code drops: after `vec_push(v, x)` nothing is known of
+such an element, after `arr_push(a, x)` its other fields are.
 
 ```tygin
 import "std/vec"

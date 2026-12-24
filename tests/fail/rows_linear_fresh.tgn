@@ -1,14 +1,13 @@
 // expect: may be out of bounds
-// A record with a str is not tracked: its text is fresh per read, so a
-// check on one read says nothing of the next.
+// A check on the text of one element of a row says nothing of the next.
 type msg {
   body: text,
   from: str,
 }
 
 fn f(g: &arr(arr(msg), h)) -> int requires h > 0 {
-  if len(g[0]) > 0 && len(g[0][0].body) > 0 {
-    byte_at(g[0][0].body, 0)
+  if len(g[0]) > 1 && len(g[0][0].body) > 0 {
+    byte_at(g[0][1].body, 0)
   } else {
     0
   }

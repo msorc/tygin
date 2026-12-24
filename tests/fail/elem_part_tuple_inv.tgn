@@ -1,0 +1,18 @@
+// expect: writing 'a[0].at.0' may break the invariant of 'a[0]' (job)
+// The value written changes another field first: the invariant is about the
+// element that both leave.
+type job
+  requires at.0 <= id
+{
+  id: int,
+  at: (int, bool),
+}
+
+fn f(a: &arr(job, n))
+  requires n > 0 && a[0].id == 10 && a[0].at.0 == 0
+{
+  a[0].at.0 = {
+    a[0].id = 1;
+    5
+  };
+}

@@ -1,0 +1,19 @@
+// expect: cannot prove: a[0].st.code == 3
+// The payload of an enum in an element is known, until it is written.
+enum status { Idle, Failed(code: int) }
+
+type job {
+  id: int,
+  tag: str,
+  st: status,
+  at: (int, bool),
+}
+
+fn f(a: &arr(job, n))
+  requires n > 0
+{
+  a[0].st = Failed(3);
+  assert a[0].st == Failed && a[0].st.code == 3;
+  a[0].st = Failed(4);
+  assert a[0].st.code == 3;
+}

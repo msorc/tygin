@@ -127,6 +127,26 @@ type hold
   j: note,
 }
 
+// An element of which only a part has a static value (not the str), with
+// payloads, a tuple, and an index that is no field of it.
+enum mixed {
+  Mnone,
+  Mone(code: int),
+  Mtwo(p: int, q: int),
+}
+
+type cells(m) {
+  xs: arr(int, m),
+}
+
+type mix {
+  id: int,
+  tag: str,
+  st: mixed,
+  t: (int, int),
+  c: cells,
+}
+
 type crate {
   items: arr(hold),
   k: int,
@@ -295,6 +315,58 @@ fn holdnew(a: &arr(hold, n), v: nat)
 {
   if n > 0 {
     free(replace(a, 0, mkhold(v, 3)));
+  }
+}
+
+impl cells {
+  fn mkcells(v: int) -> (r: cells(2))
+    ensures r.xs[0] == v && r.xs[1] == v
+  = cells { xs: arr_new(2, v) }
+}
+
+impl mix {
+  fn mkmix(id: int, v: int) -> (r: mix)
+    ensures r.id == id && r.st == Mone && r.st.code == v && r.t.0 == v && r.t.1 == 1 && len(r.c.xs) == 2
+  = mix { id: id, tag: "a", st: Mone(v), t: (v, 1), c: mkcells(v) }
+}
+
+fn mixes(v: int) -> (r: arr(mix, 2))
+  ensures r[0].id == v && r[1].id == 1 && len(r[0].c.xs) == 2
+{
+  let a = arr_push(arr_empty[T = mix](1), mkmix(v, 1));
+  arr_push(a, mkmix(1, v))
+}
+
+// The payload, for a run to show; 0 without one.
+fn code_of(m: &mix) -> int
+  ensures m.st == Mone ==> result == m.st.code
+= match m.st {
+  Mone(c) => c,
+  _ => 0,
+}
+
+fn mixst(m: &mix, v: int) {
+  m.st = Mtwo(v, 1);
+}
+
+fn mixt(m: &mix, v: int)
+  ensures m.t.1 == v
+{
+  m.t.1 = v;
+}
+
+fn mixall(a: &arr(mix, n), v: int) {
+  for i in 0..n {
+    a[i].st = Mone(v);
+    a[i].tag = "b";
+  }
+}
+
+fn mixcells(a: &arr(mix, n), v: int) {
+  for i in 0..n {
+    if len(a[i].c.xs) > 0 {
+      a[i].c.xs[0] = v;
+    }
   }
 }
 

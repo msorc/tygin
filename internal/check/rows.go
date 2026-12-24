@@ -25,8 +25,7 @@ import (
 //     So g[i][j] reads D[i][j], a write g[i][j] = v stores
 //     D[i := D[i][j := v]], and every write into a row is a write of the
 //     outer array's contents that keeps every row's length.
-//   - Otherwise (texts' bytes, rows of strs, payload enums and records
-//     that are not tracked) only the rows' lengths: entry i is len(a[i]),
+//   - Otherwise (texts' bytes, rows of strs and payload enums) only the rows' lengths: entry i is len(a[i]),
 //     and a row read has fresh contents.
 //
 // Rows of rows are the same one level down: a write g[i][j][k] = v is a
@@ -331,7 +330,7 @@ func (fs *fstate) rowWrite(e syntax.Expr) {
 // tracked (or not here) used as contents in a static expression.
 func rowsStatic(pos diag.Pos, name string) *diag.Error {
 	return diag.Errorf(pos, "'%s' is an array of arrays whose rows' contents are not tracked here; in a static expression write len(%s[i]) for a row's length", name, name).
-		Note("texts, rows of strs, payload enums and records with such fields are known by their lengths (and len(%s) for the number of rows), and so are all rows in a generic instance", name)
+		Note("texts and rows of strs and payload enums are known by their lengths (and len(%s) for the number of rows), and so are all rows in a generic instance", name)
 }
 
 // noRows throws rowsStatic when s is an array of rows whose contents

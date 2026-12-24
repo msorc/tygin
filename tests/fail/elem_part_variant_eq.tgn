@@ -1,0 +1,23 @@
+// expect: 'b == old(b)' has no static value: 'b.v[k].c' is a value of the indexed enum 'sw'
+// The write changes nothing that has a static value, so the contents before
+// and after it are one term. That does not make them equal.
+enum sw(s) {
+  Up where s == 1,
+  Down where s == 0,
+}
+
+type dev {
+  id: int,
+  c: sw,
+}
+
+type rack {
+  v: arr(dev),
+}
+
+fn f(b: &rack)
+  requires len(b.v) > 0
+{
+  b.v[0].c = Down;
+  assert b == old(b);
+}

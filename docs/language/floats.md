@@ -480,9 +480,8 @@ The rules are those of the record's other tracked parts:
   contract `s.r` is a `Circle`'s radius (state the variant beside it:
   `s == Circle ==> s.r >= 0.0`), and a `match` hands the value back;
   `o.value` of an `option[float]` is the float inside a `Some`.
-- **Not tracked**: a record in an array, if it holds a `str` or
-  a [payload enum](arrays.md#known-fields-of-elements) (`a[i].x` is then fresh at
-  each read), and in a generic, a field of type `T` is named only at the instance
+- **Not tracked**: an extern struct in an array, if it holds a `str` (`a[i].x`
+  is then fresh at each read), and in a generic, a field of type `T` is named only at the instance
   (`pair[float, int]`'s `p.a`), never in the generic's own contracts.
 
 The standard library's [`std/vec3` and `std/mat4`](geometry.md) are

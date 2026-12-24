@@ -1,0 +1,19 @@
+// expect: cannot prove: a[0].at.0 == x
+// A write to a part of a tuple in an element.
+enum status { Idle, Failed(code: int) }
+
+type job {
+  id: int,
+  tag: str,
+  st: status,
+  at: (int, bool),
+}
+
+fn f(a: &arr(job, n))
+  requires n > 0 && a[0].at.1
+{
+  let x = a[0].at.0;
+  a[0].at.0 = 5;
+  assert a[0].at.0 == 5 && a[0].at.1;
+  assert a[0].at.0 == x;
+}

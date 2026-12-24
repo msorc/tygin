@@ -196,7 +196,10 @@ func (w *valWalk) arr(x, y TyArr, holes map[string]bool, path string) static.Ter
 	}
 	el := static.ElemOf(x.Data.Sort())
 	if sameTerm(x.Data, y.Data) && !w.floats(el) {
-		return n // the same contents
+		if miss := w.c.unknownPart(el, path+"[k]"); miss != "" {
+			w.untracked("%s", miss)
+		}
+		return n // the same contents, as far as they are known
 	}
 	k := &static.Var{ID: boundID(), Display: "k", S: static.SInt}
 	ea, eb := static.Select(x.Data, k), static.Select(y.Data, k)
@@ -216,6 +219,27 @@ func (w *valWalk) arr(x, y TyArr, holes map[string]bool, path string) static.Ter
 	in := static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, x.Len))
 	q := &static.Quant{All: true, Vars: []*static.Var{k}, Body: static.Implies(in, e)}
 	return static.And(n, q)
+}
+
+// unknownPart says which part of a value of the sort s, called name, or of an
+// element of such contents, its term says nothing about: "'a[k].s' is str,
+// which ..". It is empty when there is none.
+func (c *checker) unknownPart(s static.Sort, name string) string {
+	for s.IsArray() || s.Is2D() {
+		if s.Is2D() {
+			s = static.CellsOf(s)
+		} else {
+			s = static.ElemOf(s)
+		}
+		name += "[k]"
+	}
+	if !s.IsStruct() || c.oneTerm(s) {
+		return ""
+	}
+	w := c.newWalk(true)
+	v := func() Ty { return structValue(&static.Var{ID: boundID(), Display: name, S: s}) }
+	w.eq(v(), v(), nil, name)
+	return w.miss
 }
 
 // floats reports whether elements of sort s hold a float, whose '=='

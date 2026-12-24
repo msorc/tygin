@@ -373,6 +373,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			return t // t.0: a part of a tuple (tuples.go)
 		}
 		if fs.payloadPath(e) {
+			if ie := elemRoot(e); ie != nil {
+				fs.index(ie) // its bounds
+			}
 			return fs.staticOnly(e, "a payload array") // c.xs in an assert (slots.go)
 		}
 		if v, ok := e.X.(*syntax.VarE); ok {
@@ -558,7 +561,16 @@ func (fs *fstate) contents(e syntax.Expr, runtime bool) bool {
 			return runtime && t.Data != nil && (fs.ghost || fs.erased > 0)
 		}
 	case *syntax.FieldE:
-		return fs.payloadPath(e) || runtime && fs.fieldContents(e)
+		if fs.payloadPath(e) {
+			if elemRoot(e) == nil {
+				return true
+			}
+			// A number in an element ('a[i].st.code') is read as one, so that
+			// i is proved in bounds.
+			var t static.Term
+			return fs.c.tryFail(func() { t = conv(e, fs.look, nil) }) != nil || !scalarSort(t.Sort())
+		}
+		return runtime && fs.fieldContents(e)
 	case *syntax.UpdE, *syntax.SliceE:
 		return true
 	case *syntax.IndexE:

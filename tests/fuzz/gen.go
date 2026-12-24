@@ -108,7 +108,7 @@ var tags = []string{"Ea", "Eb", "Ec"}
 // kindNames are the vars a program may have, in a fixed order: what a seed
 // gives depends on it.
 var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "os", "g", "gb", "gr", "gc", "tg", "x", "l", "it", "tr",
-	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on", "hs", "cr"}
+	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on", "hs", "cr", "mx"}
 
 var kinds map[string]*kind
 
@@ -235,6 +235,33 @@ func init() {
 					o = append(o, sf("free(cr); cr = mkcrate(%d);", v))
 				}
 				return o
+			}},
+		// Records with parts that have no static value, payloads and tuples.
+		"mx": {decl: lit("var mx = mixes(%d);"), free: "free(mx);", param: "&arr(mix, nmx)",
+			places: []place{intPlace("mx", "len(mx)", ""), intPlace("mx", "mx[0].id", "len(mx) > 0"), intPlace("mx", "mx[0].t.0", "len(mx) > 0"),
+				intPlace("mx", "mx[1].t.1", "len(mx) > 1"), intPlace("mx", "mx[0].c.xs[0]", "len(mx) > 0 && len(mx[0].c.xs) > 0"),
+				intPlace("mx", "len(mx[1].c.xs)", "len(mx) > 1"),
+				{of: "mx", show: "if len(mx) > 0 && mx[0].st == Mone { print(code_of(mx[0])); } else { print(\"-\"); }", claim: func(w string) string {
+					if w == "-" {
+						return "len(mx) == 0 || mx[0].st != Mone"
+					}
+					return "len(mx) > 0 && mx[0].st == Mone && mx[0].st.code == " + w
+				}}},
+			writes: func(g *gen, v int) []string {
+				i := g.r.Intn(2)
+				in, at := sf("if len(mx) > %d", i), sf("mx[%d]", i)
+				cell := sf("%s && len(%s.c.xs) > %d", in, at, i)
+				o := []string{sf("%s { %s.id = %d; }", in, at, v), sf("%s { %s.tag = \"c\"; }", in, at), sf("%s { %s.st = Mone(%d); }", in, at, v),
+					sf("%s { %s.st = Mtwo(%d, 2); }", in, at, v), sf("%s { %s.st = Mnone; }", in, at), sf("%s { %s.t.0 = %d; }", in, at, v),
+					sf("%s { %s.t = (%d, 3); }", in, at, v), sf("%s { %s.c.xs[%d] = %d; }", cell, at, i, v), sf("%s { write_first(%s.c.xs, %d); }", in, at, v),
+					sf("%s { mixst(%s, %d); }", in, at, v), sf("%s { mixt(%s, %d); }", in, at, v), sf("mixall(mx, %d);", v), sf("mixcells(mx, %d);", v),
+					sf("%s { mixall(mx[%d..len(mx)], %d); }", in, i, v), sf("%s { free(replace(mx, %d, mkmix(%d, 3))); }", in, i, v),
+					sf("%s { %s.id = { %s.t.0 = %d; 5 }; }", in, at, at, v)}
+				if g.owns {
+					o = append(o, sf("mx = arr_push(mx, mkmix(%d, 6));", v), "if len(mx) > 0 { let (z1, z2) = arr_pop(mx); free(z1); mx = z2; }",
+						sf("free(mx); mx = mixes(%d);", v))
+				}
+				return g.parallel(o, "mx", sf("mx[i].t.0 = %d;", v))
 			}},
 		"g": {decl: lit("var g = rows(%d);"), free: "free(g);", param: "&arr(arr(int), ng)", places: rowPlaces("g", "g"),
 			writes: func(g *gen, v int) []string {

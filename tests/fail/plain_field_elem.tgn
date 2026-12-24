@@ -1,16 +1,17 @@
-// expect: cannot prove: a[...].id == 5
-// An element of an array of records that hold a str is read fresh: a write
-// is not remembered.
-type order { id: int, note: str }
-
-impl order {
-  fn mk() -> order = order { id: 1, note: "" }
+// expect: cannot prove: a[0].id == 5
+// An element with a str is known by its other fields, and a write to another
+// element at an unknown index may be to this one.
+type order {
+  id: int,
+  note: str,
 }
 
-fn main() {
-  var a = arr_empty[T = order](1);
-  a = arr_push(a, mk());
+fn f(a: &arr(order, n), i: int)
+  requires 0 <= i && i < n
+{
   a[0].id = 5;
+  a[i].note = "x";
   assert a[0].id == 5;
-  free(a);
+  a[i].id = 6;
+  assert a[0].id == 5;
 }

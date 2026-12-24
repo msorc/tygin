@@ -1,0 +1,5 @@
+1 new Idle 1 false -1 box { items: [1, 1] }
+1
+1 failed Failed(0) 7 true 7 box { items: [1, 8] }
+2 failed Failed(1) 5 true -1 box { items: [2, 2] }
+1 failed Failed(0) 7 true 7 box { items: [1, 8] }

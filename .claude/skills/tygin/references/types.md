@@ -252,8 +252,7 @@ fn main() {
   j.st.code > 0`; after `j.st = Running(40)`, `match j.st { Running(p)
   => .. }` needs no other arm). A `&` callee states what it writes in
   `ensures` (the fields it never writes are kept); elements of arrays of
-  records are known the same way ([arrays.md](arrays.md)), unless the record holds a
-  `str` or a payload enum: then each read is fresh.
+  records are known the same way ([arrays.md](arrays.md)).
 - **`==` and `<` on whole records and enums** are known through these
   parts: `a == b` is `a.x == b.x && a.y == b.y` (floats IEEE, so a NaN
   field makes `a == a` false; arrays and texts by length and a `forall`
@@ -262,11 +261,10 @@ fn main() {
   b.x || a.x == b.x && a.y < b.y`). Contracts compare named values:
   `ensures result == p`, `requires old(r) != r`, `same_value(r, old(r))`
   (NaN equal to itself). Indices no field carries are not compared. A
-  part with no static value (an array of records with a `str` or a payload enum, a text in a variant,
+  part with no static value (a `str` in the elements of an array, a text in a variant,
   the tail of a list, an indexed enum like `reply(ok)`) makes the
   comparison an error in a contract or `assert` ("'r == a' has no
-  static value: 'r.orders' is an array of order, whose contents are not
-  tracked"); in code it only leaves the result partly unknown.
+  static value: 'r.orders[k].tag' is str, .."); in code it only leaves the result partly unknown.
 - Contents are tracked for `int`, `bool`, `float`, `f32`, extern struct (`a[k].x`) and *simple enum* arrays
   (`enum Color { Red, Green }`: no payloads; contents are the tags, so
   `a[1] = Blue; assert a[1] == Blue;`, `spec fn f(a: arr(Color), n:

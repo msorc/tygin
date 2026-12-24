@@ -1,0 +1,23 @@
+// expect: cannot prove: a[0].st == Idle
+enum status { Idle, Failed(code: int) }
+
+type job {
+  id: int,
+  tag: str,
+  st: status,
+  at: (int, bool),
+}
+
+fn fail_all(a: &arr(job, n)) {
+  for i in 0..n {
+    a[i].st = Failed(i);
+  }
+}
+
+fn f(a: &arr(job, n))
+  requires n > 0 && a[0].st == Idle && a[0].at.0 == 2
+{
+  fail_all(a);
+  assert a[0].at.0 == 2;
+  assert a[0].st == Idle;
+}

@@ -1,0 +1,19 @@
+// expect: cannot prove: a[1].b.n == a[0].b.n
+// An index that no field carries is a part of the element.
+type box(n) {
+  items: arr(int, n),
+}
+
+type crate {
+  id: int,
+  b: box,
+}
+
+fn f(a: &arr(crate, n))
+  requires n > 1 && a[0].b.n > 2
+{
+  a[0].b.items[2] = 1;
+  a[1].id = 4;
+  assert len(a[0].b.items) == a[0].b.n && a[0].b.items[2] == 1;
+  assert len(a[1].b.items) == a[0].b.n;
+}

@@ -12,15 +12,14 @@ import (
 //
 // The contents of an 'arr(vec3, n)' are tracked: an element is one value
 // of the struct's sort (static/struct.go), and a contract names its
-// fields, 'p[k].x'. A read gives a struct whose slots are the fields of that value, so all that is known of a struct in a
-// variable is known of one read from an array.
+// fields, 'p[k].x'. A read gives a struct whose slots are the fields of that
+// value, so all that is known of a struct in a variable is known of one read
+// from an array. Records are the same, with a field for each of their indices
+// and slots.
 //
-// A struct qualifies when all of it has a static value: no str field.
-// Otherwise two elements could differ where no term
-// shows it, and same_value would be wrong. A record qualifies when each
-// field is a scalar, a simple enum, a text, an array with contents or such a
-// record (scalarRec). In arrays of other structs and records every read is
-// fresh.
+// A part of a record without a static value (a str) is not in the term, so
+// equal terms do not make equal elements: see oneTerm and unknownPart. An
+// extern struct with a str has no sort, and each read of it is fresh.
 //
 // Records stay linear: a[i] is a place (linarr.go), whole elements move
 // only through replace, arr_push and arr_pop, which record what they
@@ -54,13 +53,17 @@ func (c *checker) structSort(name string) (static.Sort, bool) {
 		if _, no := c.noStructSort.Load(name); no {
 			return 0, false
 		}
-		if !c.scalarRec(def.Decl) {
-			// Kept: a record's slots and the types of its values are made at
-			// different times, and must agree.
+		if !def.slotBusy {
+			c.recSlots(def, nil)
+		}
+		// Asked while its slots are made, for a record that holds itself
+		// through an enum, or nothing in it has a static value. Kept: a
+		// record's slots and the types of its values are made at different
+		// times, and must agree.
+		if _, no := c.noStructSort.Load(name); no || def.slotBusy || len(def.Params) == 0 {
 			c.noStructSort.Store(name, true)
 			return 0, false
 		}
-		c.recSlots(def, nil)
 	}
 	names := structPaths(def)
 	fields := make([]static.StructField, len(def.Params))
@@ -75,43 +78,24 @@ func (c *checker) structSort(name string) (static.Sort, bool) {
 	return s, true
 }
 
-// scalarRec reports whether an element of an array of the record td is one
-// value, like an extern struct's: each field is a scalar, a simple enum, a
-// text, an array with contents (arrSlot) or such a record without indices, and
-// each index of td is the value of just one field ('price: int(p)', 'state:
-// State(s)'; carriers). Another record holds something that no field of a
-// solver datatype stands for (a str, a payload, an index that is no field), so
-// its arrays stay untracked. A record cannot hold itself through an array
-// (rejected before), so this ends.
-func (c *checker) scalarRec(td *syntax.TypeDecl) bool {
-	if len(td.Fields) == 0 {
-		return false
-	}
+// partsKnown reports whether the value of an element of an array of the
+// record td is all of the element: each field is a scalar, a simple enum or
+// such a record, and each index is the value of just one field ('price:
+// int(p)', 'state: State(s)'; carriers). A part of another type (a str, a
+// payload, a text) is not in the value, or only in part (oneTerm).
+func (c *checker) partsKnown(td *syntax.TypeDecl) bool {
 	if _, ok := carriers(td); !ok && len(td.Params) > 0 {
 		return false
 	}
-	for i := range td.Fields {
-		at := &td.Fields[i].Ty
-		if t, ok := (*at).(*syntax.TNamed); ok && c.earlyGeneric(t) {
-			*at = c.resolveType(t) // as recSlots would
-		}
-		switch t := (*at).(type) {
+	for _, f := range td.Fields {
+		switch t := f.Ty.(type) {
 		case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TU64, *syntax.TI128, *syntax.TFloat:
-		case *syntax.TArr:
-			if !c.arrSlot(t) {
-				return false
-			}
 		case *syntax.TNamed:
-			if t.Name == "text" {
-				continue
-			}
-			if len(t.TypeArgs) > 0 {
-				return false
-			}
 			if c.tagElem(t.Name) {
 				continue
 			}
-			if _, ok := c.structSort(t.Name); !ok || len(c.recs.at(t.Name).Decl.Params) > 0 {
+			r, ok := c.recs.get(t.Name)
+			if !ok || r == nil || r.Decl == nil || len(t.TypeArgs) > 0 || len(r.Decl.Params) > 0 || !c.partsKnown(r.Decl) {
 				return false
 			}
 		default:
@@ -211,6 +195,9 @@ func structPaths(def *RecDef) []string {
 	}
 	for q, j := range def.Slots {
 		names[j] = q
+		if d := def.Params[j].Display; !strings.HasPrefix(d, "len(") {
+			names[j] = d // 'st.code', not 'st.Failed.code'
+		}
 	}
 	return names
 }
@@ -474,8 +461,7 @@ func convElemField(e *syntax.FieldE, look lookupFn, implicit implicitFn) (t stat
 	if v, isVar := ie.Arr.(*syntax.VarE); isVar {
 		if s, found := look(v.Name); found && s.opaque {
 			throwIf(true, diag.Errorf(e.Pos, "'%s' has no static value: the elements of '%s' are not tracked", describe(e), v.Name).
-				Note("contracts name fields of the elements of an array of records unless a field is a str or an enum with payloads").
-				Note("an element of another array of records is known by the record's invariant: state the fact there, 'type t requires x >= 0.0 { x: float }'"))
+				Note("nothing in this record has a static value: it holds only strs or functions, which contracts cannot name"))
 		}
 	}
 	arr := conv(ie.Arr, look, implicit)

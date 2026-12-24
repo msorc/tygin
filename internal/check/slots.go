@@ -1261,23 +1261,38 @@ func (c *checker) enumPartSym(t TyEnum, depth int) sym {
 }
 
 // payloadPath reports whether e, in erased code, is a path into the
-// payloads of an enum variable ('c.xs', 'c.Full.xs', 'c.o.items'),
-// which exists only in proofs: it is converted as a static expression.
+// payloads of an enum variable ('c.xs', 'c.Full.xs', 'c.o.items') or of an
+// enum in an array's element ('a[i].st.code'), which exists only in proofs:
+// it is converted as a static expression. So is an index of an element
+// ('a[i].n').
 func (fs *fstate) payloadPath(e syntax.Expr) bool {
 	fe, ok := e.(*syntax.FieldE)
 	if !ok || (!fs.ghost && fs.erased == 0) {
 		return false
 	}
 	root, parts := fieldPath(fe)
-	if root == nil {
-		return false
-	}
-	b := fs.lookupBinding(root.Name)
-	if b == nil {
-		return false
+	ie := elemRoot(fe)
+	var t Ty
+	if root != nil {
+		b := fs.lookupBinding(root.Name)
+		if b == nil {
+			return false
+		}
+		t = b.ty
+	} else {
+		if ie == nil {
+			return false
+		}
+		var el static.Term
+		if fs.c.tryFail(func() { el = convElem(ie, fs.look, nil) }) != nil || !el.Sort().IsStruct() {
+			return false
+		}
+		if def, ok := fs.c.recs.get(el.Sort().StructName()); !ok || def == nil {
+			return false // a tuple of scalars
+		}
+		t, parts = structValue(el), elemPath(fe)
 	}
 	// Walk the record fields down to an enum ('r.h.xs' with h: cell).
-	t := b.ty
 	for i, p := range parts {
 		switch tt := t.(type) {
 		case TyEnum:
@@ -1293,7 +1308,7 @@ func (fs *fstate) payloadPath(e syntax.Expr) bool {
 			if !ok {
 				// An index of a record in a field ('p.b.n'); of the
 				// variable itself ('p.n') it is read by infer.
-				return i > 0 && i == len(parts)-1 && fs.c.recPartSym(tt, 0).idx[p] != nil
+				return (i > 0 || ie != nil) && i == len(parts)-1 && fs.c.recPartSym(tt, 0).idx[p] != nil
 			}
 			t = substTy(fd.Ty, inst(def.Params, tt.Idx))
 		default:

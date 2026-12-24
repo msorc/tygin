@@ -26,9 +26,10 @@ import (
 // (slots of 'T = float' fields) need nothing new. A float payload of an
 // enum is a slot of the enum value (enumSlots): payloads never change
 // in place, so 'Circle(r)' records r and a 'match' hands it back, and
-// 'o.value' of an 'option[float]' is its value. An element of an array
-// of records is read fresh each time (linarr.go), so 'a[i].x = v' keeps
-// the old rule. Elements of arrays of floats are contents, like ints.
+// 'o.value' of an 'option[float]' is its value. A write into an
+// element of an array of records ('a[i].x = v') goes back into the array's
+// contents (structarr.go). Elements of arrays of floats are contents, like
+// ints.
 
 // Every int, nat, fixed-width, u64, i128 and bool field that no index
 // carries ('id: int', 'qty: u8') is a slot in the same way
@@ -147,8 +148,8 @@ func recName(t Ty) string {
 	return r.Name
 }
 
-// slotWrites is what a loop body may write of the scalar fields of the
-// records it changes: per variable, the field paths written ('pos.x') and
+// slotWrites is what a loop body may write of the records it
+// changes: per variable, the field paths written ('pos.x') and
 // what the functions it calls write of the places lent to them
 // (fieldpaths.go). A loop that moves 'b.pos.x' keeps what is known about
 // 'b.m'.

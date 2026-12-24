@@ -57,18 +57,11 @@ func sameElems(e *syntax.CallE, x, y static.Term, look lookupFn) (static.Term, b
 }
 
 // oneTerm reports whether two values of the struct sort s are the same just
-// when their terms are: a tuple, an extern struct, a record of scalars.
+// when their terms are: a tuple, an extern struct, a record of scalars. A
+// term says nothing of a str, and too much of a text.
 func (c *checker) oneTerm(s static.Sort) bool {
 	def, ok := c.recs.get(s.StructName())
-	if !ok || def == nil || def.Decl.CStruct {
-		return true
-	}
-	for _, f := range s.StructFields() {
-		if !scalarSort(f.Sort) {
-			return false
-		}
-	}
-	return true
+	return !ok || def == nil || def.Decl.CStruct || c.partsKnown(def.Decl)
 }
 
 // nanNote adds to a failed goal the advice for a '==' that fails because

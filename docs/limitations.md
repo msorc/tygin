@@ -31,7 +31,7 @@ the work that is planned.
   a bare array (not a text) cannot be compared or printed whole (only
   inside a record or enum). The checker knows a structural comparison
   through the tracked parts only ([Records](language/records.md#structural-equality-and-order)):
-  a part no term holds (an array of records with a `str` or a payload enum, a text in a variant, the
+  a part no term holds (a `str` in the elements of an array, a text in a variant, the
   tail of a recursive enum, an indexed enum like `reply(ok)`) leaves the
   result partly unknown in code and makes `==` on that type an error in
   a contract (dropped in a generic's instance). The order of two texts
@@ -107,9 +107,9 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   of unknown sign, and `0.0` and `-0.0` are one value to
   `same_value`. A fact `forall k :: r[k] == a[k] + b[k]` names each sum
   but gives no rounding facts about one: before using what `a[3] + b[3]`
-  is known to be, write `assert r[3] == a[3] + b[3];`. A record read from an array is known by its
-  invariant only (`a[i].x` is fresh per read) if it holds a `str` or a payload enum; so
-  is a struct with a `str` field. Float fields and
+  is known to be, write `assert r[3] == a[3] + b[3];`. An extern struct
+  with a `str` field, read from an array, is known by its
+  invariant only (`a[i].x` is fresh per read). Float fields and
   payloads are tracked (of the fields a function writes through `&`, the
   caller knows what its `ensures` says), and what a generic's contract says of a field of type
   `T` counts only in the instances where `T` has a static value. A quantifier
@@ -177,15 +177,19 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   in an enum: `enum tree { Node(v: int, kids: arr(tree)) }`).
 - An element of a linear-enum array is read-only in place: change it by
   `replace`. A record element is written in place (`a[i].price = v`,
-  `a[i].items[k] = v`), but of a record with a `str` or a payload enum nothing is
-  known afterwards (each read is fresh), so `a[i].items[k]` with `k` past what the invariant
-  promises needs a check, and a `match a[i]` after `if a[i] == V` needs all
+  `a[i].items[k] = v`) and known field by field. A field without a static
+  value (a `str`, the text in an `option[text]`, the variant of an indexed
+  enum) is not known, and whole elements that hold one cannot be compared in
+  a contract: `same_value(a[i], x)` is an error, and generic code drops it, so
+  after `v = vec_push(v, x)` nothing is known of such an element
+  (`arr_push`, `replace` and writes in place do keep what is known). A `match
+  a[i]` after `if a[i] == V` on an array of enums needs all
   arms (name the element first: `let e = &a[i];`). A borrowed `match` on
   `a[i]` may not change `a` at all in its arms, even at another index.
 - **Arrays of arrays**: the rows' contents are tracked when an array of
   their elements would be, and for rows of texts (the texts' lengths) and of
-  rows (up to nine arrays deep); rows of strs, payload enums and other
-  records are known by their lengths only (lend such a row to a `&`
+  rows (up to nine arrays deep); rows of strs and payload enums
+  are known by their lengths only (lend such a row to a `&`
   parameter to work on it),
   and a text's bytes in an `arr(text)` are not tracked. In a generic
   instance (`vec[arr(int)]`) the rows' contents cannot be named in
@@ -282,9 +286,7 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   a field (`b.o.price = v`) keep their value, and a loop that assigns a
   field forgets the indices only that field carries (invariants restate
   them). Unindexed scalar fields and enum fields are known (`o.id = 7;
-  assert o.id == 7`), but an element of an array of records that hold a `str`
-  or a payload enum is read fresh (`a[i].id = 5; assert a[i].id == 5` is not
-  provable; state what you need as an invariant of the record type), and a function that
+  assert o.id == 7`), but a function that
   writes a field of a `&` record tells its callers only what its
   `ensures` says. `==` and `<` on whole records and payload enums are
   known through the tracked parts only (see "`==`, `<` and `print` on

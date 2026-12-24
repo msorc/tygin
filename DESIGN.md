@@ -467,8 +467,7 @@ with `arr_empty` and `arr_push`, borrowed in place, swapped by
   contents (joins, `old`, `&` parameters' post-states, record slots,
   generic instances, ghosts) carries rows' contents and lengths with no
   new plumbing, and a stored row is `store(D, i, store(r, -1, len(r)))`.
-- Other rows (texts' bytes, strs, payload enums, records that are not
-  tracked) keep only their lengths: entry `i` is `len(a[i])`, and each
+- Other rows (texts' bytes, strs, payload enums) keep only their lengths: entry `i` is `len(a[i])`, and each
   read of such a row has fresh contents.
 
 A separate term for the lengths would have needed no datatype, but
@@ -597,8 +596,7 @@ reason given below (under Enums) for leaving `j.st.code` untracked was
 that a `&job` callee could change it behind the caller's type. The cost
 is one more term per scalar field per record value; `make bench-check`
 showed no measurable change (terms are free until a goal mentions them,
-and loops havoc only the paths they write). Elements of arrays of
-records with a `str` or a payload enum are still read fresh, and the indices of an indexed enum in a field
+and loops havoc only the paths they write). The indices of an indexed enum in a field
 written without them are still holes. Those of a record in a field were
 too, so each read of `p.rest` had its own length and `for i in
 0..vec_len(p.rest) { p.rest.data[i] }` could not be proved. A frozen slot
@@ -619,7 +617,7 @@ walk substitutes the owner's indices into each field's template and
 treats a term that mentions one of the template's holes as untracked:
 a hole is fresh at every read, and both operands would share the same
 template variable, which would make the conjunct trivially true. What
-cannot be expressed (an array of records with a `str` or a payload enum, a text in a payload, the
+cannot be expressed (a `str` in the elements of an array, a text in a payload, the
 self-typed field of a recursive enum, a cycle of enums, an indexed enum's variant, a type parameter)
 makes the term K incomplete. In code the result is then `K && u` with
 one fresh bool u per comparison, sound because u is free; with every
@@ -750,7 +748,7 @@ element type, so `std/vec` is one type for all of them: `data: arr(T,
 n)` grown by `arr_push`, with the capacity `c` a field kept for the type
 (it tracks the C capacity exactly: the vector starts with room for `c`
 and doubles when full, as `arr_push` does). The elements of an array of
-most records are tracked ("Arrays of structs"). Of others
+records are tracked ("Arrays of structs"). Of an extern struct with a `str`
 an element read gets fresh indices and the record's invariant (like a channel
 message).
 
@@ -2903,12 +2901,11 @@ invariant, which is proved again on a stand-in. Rows lacked that proof:
 `gs[0].cells[0][0] = 2` was accepted against an invariant about that
 entry until this was written.
 
-Records are elements of the same kind (`scalarRec`): a record
-whose fields are all scalars, simple enums, texts, tracked arrays or such
-records is one value of a datatype. An index is allowed where it is the value of exactly one field; the
-datatype's field then has the field's name, so contracts and writes go by
-paths and never see the index. Any other index would be part of the element
-with no field to name it. Three things differ from structs. Elements stay
+Records are elements of the same kind: the datatype has a field for each index
+and slot of the record, so an element is known exactly as a record in a variable
+is. An index that is the value of one field has the field's name, so contracts
+and writes go by paths and never see the index; another one is named like the
+index of a variable (`a[k].grid.w`). Three things differ from structs. Elements stay
 linear, so whole ones move only through `replace`, `arr_push` and `arr_pop`,
 which store and read the contents. A record has an invariant: every write in
 place proves it for the element, so a read in bounds may assume it. But
@@ -2916,8 +2913,17 @@ contents are total, and entries outside the array (a slice is zero there)
 hold no record, so a read of `old(a)[k]`, a ghost or a lemma's contents
 assumes nothing. And whether a record qualifies is decided once, at the first
 question, because slots are given before generic field types are resolved and
-the two answers must agree. A record with a `str` or a payload enum has a part without a term; it is read
-fresh.
+the two answers must agree.
+
+A part without a term (a `str`, a text in a payload) is a hole in the type of
+the field, fresh at every read, and the element's term says nothing of it. Two
+elements with the same term may then differ, so whatever takes equal terms for
+equal values asks first: `oneTerm` for elements, `unknownPart` for `==` on
+contents. In a contract such a comparison is an error. Comparing the known parts
+instead would let `ensures a == old(a)` hold for a function that writes the
+`str`. In an instance of a generic it is dropped like any clause without a
+static value, so `vec_push` tells nothing of an order with a `str`: a weaker
+clause there would mean less than it says.
 
 A text or an array in an element is two fields of the datatype, its contents
 and its length, as it is two slots of a record in a variable. So datatypes

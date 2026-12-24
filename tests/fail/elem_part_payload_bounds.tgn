@@ -1,0 +1,14 @@
+// expect: array index may be out of bounds
+// The index of an element whose payload an 'assert' names is checked too.
+enum status { Idle, Failed(code: int) }
+
+type job {
+  id: int,
+  tag: str,
+  st: status,
+  at: (int, bool),
+}
+
+fn f(a: &arr(job, n)) {
+  assert a[n].st.code == 3 || true;
+}

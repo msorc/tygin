@@ -193,9 +193,8 @@ The rules:
   line 9) may write 'o.id', so the caller knows of it only what the
   'ensures' of 'renumber' says"); the fields it never writes they keep
   without one. A loop forgets the fields it writes except what its
-  invariant says. In an array of records these fields are known too,
-  for [most records](arrays.md#known-fields-of-elements);
-  elements of other arrays of records are read fresh. `==` and `<` on whole
+  invariant says. In an array of records these fields are
+  [known too](arrays.md#known-fields-of-elements). `==` and `<` on whole
   records are known through these fields
   ([below](#structural-equality-and-order)). See
   [`examples/plain_fields.tgn`](../../examples/plain_fields.tgn).
@@ -407,9 +406,7 @@ fn main() {
   them before such a text goes into a record with an invariant about its bytes.
 - Not known are the bytes of the texts in an `arr(text)` (only their lengths)
   and of a text that a variant holds (`Say(t: text)`): `match` on the value, or
-  let the variant hold a record with the text in a field. A record in an array
-  is read fresh each time, so name the element (`let a = &v[i];`) to keep what
-  a test says of it.
+  let the variant hold a record with the text in a field.
 
 See [`examples/text_field_bytes.tgn`](../../examples/text_field_bytes.tgn).
 
@@ -594,14 +591,14 @@ the same comparison with floats compared as values (a NaN is the same
 value as itself). Indices no field carries (`n` in `type tok(n) { id:
 int }`) are not compared, since the run time does not compare them.
 
-Some parts have no term: the contents of an array of records that hold a
-`str` or a payload enum ([Known fields](arrays.md#known-fields-of-elements)), a text
+Some parts have no term: a `str` in the elements of an array
+([Known fields](arrays.md#known-fields-of-elements)), a text
 that a variant holds, the inner node of a recursive enum (only the outer one is
 known) and the variant of an indexed enum (`reply(ok)`). In code such a
 part leaves the result partly unknown (`a == b` still implies every
 tracked field equal); in an `assert` or a contract it is an error that
-names it ("'r == a' has no static value: 'r.orders' is an array of
-order, whose contents are not tracked"), and in an instance of a
+names it ("'r == a' has no static value: the length of the text
+'r.orders[k].note.value' is not tracked"), and in an instance of a
 generic the clause is dropped. Compare the parts you need instead
 (`len(a.items) == len(b.items)`), or state the fact with a spec fn. The
 order of two texts is known only as far as whether they are equal. See

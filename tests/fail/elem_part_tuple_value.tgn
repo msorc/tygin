@@ -1,0 +1,21 @@
+// expect: cannot prove: a[0].id == 1
+// The value written may change the element first.
+enum status { Idle, Failed(code: int) }
+
+type job {
+  id: int,
+  tag: str,
+  st: status,
+  at: (int, bool),
+}
+
+fn f(a: &arr(job, n))
+  requires n > 0 && a[0].id == 1
+{
+  a[0].at.0 = {
+    a[0].id = 9;
+    3
+  };
+  assert a[0].at.0 == 3;
+  assert a[0].id == 1;
+}

@@ -1,0 +1,67 @@
+// Elements with an enum that has payloads, a tuple and a str. Contracts name
+// the variant and the payload of one, 'jobs[k].st.code', and the parts of the
+// tuple. Only the str has no static value, and only it stays unknown.
+enum status { Waiting, Running(done: int), Failed(code: int) }
+
+type job
+  requires 0 <= tries.0 && tries.0 <= tries.1 && tries.1 <= 100
+{
+  id: int,
+  queue: str,
+  st: status,
+  tries: (int, int),  // made, allowed
+}
+
+impl job {
+  fn new_job(id: int, queue: str, allowed: int) -> (j: job)
+    requires 0 <= allowed && allowed <= 100
+    ensures j.id == id && j.st == Waiting && j.tries.0 == 0 && j.tries.1 == allowed
+  = job { id: id, queue: queue, st: Waiting, tries: (0, allowed) }
+}
+
+// Every job that runs fails with 'code'. The ids and the tries stay as they
+// are, without a word here.
+fn stop(jobs: &arr(job, n), code: int)
+  ensures forall k :: 0 <= k && k < n ==> jobs[k].st != Running
+  ensures forall k :: 0 <= k && k < n && old(jobs)[k].st == Running ==> jobs[k].st == Failed && jobs[k].st.code == code
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> jobs[k].st != Running
+    invariant forall k :: 0 <= k && k < i && old(jobs)[k].st == Running ==> jobs[k].st == Failed && jobs[k].st.code == code
+    invariant forall k :: i <= k && k < n ==> (jobs[k].st == Running) == (old(jobs)[k].st == Running)
+  {
+    if jobs[i].st == Running {
+      jobs[i].st = Failed(code);
+    }
+  }
+}
+
+// Tries a failed job once more, if it may be.
+fn retry(jobs: &arr(job, n), i: int) -> (ok: bool)
+  requires 0 <= i && i < n
+  ensures ok ==> jobs[i].st == Running && jobs[i].st.done == 0
+{
+  if jobs[i].tries.0 < jobs[i].tries.1 {
+    jobs[i].tries.0 += 1;
+    jobs[i].st = Running(0);
+    jobs[i].queue = "again";
+    true
+  } else {
+    false
+  }
+}
+
+fn main() {
+  var jobs = arr_push(arr_empty[T = job](2), new_job(7, "mail", 1));
+  jobs = arr_push(jobs, new_job(8, "print", 0));
+  jobs[0].st = Running(30);
+  jobs[1].st = Failed(2);
+  stop(jobs, 9);
+  assert jobs[0].st == Failed && jobs[0].st.code == 9;
+  assert jobs[1].id == 8 && jobs[0].tries.1 == 1;
+  println(jobs[0]);
+  let first = retry(jobs, 0);
+  let second = retry(jobs, 0);
+  println(f"{first} {second} {jobs[0]}");
+  free(jobs);
+}

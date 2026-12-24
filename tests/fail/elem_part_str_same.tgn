@@ -1,0 +1,16 @@
+// expect: 'same_value(a[0], old(a)[0])' has no static value: 'a[0].tag' is str
+enum status { Idle, Failed(code: int) }
+
+type job {
+  id: int,
+  tag: str,
+  st: status,
+  at: (int, bool),
+}
+
+fn f(a: &arr(job, n))
+  requires n > 0
+  ensures same_value(a[0], old(a)[0])
+{
+  a[0].tag = "new";
+}

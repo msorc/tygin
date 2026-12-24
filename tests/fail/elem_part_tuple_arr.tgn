@@ -1,0 +1,18 @@
+// expect: cannot prove: a[0].q.1[0] == x
+// An array in a tuple in an element.
+type row {
+  id: int,
+  q: (int, arr(int)),
+}
+
+fn f(a: &arr(row, n))
+  requires n > 0 && len(a[0].q.1) > 0
+{
+  let x = a[0].q.1[0];
+  a[0].q.1[0] = {
+    a[0].q.0 = 7;
+    5
+  };
+  assert a[0].q.0 == 7 && a[0].q.1[0] == 5;
+  assert a[0].q.1[0] == x;
+}

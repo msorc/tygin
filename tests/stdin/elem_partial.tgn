@@ -1,0 +1,84 @@
+// Elements of which only some parts have a static value: a str is not known,
+// and everything else is. Every 'assert' is a proof that a run confirms.
+enum status { Idle, Failed(code: int), Slow(by: int, warned: bool) }
+
+type box(n) {
+  items: arr(int, n),
+}
+
+type job {
+  id: int,
+  tag: str,
+  st: status,
+  at: (int, bool),
+  best: option[int],
+  b: box,
+}
+
+impl box {
+  fn box_of(v: int) -> (r: box(2))
+    ensures r.items[0] == v
+  = box { items: arr_new(2, v) }
+}
+
+impl job {
+  fn mk(id: int) -> (r: job)
+    ensures r.id == id && r.st == Idle && r.at.0 == id && r.best == None && len(r.b.items) == 2
+  = job { id: id, tag: "new", st: Idle, at: (id, false), best: None, b: box_of(id) }
+}
+
+fn fail_all(a: &arr(job, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k].st == Failed && a[k].st.code == k
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> a[k].st == Failed && a[k].st.code == k
+  {
+    a[i].st = Failed(i);
+    a[i].tag = "failed";
+  }
+}
+
+fn code_of(j: &job) -> int
+  requires j.st == Failed
+  ensures result == j.st.code
+= match j.st {
+  Failed(c) => c,
+}
+
+fn show(j: &job) {
+  let best = match j.best {
+    Some(x) => x,
+    None => -1,
+  };
+  println(f"{j.id} {j.tag} {j.st} {j.at.0} {j.at.1} {best} {j.b}");
+}
+
+fn main() {
+  var v = arr_push(arr_empty[T = job](2), mk(1));
+  v = arr_push(v, mk(2));
+  show(v[0]);
+
+  fail_all(v);
+  assert v[1].id == 2 && v[1].st == Failed && v[1].st.code == 1;
+  println(f"{code_of(v[1])}");
+
+  v[0].at.0 = {
+    v[0].at.1 = true;
+    7
+  };
+  assert v[0].at.0 == 7 && v[0].at.1 && v[0].st.code == 0;
+  v[0].best = Some(v[0].at.0);
+  assert v[0].best.value == 7;
+  v[0].b.items[1] = 8;
+  assert v[0].b.n == 2 && v[0].b.items[1] == 8;
+  v[1].at = (5, true);
+  assert v[1].at.0 == 5 && v[0].at.0 == 7;
+  show(v[0]);
+  show(v[1]);
+
+  let first = replace(v, 0, mk(9));
+  assert first.id == 1 && first.at.0 == 7 && v[0].id == 9;
+  show(first);
+  free(first);
+  free(v);
+}

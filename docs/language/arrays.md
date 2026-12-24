@@ -556,18 +556,10 @@ fn main() {
 
 ### Known fields of elements
 
-The contents of an `arr(order, n)` are tracked when every field of the
-record is one of these:
-
-- a scalar (an int, a fixed width, a `u64`, an `i128`, a bool, a float) or a
-  simple enum;
-- a text;
-- an array whose own contents are tracked, or an array of texts;
-- a record without indices of which the same holds.
-
-If the record has indices, each must be the value of exactly one field, as in
-`price: int(p)`. Contracts, invariants and asserts then name the fields of
-an element:
+The checker knows of an element of an `arr(order, n)` what it knows of a record
+in a variable: scalars, enums with their payloads, texts, arrays, tuples and
+records inside it. Contracts, invariants and asserts name the fields of an
+element:
 
 ```tygin
 enum State { Created, Paid }
@@ -603,12 +595,19 @@ fn main() {}
 - The record's invariant is known of an element that code reads, not inside a
   `forall`, of `old(a)[k]` or in a lemma: state it there if you need it.
 - `same_value` compares texts and arrays by length and contents, as `==` does.
-- One field of another kind (a `str`, an enum with payloads, an array of
-  those) leaves the whole element untracked.
+- A payload and an index that no field carries exist only in proofs:
+  `a[k].st == Failed && a[k].st.code > 0`, `a[k].grid.w`.
+- A field without a static value leaves only itself unknown: a `str`, the text
+  in an `option[text]`, the variant of an indexed enum. But two whole elements
+  that hold one cannot be compared in a contract: `same_value(a[k], x)` and `a
+  == old(a)` are errors, and an instance of a generic drops such a clause. So
+  `vec_push(v, x)` says nothing of `x` in `v`; with `arr_push` the known fields
+  stay known.
 
-See [`examples/record_elems.tgn`](../../examples/record_elems.tgn) for scalars
-and [`examples/record_parts.tgn`](../../examples/record_parts.tgn) for texts and
-arrays.
+See [`examples/record_elems.tgn`](../../examples/record_elems.tgn) for scalars,
+[`examples/record_parts.tgn`](../../examples/record_parts.tgn) for texts and
+arrays and [`examples/record_status.tgn`](../../examples/record_status.tgn) for
+enums with payloads, tuples and a `str`.
 
 Trait objects are elements the same way: `arr(dyn Shape, n)` is a
 mixed array, built with `arr_empty[T = dyn Shape](cap)` and
@@ -638,8 +637,8 @@ of ints, bools, floats, simple enums, scalar tuples, extern structs,
 [records with known fields](#known-fields-of-elements), texts (the texts'
 lengths) and rows again. `g[i][j] = v` then `g[i][j]` reads `v`, and
 contracts say `g[i][j]`, `g[i][j].price`, `old(g)[i][j]` and
-`forall i, j :: ... ==> g[i][j] == 0`. Rows of strs, payload enums and
-other records are known by their lengths only: each read of such a row
+`forall i, j :: ... ==> g[i][j] == 0`. Rows of strs and payload
+enums are known by their lengths only: each read of such a row
 sees unknown values.
 
 ```tygin
