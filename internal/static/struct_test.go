@@ -6,7 +6,7 @@ import (
 )
 
 func TestStructSorts(t *testing.T) {
-	fields := []StructField{{"n", SInt}, {"on", SBool}, {"pos.x", SF32}}
+	fields := []StructField{{Name: "n", Sort: SInt}, {Name: "on", Sort: SBool}, {Name: "pos.x", Sort: SF32}}
 	s := StructSort("part", fields)
 	if StructSort("part", fields) != s {
 		t.Error("the same struct has two sorts")
@@ -43,7 +43,7 @@ func TestStructArraySolver(t *testing.T) {
 		t.Skip(err)
 	}
 	defer s.Close()
-	pt := StructSort("pt", []StructField{{"n", SInt}, {"x", SFloat}})
+	pt := StructSort("pt", []StructField{{Name: "n", Sort: SInt}, {Name: "x", Sort: SFloat}})
 	a := &Var{ID: "a", Display: "a", S: ArrayOf(pt)}
 	i := &Var{ID: "i", Display: "i", S: SInt}
 	j := &Var{ID: "j", Display: "j", S: SInt}

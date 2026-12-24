@@ -1,0 +1,91 @@
+// The fields of the records in an array are known: when each field is a
+// scalar, a simple enum or such a record, contracts name them as a[k].price,
+// a write is remembered, and a function states exactly what it changed.
+import "std/vec"
+
+enum State { Created, Paid }
+
+type order(s: State, p) requires 0 <= p && p <= 1_000_000 {
+  id: int,
+  state: State(s),
+  price: int(p),
+}
+
+impl order {
+  fn new_order(id: int, price: int) -> (o: order)
+    requires 0 <= price && price <= 1_000_000
+    ensures o.id == id && o.state == Created && o.price == price
+  = order { id: id, state: Created, price: price }
+}
+
+// One element changes, and only in one field.
+fn pay(book: &arr(order, n), i: int)
+  requires 0 <= i && i < n
+  ensures book[i].state == Paid
+  ensures book[i].id == old(book)[i].id && book[i].price == old(book)[i].price
+  ensures forall k :: 0 <= k && k < n && k != i ==> same_value(book[k], old(book)[k])
+{
+  book[i].state = Paid;
+}
+
+// Every price falls, by at most 'by', and nothing else changes.
+fn discount(book: &arr(order, n), by: nat)
+  ensures forall k :: 0 <= k && k < n ==> book[k].price <= old(book)[k].price
+  ensures forall k :: 0 <= k && k < n ==> book[k].id == old(book)[k].id
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < n ==> book[k].price <= old(book)[k].price
+    invariant forall k :: i <= k && k < n ==> book[k].price == old(book)[k].price
+    invariant forall k :: 0 <= k && k < n ==> book[k].id == old(book)[k].id
+  {
+    let p = book[i].price;
+    book[i].price = if p >= by { p - by } else { 0 };
+  }
+}
+
+// The index of an order, or -1 if there is none: both answers are proved.
+fn find(book: &arr(order, n), id: int) -> (r: int)
+  ensures -1 <= r && r < n
+  ensures r >= 0 ==> book[r].id == id
+  ensures r < 0 ==> (forall k :: 0 <= k && k < n ==> book[k].id != id)
+{
+  var r = -1;
+  for i in 0..n
+    invariant -1 <= r && r < i
+    invariant r >= 0 ==> book[r].id == id
+    invariant r < 0 ==> (forall k :: 0 <= k && k < i ==> book[k].id != id)
+  {
+    if book[i].id == id {
+      r = i;
+    }
+  }
+  r
+}
+
+fn main() {
+  var book = vec_empty[T = order]();
+  book = vec_push(book, new_order(7, 30));
+  book = vec_push(book, new_order(8, 50));
+  assert book.data[0].id == 7 && book.data[1].price == 50;  // vec_push keeps the rest
+  discount(book.data, 40);
+  let i = find(book.data, 8);
+  if i >= 0 && i < vec_len(book) {
+    pay(book.data, i);
+    assert book.data[i].id == 8 && book.data[i].state == Paid;
+  }
+  println(book.data[0]);
+  println(book.data[1]);
+  free(book);
+}
+
+test fn replace_gives_what_was_there() {
+  var a = arr_empty[T = order](1);
+  a = arr_push(a, new_order(1, 10));
+  a[0].price = 20;
+  let old = replace(a, 0, new_order(2, 5));
+  assert old.price == 20 && a[0].price == 5;
+  expect_eq(old.price, 20);
+  expect_eq(a[0].id, 2);
+  free(old);
+  free(a);
+}

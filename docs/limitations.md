@@ -31,7 +31,7 @@ the work that is planned.
   a bare array (not a text) cannot be compared or printed whole (only
   inside a record or enum). The checker knows a structural comparison
   through the tracked parts only ([Records](language/records.md#structural-equality-and-order)):
-  a part no term holds (an array of records, a text in a variant, the
+  a part no term holds (an array of records with more than scalars, a text in a variant, the
   tail of a recursive enum, an indexed enum like `reply(ok)`) leaves the
   result partly unknown in code and makes `==` on that type an error in
   a contract (dropped in a generic's instance). The order of two texts
@@ -108,8 +108,8 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   `same_value`. A fact `forall k :: r[k] == a[k] + b[k]` names each sum
   but gives no rounding facts about one: before using what `a[3] + b[3]`
   is known to be, write `assert r[3] == a[3] + b[3];`. A record read from an array is known by its
-  invariant only (`a[i].x` is fresh per read); so is a struct with a `str`
-  field. Float fields and
+  invariant only (`a[i].x` is fresh per read) if it holds more than scalars; so
+  is a struct with a `str` field. Float fields and
   payloads are tracked (of the fields a function writes through `&`, the
   caller knows what its `ensures` says), and what a generic's contract says of a field of type
   `T` counts only in the instances where `T` has a static value. A quantifier
@@ -150,9 +150,13 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
 See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
 
 - **Contents** are tracked only for int (fixed widths, u64 and i128 too), bool,
-  float, f32, simple-enum, scalar-tuple and [extern struct](language/ffi.md#arrays-of-extern-structs)
-  arrays (and arrays of rows: their lengths, and the contents of int rows); reads of
-  str, payload-enum, record and text arrays are unknown values, and
+  float, f32, simple-enum, scalar-tuple, [extern struct](language/ffi.md#arrays-of-extern-structs)
+  and [scalar-record](language/arrays.md#known-fields-of-elements)
+  arrays (and arrays of rows: their lengths, and the contents of int rows). A
+  record counts when every field is a scalar, a simple enum or such a record
+  without indices, and each index is the value of exactly one field; its
+  invariant is not known under a `forall` or of `old(a)[k]`. Reads of str,
+  payload-enum, text and other record arrays are unknown values, and
   rows of floats, bools or structs are known by their lengths only. In
   a lemma or spec fn an `arr(Color)` is an int array with no tag range
   (state it in `requires`).
@@ -173,8 +177,8 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   in an enum: `enum tree { Node(v: int, kids: arr(tree)) }`).
 - An element of a linear-enum array is read-only in place: change it by
   `replace`. A record element is written in place (`a[i].price = v`,
-  `a[i].items[k] = v`), but nothing is known about it afterwards (each
-  read is fresh), so `a[i].items[k]` with `k` past what the invariant
+  `a[i].items[k] = v`), but of a record with more than scalars nothing is
+  known afterwards (each read is fresh), so `a[i].items[k]` with `k` past what the invariant
   promises needs a check, and a `match a[i]` after `if a[i] == V` needs all
   arms (name the element first: `let e = &a[i];`). A borrowed `match` on
   `a[i]` may not change `a` at all in its arms, even at another index.
@@ -276,9 +280,9 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   a field (`b.o.price = v`) keep their value, and a loop that assigns a
   field forgets the indices only that field carries (invariants restate
   them). Unindexed scalar fields and enum fields are known (`o.id = 7;
-  assert o.id == 7`), but an element of an array of records is read
-  fresh (`a[i].id = 5; assert a[i].id == 5` is not provable; state what
-  you need as an invariant of the record type), and a function that
+  assert o.id == 7`), but an element of an array of records that hold more
+  than scalars is read fresh (`a[i].id = 5; assert a[i].id == 5` is not
+  provable; state what you need as an invariant of the record type), and a function that
   writes a field of a `&` record tells its callers only what its
   `ensures` says. `==` and `<` on whole records and payload enums are
   known through the tracked parts only (see "`==`, `<` and `print` on

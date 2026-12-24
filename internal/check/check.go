@@ -59,6 +59,8 @@ type checker struct {
 	// structSorts holds the static.Sort of each extern struct whose
 	// arrays' contents are tracked (structarr.go).
 	structSorts sync.Map
+	// noStructSort holds the names of the records that have none.
+	noStructSort sync.Map
 	// groups maps a declaration index (Sig.Index) to its recursive group
 	// (scc.go); computed before bodies are checked, read-only afterwards.
 	groups map[int]*recGroup

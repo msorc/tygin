@@ -95,7 +95,7 @@ fn radius(s: shape) -> int {
 
 // A trait contract about Self values: at pt, whose parts are all
 // tracked, the impl must promise 'result == a'; at shelf, whose array of
-// records is not tracked, the clause is dropped (as in a generic).
+// records with texts is not tracked, the clause is dropped (as in a generic).
 trait Dup {
   fn dup(a: &Self) -> Self ensures result == a
 }
@@ -104,14 +104,18 @@ impl Dup for pt {
   fn dup(a: &pt) -> pt ensures result == a = pt_of(a.x, a.y)
 }
 
+type label {
+  name: text,
+}
+
 type shelf {
-  items: arr(pt),
+  items: arr(label),
   size: int,
 }
 
 impl shelf {
   fn shelf_of(size: int) -> shelf =
-    shelf { items: arr_empty[T = pt](0), size: size }
+    shelf { items: arr_empty[T = label](0), size: size }
 }
 
 impl Dup for shelf {

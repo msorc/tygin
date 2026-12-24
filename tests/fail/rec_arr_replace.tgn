@@ -1,0 +1,12 @@
+// expect: cannot prove: a[0].price == 5
+// replace puts another record at the index.
+enum State { Created, Paid }
+type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }
+
+fn f(a: &arr(order, n), o: order) -> order requires n > 0 {
+  a[0].price = 5;
+  let old = replace(a, 0, o);
+  assert old.price == 5;
+  assert a[0].price == 5;
+  old
+}

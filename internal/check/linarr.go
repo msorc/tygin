@@ -135,7 +135,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	if ie, ok := arr.(*syntax.IndexE); ok {
 		return fs.replaceInRow(ie, a, i, vt, display, e.Pos)
 	}
-	if !fs.c.linElem(a.Elem) {
+	if !fs.c.linElem(a.Elem) || a.Data != nil && a.Data.Sort().IsStructArray() {
 		return fs.replaceCopy(e, root, parts, i, vt, display)
 	}
 	if isRow(a.Elem) && a.Data != nil && !hasErr(vt) {

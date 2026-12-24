@@ -1,0 +1,14 @@
+// expect: cannot prove: a[0].id == 5
+// A callee that writes an element in place says what it did in its 'ensures'.
+enum State { Created, Paid }
+type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }
+
+fn renumber(o: &order) {
+  o.id = 9;
+}
+
+fn f(a: &arr(order, n)) requires n > 0 {
+  a[0].id = 5;
+  renumber(a[0]);
+  assert a[0].id == 5;
+}

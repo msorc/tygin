@@ -1,0 +1,12 @@
+// expect: cannot prove: a[i].id == 5
+// i and j may be the same element.
+enum State { Created, Paid }
+type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }
+
+fn f(a: &arr(order, n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+{
+  a[i].id = 5;
+  a[j].id = 6;
+  assert a[i].id == 5;
+}

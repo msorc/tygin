@@ -30,6 +30,7 @@ import (
 type StructField struct {
 	Name string
 	Sort Sort
+	Enum []string // for a simple enum's tag: the variants' names, for counterexamples
 }
 
 type structInfo struct {
@@ -54,6 +55,9 @@ func StructSort(name string, fields []StructField) Sort {
 	key.WriteString(name)
 	for _, f := range fields {
 		fmt.Fprintf(&key, "\n%s: %s", f.Name, f.Sort)
+		for _, v := range f.Enum {
+			fmt.Fprintf(&key, " %s", v)
+		}
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(key.String())))[:16]
 	structs.Lock()
@@ -261,6 +265,9 @@ func structValue(s *sexp) (string, bool) {
 		v, ok := cellValue(s.list[i+1])
 		if !ok {
 			return "", false
+		}
+		if k, err := strconv.Atoi(v); err == nil && 0 <= k && k < len(f.Enum) {
+			v = f.Enum[k]
 		}
 		parts[i] = f.Name + ": " + v
 	}

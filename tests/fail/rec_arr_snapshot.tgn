@@ -1,0 +1,9 @@
+// expect: cannot prove: a[-1].price >= 0
+// Contents have entries outside the array too, where no record is: nothing
+// says that the invariant holds for them.
+enum State { Created, Paid }
+type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }
+
+fn f(a: &arr(order, n)) requires n > 0 {
+  assert old(a)[-1].price >= 0;
+}

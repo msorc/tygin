@@ -95,7 +95,7 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 		if _, ok := c.tagElemType(t); ok {
 			return static.SInt
 		}
-		if s, ok := c.structSort(t.Name); ok && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
+		if s, ok := c.structSort(t.Name); ok && c.isCStruct(t.Name) && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
 			return s
 		}
 	case *syntax.TArr:
@@ -445,7 +445,7 @@ func (fs *fstate) staticOnly(e syntax.Expr, what string) Ty {
 	fs.sliceBounds(e)
 	switch {
 	case t.Sort().IsStruct():
-		return fs.structElem(t) // an element of a snapshot (structarr.go)
+		return fs.snapElem(t) // an element of a snapshot (structarr.go)
 	case t.Sort() == static.SBool:
 		return TyBool{t}
 	case t.Sort() == static.SReal:

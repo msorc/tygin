@@ -193,8 +193,9 @@ The rules:
   line 9) may write 'o.id', so the caller knows of it only what the
   'ensures' of 'renumber' says"); the fields it never writes they keep
   without one. A loop forgets the fields it writes except what its
-  invariant says. Elements of arrays of records are still read fresh
-  (`a[i].id = 5; assert a[i].id == 5` fails). `==` and `<` on whole
+  invariant says. In an array of records these fields are known too when
+  the record holds [nothing but scalars](arrays.md#known-fields-of-elements);
+  elements of other arrays of records are read fresh. `==` and `<` on whole
   records are known through these fields
   ([below](#structural-equality-and-order)). See
   [`examples/plain_fields.tgn`](../../examples/plain_fields.tgn).
@@ -467,8 +468,8 @@ fn main() {
 - **Elements of arrays of records** (`a[i].price = v`, also
   `v.data[i].price = v` in a `vec[order]` and `m.vals[i].price = v` in a
   `map[int, order]`) may be written when the array may: it is owned, a
-  `&` parameter or a field of one, never a part of a borrowed value. An
-  element's indices are fresh at each read, so a write may change any
+  `&` parameter or a field of one, never a part of a borrowed value.
+  Elements are written without indices, so a write may change any
   index that only this field carries (`price: int(p)` gives the element
   a new `p`); the record's invariant is proved for the new values
   ("writing 'a[i].price' may break the invariant of order"). An index
@@ -592,7 +593,8 @@ the same comparison with floats compared as values (a NaN is the same
 value as itself). Indices no field carries (`n` in `type tok(n) { id:
 int }`) are not compared, since the run time does not compare them.
 
-Some parts have no term: the contents of an array of records, a text
+Some parts have no term: the contents of an array of records that hold more
+than [scalars](arrays.md#known-fields-of-elements), a text
 that a variant holds, the inner node of a recursive enum (only the outer one is
 known) and the variant of an indexed enum (`reply(ok)`). In code such a
 part leaves the result partly unknown (`a == b` still implies every

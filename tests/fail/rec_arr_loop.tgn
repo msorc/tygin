@@ -1,0 +1,12 @@
+// expect: cannot prove: a[0].id == 5
+// A loop forgets the elements it writes, except what its invariant says.
+enum State { Created, Paid }
+type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }
+
+fn f(a: &arr(order, n)) requires n > 0 {
+  a[0].id = 5;
+  for i in 0..n {
+    a[i].id = i;
+  }
+  assert a[0].id == 5;
+}

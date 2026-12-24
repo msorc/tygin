@@ -3,7 +3,8 @@
 // arr_empty[T = order](cap), grows with arr_push and shrinks with arr_pop.
 // Elements are linear, so a[i] is a place: a[i].price reads a field,
 // a '&' parameter borrows it, and replace(a, i, v) swaps one out. Each
-// read knows the record's invariant (price >= 0 here).
+// read knows the record's invariant (price >= 0 here). What contracts can
+// say about the fields of the elements is in record_elems.tgn.
 import "std/vec"
 
 type order(p) requires p >= 0 && p <= 1000000 {

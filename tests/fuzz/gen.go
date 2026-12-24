@@ -95,7 +95,7 @@ var tags = []string{"Ea", "Eb", "Ec"}
 
 // kindNames are the vars a program may have, in a fixed order: what a seed
 // gives depends on it.
-var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "g", "tg", "x", "l", "it", "tr",
+var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "os", "g", "tg", "x", "l", "it", "tr",
 	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on"}
 
 var kinds map[string]*kind
@@ -185,6 +185,24 @@ func init() {
 				o := []string{sf("if len(ps) > %d { ps[%d].x = %d; }", i, i, v), sf("if len(ps) > 1 { ps[1] = p2 { x: 1, y: %d }; }", v), sf("put2(ps, p2 { x: %d, y: 2 });", v),
 					sf("if len(ps) > %d { put2(ps[%d..len(ps)], p2 { x: %d, y: 3 }); }", i, i, v)}
 				return g.parallel(o, "ps", sf("ps[i].x = %d;", v))
+			}},
+		// Records of scalars: elements are linear, known field by field, and
+		// have an invariant (check/structarr.go).
+		"os": {decl: lit("var os = ords(%d);"), free: "free(os);", param: "&arr(ord, nos)",
+			places: []place{intPlace("os", "len(os)", ""), intPlace("os", "os[0].id", "len(os) > 0"), intPlace("os", "os[0].price", "len(os) > 0"),
+				intPlace("os", "os[1].id", "len(os) > 1"), intPlace("os", "os[1].price", "len(os) > 1")},
+			writes: func(g *gen, v int) []string {
+				i := g.r.Intn(2)
+				in := sf("if len(os) > %d", i)
+				o := []string{sf("%s { os[%d].id = %d; }", in, i, v), sf("%s { os[%d].price = %d; }", in, i, v*v), sf("%s { ordid(os[%d], %d); }", in, i, v),
+					sf("%s { ordpay(os[%d], %d); }", in, i, v), sf("%s { free(replace(os, %d, mkord(%d, 3))); }", in, i, v),
+					sf("ordlast(os, %d);", v), sf("ordnew(os, %d);", v), sf("%s { ordlast(os[%d..len(os)], %d); }", in, i, v),
+					sf("%s { let z1 = replace(os, %d, mkord(%d, 4)); ordid(z1, 5); free(replace(os, 0, z1)); }", in, i, v)}
+				if g.owns {
+					o = append(o, sf("os = arr_push(os, mkord(%d, 6));", v), "if len(os) > 0 { let (z1, z2) = arr_pop(os); free(z1); os = z2; }",
+						sf("free(os); os = ords(%d);", v))
+				}
+				return g.parallel(o, "os", sf("os[i].id = %d;", v))
 			}},
 		"g": {decl: lit("var g = rows(%d);"), free: "free(g);", param: "&arr(arr(int), ng)", places: rowPlaces("g", "g"),
 			writes: func(g *gen, v int) []string {

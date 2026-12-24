@@ -1,0 +1,7 @@
+// expect: postcondition may not hold
+// A lemma about contents does not know the record's invariant.
+enum State { Created, Paid }
+type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }
+
+lemma priced(s: arr(order)) ensures s[0].price >= 0 {
+}

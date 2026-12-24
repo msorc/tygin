@@ -1,0 +1,6 @@
+// expect: the elements of 'a' are not tracked
+// 'price' is not the value of the index p, but one more: untracked.
+type order(p) requires p >= 0 { price: int(p + 1) }
+
+fn f(a: &arr(order, n)) requires n > 0 && a[0].price == 1 {
+}

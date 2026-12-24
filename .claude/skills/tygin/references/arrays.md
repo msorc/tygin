@@ -8,8 +8,15 @@
   `a[i].price = 5` and `a[i].items[k] = v` write in place (the record's
   invariant proved for the new value),
   `let x = a[i];` is an error, `replace(a, i, v)` swaps one out, and
-  `free(a)` frees all. Each read knows the record's invariant, not which
-  indices it had. Array elements and channel
+  `free(a)` frees all. Each read knows the record's invariant. **If every
+  field is a scalar, a simple enum or such a record** (an index only as the
+  value of one field, `price: int(p)`), contracts name the elements' fields:
+  `requires forall k :: 0 <= k && k < n ==> a[k].price > 0`, `ensures a[i].id
+  == old(a)[i].id`, `same_value(a[k], old(a)[k])` for a whole one, `v.data[k].id`
+  in a `vec`. Loops and callees that write elements forget them except what
+  the invariant or `ensures` says. The record's own invariant is not known
+  under a `forall`: state it. With a text or array field elements are read
+  fresh. Array elements and channel
   messages are written without indices (`arr(order, n)`, `sender[part]`,
   `sender[arr(int)]`); a message cannot be an array of records or texts.
 

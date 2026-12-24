@@ -31,6 +31,46 @@ enum sgn(n) {
   Zero where n == 0,
 }
 
+type ord(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+}
+
+impl ord {
+  fn mkord(id: int, price: nat) -> (r: ord)
+    ensures r.id == id && r.price == price
+  = ord { id: id, price: price }
+}
+
+fn ords(v: int) -> (r: arr(ord, 2))
+  ensures r[0].id == v && r[0].price == 1 && r[1].id == 2 && r[1].price == 2
+{
+  let a = arr_push(arr_empty[T = ord](1), mkord(v, 1));
+  arr_push(a, mkord(2, 2))
+}
+
+fn ordid(o: &ord, n: int) ensures o.id == n {
+  o.id = n;
+}
+
+fn ordpay(o: &ord, n: int) {
+  o.id = n;
+}
+
+fn ordlast(a: &arr(ord, n), v: int) {
+  if n > 0 {
+    a[n - 1].id = v;
+  }
+}
+
+fn ordnew(a: &arr(ord, n), v: int)
+  ensures n > 0 ==> a[0].id == v
+{
+  if n > 0 {
+    free(replace(a, 0, mkord(v, 7)));
+  }
+}
+
 extern struct p2 {
   x: int,
   y: int,

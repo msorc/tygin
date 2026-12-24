@@ -1,9 +1,10 @@
 // expect: cannot prove: a[...].id == 5
-// An element of an array of records is read fresh: a write is not remembered.
-type order { id: int, qty: u8 }
+// An element of an array of records that hold a text is read fresh: a write
+// is not remembered.
+type order { id: int, note: text }
 
 impl order {
-  fn mk() -> order = order { id: 1, qty: 2 }
+  fn mk() -> order = order { id: 1, note: text_of("") }
 }
 
 fn main() {

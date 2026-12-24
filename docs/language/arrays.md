@@ -538,10 +538,10 @@ fn main() {
   `&` parameter, `print(a[i])` shows it, `len(names[i])` measures a text
   (texts' lengths are tracked, as for [arrays of arrays](#arrays-of-arrays)).
   `let x = a[i];` would move it: "cannot move an element out of the array".
-- Each read gets fresh indices with the record's invariant (`price >=
-  0` above): elements are written without indices, so the array does not
-  remember which `order(p)` is where. Contents of arrays inside an
-  element are not tracked either.
+- Each read knows the record's invariant (`price >= 0` above). Which
+  `order(p)` is where is known when the record holds only scalars
+  ([below](#known-fields-of-elements)). Otherwise each read gets fresh
+  indices, and the contents of arrays inside an element are not tracked.
 - An element is a place that may be written when the array may (owned,
   a `&` parameter or a field of one): `a[i].price = 5` assigns a field
   and `a[i].items[k] = v` (or a call, `fill(a[i].items, 0)`) writes an
@@ -554,6 +554,45 @@ fn main() {
   other records): "record 'node' contains itself". Put the recursion in
   an enum.
 - A channel message cannot be an array of records or texts; send each.
+
+### Known fields of elements
+
+The contents of an `arr(order, n)` are tracked when every field of the
+record is a scalar (an int, a fixed width, a `u64`, an `i128`, a bool, a
+float), a simple enum, or a record without indices of which the same holds.
+If the record has indices, each must be the value of exactly one field, as in
+`price: int(p)`. Contracts, invariants and asserts then name the fields of
+an element:
+
+```tygin
+enum State { Created, Paid }
+
+type order(p) requires p >= 0 { id: int, state: State, price: int(p) }
+
+fn pay(book: &arr(order, n), i: int)
+  requires 0 <= i && i < n
+  ensures book[i].state == Paid && book[i].price == old(book)[i].price
+  ensures forall k :: 0 <= k && k < n && k != i ==> same_value(book[k], old(book)[k])
+{
+  book[i].state = Paid;
+}
+
+fn main() {}
+```
+
+- Writes in place, calls (`f(book[i])`), `replace`, `arr_push` and `arr_pop`
+  are followed. A loop or a callee that writes elements forgets them except
+  what its invariant or `ensures` says.
+- The same holds in a `vec[order]` (`v.data[k].price`) and for an array in a
+  field of a record.
+- In a contract, a whole element stands only in `same_value(a[k], b[k])`;
+  otherwise name its fields.
+- The record's invariant is known of an element that code reads, not inside a
+  `forall`, of `old(a)[k]` or in a lemma: state it there if you need it.
+- One field of another kind (a text, an array, a `str`, an enum with
+  payloads) leaves the whole element untracked.
+
+See [`examples/record_elems.tgn`](../../examples/record_elems.tgn).
 
 Trait objects are elements the same way: `arr(dyn Shape, n)` is a
 mixed array, built with `arr_empty[T = dyn Shape](cap)` and

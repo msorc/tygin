@@ -8,7 +8,7 @@ import (
 	"github.com/msorc/tygin/internal/syntax"
 )
 
-// Arrays of extern structs.
+// Arrays of extern structs and of records of scalars.
 //
 // The contents of an 'arr(vec3, n)' are tracked: an element is one value
 // of the struct's sort (static/struct.go), and a contract names its
@@ -17,8 +17,15 @@ import (
 //
 // A struct qualifies when all of it has a static value: no str field.
 // Otherwise two elements could differ where no term
-// shows it, and same_value would be wrong. Arrays of other structs stay
-// as arrays of records are: every read is fresh.
+// shows it, and same_value would be wrong. A record qualifies when each
+// field is a scalar, a simple enum or such a record (scalarRec). In arrays of other structs and records every read is fresh.
+//
+// Records stay linear: a[i] is a place (linarr.go), whole elements move
+// only through replace, arr_push and arr_pop, which record what they
+// store. Their invariants hold for every element that exists, since each
+// write in place proves the element's again (assignField, writtenArgs);
+// so a read in bounds assumes it (structElem), but contents alone say
+// nothing of it (snapElem).
 //
 // An element is also a place: 'p[i].x = v', 'p[i].pos.x = v' and a call
 // 'move(p[i])' that may write what it borrows change the contents. They
@@ -26,28 +33,123 @@ import (
 // that way (deepPlace, rows.go) forgets the contents like one that writes
 // 'p[i] = v'.
 
-// structSort is the sort of the values of the extern struct name, if its
+// structSort is the sort of the values of the extern struct or record name, if its
 // arrays' contents are tracked.
 func (c *checker) structSort(name string) (static.Sort, bool) {
 	if s, ok := c.structSorts.Load(name); ok {
 		return s.(static.Sort), true
 	}
-	if !c.isCStruct(name) {
+	def, ok := c.recs.get(name)
+	if !ok || def == nil || def.Decl == nil {
 		return 0, false
 	}
-	def := c.recs.at(name)
-	c.recSlots(def, nil) // also makes the generic instances that its fields name
-	if def.slotBusy || !c.allStatic(def.Decl) {
-		return 0, false
+	if def.Decl.CStruct {
+		c.recSlots(def, nil) // also makes the generic instances that its fields name
+		if def.slotBusy || !c.allStatic(def.Decl) {
+			return 0, false
+		}
+	} else {
+		if _, no := c.noStructSort.Load(name); no {
+			return 0, false
+		}
+		if !c.scalarRec(def.Decl) {
+			// Kept: a record's slots and the types of its values are made at
+			// different times, and must agree.
+			c.noStructSort.Store(name, true)
+			return 0, false
+		}
+		c.recSlots(def, nil)
 	}
 	names := structPaths(def)
 	fields := make([]static.StructField, len(def.Params))
 	for i, p := range def.Params {
-		fields[i] = static.StructField{Name: names[i], Sort: p.S}
+		fields[i] = static.StructField{Name: names[i], Sort: p.S, Enum: p.Names}
+		if ed := def.ParamEnums[i]; ed != nil {
+			fields[i].Enum = ed.names()
+		}
 	}
 	s := static.StructSort(name, fields)
 	c.structSorts.Store(name, s)
 	return s, true
+}
+
+// scalarRec reports whether an element of an array of the record td is one
+// value, like an extern struct's: each field is a scalar, a simple enum or
+// such a record without indices, and each index of td is the value of just
+// one field ('price: int(p)', 'state: State(s)'; carriers). Another record
+// holds something that no field of a solver datatype stands for (an array,
+// a text, a payload, an index that is no field), so its arrays stay
+// untracked.
+func (c *checker) scalarRec(td *syntax.TypeDecl) bool {
+	if len(td.Fields) == 0 {
+		return false
+	}
+	if _, ok := carriers(td); !ok {
+		return false
+	}
+	for i := range td.Fields {
+		at := &td.Fields[i].Ty
+		if t, ok := (*at).(*syntax.TNamed); ok && c.earlyGeneric(t) {
+			*at = c.resolveType(t) // as recSlots would
+		}
+		switch t := (*at).(type) {
+		case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TU64, *syntax.TI128, *syntax.TFloat:
+		case *syntax.TNamed:
+			if len(t.TypeArgs) > 0 {
+				return false
+			}
+			if c.tagElem(t.Name) {
+				continue
+			}
+			if _, ok := c.structSort(t.Name); !ok || len(c.recs.at(t.Name).Decl.Params) > 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// carriers maps each index of the record td to the field whose value it
+// is. ok is false when an index is not the value of exactly one field, or
+// a field has another index than a bare name ('int(p + 1)').
+func carriers(td *syntax.TypeDecl) (of map[string]string, ok bool) {
+	of = map[string]string{}
+	for _, f := range td.Fields {
+		var idx syntax.Expr
+		switch t := f.Ty.(type) {
+		case *syntax.TInt:
+			idx = t.Idx
+		case *syntax.TBool:
+			idx = t.Idx
+		case *syntax.TU64:
+			idx = t.Idx
+		case *syntax.TI128:
+			idx = t.Idx
+		case *syntax.TNamed:
+			if len(t.Args) > 1 {
+				return nil, false
+			}
+			if len(t.Args) == 1 {
+				idx = t.Args[0]
+			}
+		}
+		if idx == nil {
+			continue
+		}
+		v, isVar := idx.(*syntax.VarE)
+		if !isVar || of[v.Name] != "" {
+			return nil, false
+		}
+		of[v.Name] = f.Name
+	}
+	for _, p := range td.Params {
+		if of[p.Name] == "" {
+			return nil, false
+		}
+	}
+	return of, len(of) == len(td.Params)
 }
 
 // allStatic reports whether every field of the struct td has a slot: all
@@ -75,8 +177,15 @@ func (c *checker) allStatic(td *syntax.TypeDecl) bool {
 // field it is the value of: 'x', 'pos.x'.
 func structPaths(def *RecDef) []string {
 	names := make([]string, len(def.Params))
+	var of map[string]string
+	if !def.Decl.CStruct {
+		of, _ = carriers(def.Decl)
+	}
 	for i, p := range def.Params {
 		names[i] = p.Display
+		if f := of[p.Display]; f != "" && i < len(def.Params)-def.Extra {
+			names[i] = f // 'price' for the p of 'price: int(p)'
+		}
 	}
 	for q, j := range def.Slots {
 		names[j] = q
@@ -84,16 +193,30 @@ func structPaths(def *RecDef) []string {
 	return names
 }
 
-// structElem is the struct whose value is the term v, an array's element.
+// structElem is the struct or record whose value is the term v, an
+// element of an array that exists (its index is in bounds). A record's
+// invariant holds for it: whatever stored it there proved it.
 func (fs *fstate) structElem(v static.Term) TyRec {
 	r := structValue(v)
+	r.Copy = fs.c.isCStruct(r.Name)
 	for _, h := range fs.c.tyInvariants(r) {
-		fs.assume(h) // the ranges of fixed-width fields
+		fs.assume(h) // for a struct, the ranges of fixed-width fields
 	}
 	return r
 }
 
-// structValue is the struct whose value is the term v.
+// snapElem is the element v of static contents, read in erased code: a
+// plain value, whatever its type. Contents have entries at every index, so
+// nothing says that a record's invariant holds for this one.
+func (fs *fstate) snapElem(v static.Term) TyRec {
+	if fs.c.isCStruct(v.Sort().StructName()) {
+		return fs.structElem(v)
+	}
+	return structValue(v)
+}
+
+// structValue is the struct whose value is the term v, a value of proofs:
+// copied freely.
 func structValue(v static.Term) TyRec {
 	fields := v.Sort().StructFields()
 	idx := make([]static.Term, len(fields))
@@ -242,8 +365,8 @@ func convElemField(e *syntax.FieldE, look lookupFn, implicit implicitFn) (t stat
 	if v, isVar := ie.Arr.(*syntax.VarE); isVar {
 		if s, found := look(v.Name); found && s.opaque {
 			throwIf(true, diag.Errorf(e.Pos, "'%s' has no static value: the elements of '%s' are not tracked", describe(e), v.Name).
-				Note("contracts name fields of the elements of an extern struct array, when the struct has no str field").
-				Note("an element of an array of records is known by the record's invariant: state the fact there, 'type t requires x >= 0.0 { x: float }'"))
+				Note("contracts name fields of the elements of an array of records when every field is an int, a bool, a float, a simple enum or such a record").
+				Note("an element of another array of records is known by the record's invariant: state the fact there, 'type t requires x >= 0.0 { x: float }'"))
 		}
 	}
 	arr := conv(ie.Arr, look, implicit)
