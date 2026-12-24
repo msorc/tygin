@@ -1,5 +1,6 @@
 // Arrays of arrays whose rows hold bools, floats, records or arrays again:
 // the checker knows every cell, as in an array of ints.
+import "std/vec"
 
 // A board of h rows with w cells each, all off.
 fn board(h: nat, w: nat) -> (g: arr(arr(bool), h))
@@ -127,4 +128,15 @@ fn main() {
   assert cube[0][1][2] == 9 && cube[0][0][1] == 0 && len(cube[0][1]) == 3;
   println(cube[0][1][2]);  // 9
   free(cube);
+
+  // The rows of a vec: vec_push and vec_pop move them, contents and all.
+  var steps = vec_push(vec_empty[T = arr(int)](), arr_new(3, 7));
+  steps = vec_push(steps, arr_new(2, 8));
+  steps.data[0][1] = 5;
+  assert steps.data[0][1] == 5 && steps.data[1][0] == 8;
+  let (top, rest) = vec_pop(steps);
+  assert top[1] == 8 && rest.data[0][2] == 7;
+  println(top[1] + rest.data[0][1]);  // 13
+  free(top);
+  free(rest);
 }

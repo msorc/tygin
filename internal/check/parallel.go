@@ -788,8 +788,7 @@ func (fs *fstate) oldSym(name string) (sym, bool) {
 	}
 	switch t := fs.par.pre[b].(type) {
 	case TyArr:
-		rows, grid := gridSym(t.Elem, t.Data, inInstanceOf(fs.sig.Decl))
-		return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil, rows: rows, grid: grid}, true
+		return fs.c.rowSym(t.Elem, sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil}), true
 	case TyRec:
 		return fs.c.recParamSym(t), true
 	}

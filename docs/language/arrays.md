@@ -696,9 +696,10 @@ fn main() {
   `old(g)[i][j]`, `g` and `g[i]` as contents (`ghost let s = g;`, a
   spec fn or lemma parameter `g: arr(arr(int))`, `perm(g[i], s, n)`),
   and for rows of rows `len(g[i][j])` and `g[i][j][k]`.
-  Inside an instance of a generic (`vec[arr(int)]`) a clause that names
-  the rows' contents is dropped. Otherwise `g[i]` alone is "an array of
-  arrays" there.
+  Generic code knows them too: after `v = vec_push(v, row)` the elements
+  `v.data[i][j]` of a `vec[arr(int)]` are known.
+- `g[i] == r`, `same_value(g[i], r)` and `old(g)[i := r]` are about the whole
+  row: its elements and its length.
 - `arr(text, n)` is an array of rows of bytes: `len(names[i])` is
   tracked the same way (the bytes are not).
 - Records hold arrays of arrays (`rows: arr(arr(int), h)`, with

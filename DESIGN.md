@@ -510,12 +510,10 @@ In static expressions a two-dimensional array is contents: `g[i][j]`,
 `old(g)[i][j]`, `g[i]` as one row's contents (for `arr(int)` spec fns
 and lemmas: `perm(g[i], s, n)`), `g` itself (`ghost let s = g;`, spec
 fn and lemma parameters `g: arr(arr(int))`); `len(g[i])` reads entry
-`-1` (and prints as `len(g[i])`). Inside a generic instance the rows'
-contents are not usable as contents (`sym.grid` is off): a clause there
-about `T = arr(int)` values would compare a row (with its length at
-`-1`) with a plain array, so such clauses are dropped like any clause
-about untracked contents. Lengths-only rows are reachable only as
-`len(g[i])`.
+`-1` (and prints as `len(g[i])`). The same holds inside a generic
+instance, where a clause about `T = arr(int)` values compares or stores
+whole rows, with their length (`rowTerm`; see the collections' contracts
+below). Lengths-only rows are reachable only as `len(g[i])`.
 
 Rows may hold linear values (`arr(arr(text))`, `arr(arr(order))`): a
 row's element is a place like any linear element (`g[i][j]`), and
@@ -1104,21 +1102,21 @@ the key, and every function that moves entries keeps the other lengths
 `vec_push`/`vec_pop`/`vec_replace` and the hash map's `hashmap_add`/
 `hashmap_remove_entry` state them). At an int or record value such a
 clause names `len` of a non-array, which is opaque (dropped there). The
-contents are not stated, because in an instance a row's contents and a
-plain array's contents are different things: a row of a
-two-dimensional array carries its length at index -1 (rows.go), a text
-or array value does not, so `o.value == m.vals[i]` as an equality of
-contents would be false or would say something else than meant. That
-is why rows' contents are not usable as contents in instances (`sym.grid`
-off), and the clause is dropped. Making it mean "same length and same
-elements in range" (an equality of `store(a, -1, len(a))` with the
-row) is sound only where the value moved: a stored key compared with a
-looked-up one (`m.keys[i] == k`, from a run-time `==` on texts, whose
-static result knows equal lengths, not equal arrays: the contents
-outside the range are unconstrained) could not be proved, and every
-`map`/`hashmap` clause about text keys would have to be told apart
-from those about values. A record value has no static value at all
-(its indices are not named by a generic contract), so nothing is
+contents of an array value are stated by the same clauses as an int's,
+`same_value(r.data[n], x)` and `a == old(a)[i := x]`. They need care, because
+a row's contents and a plain array's are different things: a row of ints
+carries its length at index -1 (rows.go), an array value does not, so an
+equality of contents would be false. So a comparison with a row, and a store of
+one, is of `Row(x, len x)`: the same cells and the same length (`rowTerm`,
+`sameRow`). This is an equality of whole terms, also of the cells outside the
+range, so it proves that a value *moved*, which is what the collections say. A
+row of texts is known by the texts' lengths (`sym.cells` is off): it is
+compared as other values with an unknown part (`markKnown`). Clauses about
+a text key (`m.keys[i] == k`, from a run-time `==` whose static result knows
+equal lengths only) stay dropped, since a text's bytes in an array are not
+tracked. A generic spec fn takes no rows as its `T`, so
+`hashmap_at` says nothing of array values. A record value has no static value
+at all (its indices are not named by a generic contract), so nothing is
 stated for it.
 
 Collections of records and texts avoid fill values the same way `vec`

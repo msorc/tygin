@@ -5,7 +5,7 @@
 - Generic type arguments are index-free plain types (int, bool, str,
   float, enums, records, `text`, and arrays written without a length:
   `option[arr(int)]`, `keep[T = arr(int)]`; the length comes through as
-  an index, contents do not; `vec[arr(int)]` is a vec of rows).
+  an index; `vec[arr(int)]` is a vec of rows, `v.data[i][j]` is known).
   `option[text]`, `option[arr(int)]`, `result[order, E]`, `pair[order, int]`
   are linear like what they hold (free them or match them; no `Copy`),
   and so are `vec[order]`/`vec[text]`. Give type parameters bounds for what the body does:

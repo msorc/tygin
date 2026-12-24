@@ -122,10 +122,11 @@ tracked (`vec[int]`, `nat`, `u8` .. `i32`, `bool`, floats and simple enums) they
 also say what the elements are, in terms of the field `v.data` (an
 `arr(T, n)` of exactly the elements), with
 [`same_value`](floats.md#float-arrays) for `==`, so that NaN is kept too, and
-the same for extern structs (`v.data[i].x`). At other
-element types (strs, records, texts, arrays) these clauses are dropped
+the same for the fields of records and extern structs (`v.data[i].x`) and the
+elements of arrays (`v.data[i][j]`). At strs, texts and enums with payloads
+these clauses are dropped
 ([contents specs in generics](generics.md#contents-specs-in-generic-code)) and
-only lengths are proved (for texts and arrays also each element's
+only lengths are proved (for texts and arrays each element's
 length: `vec_push`, `vec_pop`, `vec_try_pop` and `vec_replace` state
 `len(v.data[i])` and the length of what goes in or comes out, so
 `len(x)` after `vec_pop` is the length the text had when pushed):

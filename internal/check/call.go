@@ -747,8 +747,8 @@ func (fs *fstate) callOf(e *syntax.CallE) Ty {
 		for _, h := range fs.c.tyInvariants(ret) {
 			fs.assume(h)
 		}
-		fs.assumeLens(ret)
 	}
+	fs.assumeLens(ret)
 	return ret
 }
 

@@ -1,0 +1,118 @@
+// The rows of a vec[arr(int)] keep their contents: in the program, in the
+// contracts of generic code, and in those that name v.data[i][j]. Every
+// 'assert' is a proof that a run confirms.
+import "std/hashmap"
+import "std/map"
+import "std/vec"
+
+type js {
+  id: int,
+  tag: str,
+}
+
+impl js {
+  fn mk(id: int) -> (r: js)
+    ensures r.id == id
+  = js { id: id, tag: "t" }
+}
+
+fn put[T: type](a: arr(T, n), x: T) -> (r: arr(T, n + 1))
+  ensures same_value(r[n], x)
+  ensures forall k :: 0 <= k && k < n ==> r[k] == a[k]
+= arr_push(a, x)
+
+fn swap_in[T: type](a: &arr(T, n), i: int, x: T) -> (o: T)
+  requires 0 <= i && i < n
+  ensures a == old(a)[i := x] && same_value(o, old(a)[i])
+= replace(a, i, x)
+
+// A contract about the rows of a vec.
+fn corner(v: &vec[arr(int)]) -> (r: int)
+  requires v.n > 0 && len(v.data[0]) > 0
+  ensures r == v.data[0][0]
+= v.data[0][0]
+
+// The same outside generic code: a whole row takes another's place.
+fn plain(g: &arr(arr(int), n), x: arr(int, m)) -> (o: arr(int, _))
+  requires n > 0
+  ensures g == old(g)[0 := x] && len(g[0]) == m && o == old(g)[0]
+= replace(g, 0, x)
+
+// A test for the same row, of rows that are known whole.
+fn untouched[T: type](v: &vec[T](n, _)) -> (r: bool)
+  requires n > 0
+  ensures r == same_value(v.data[0], old(v.data)[0])
+= true
+
+// Any vec: nothing says how long its rows are, but not less than 0.
+fn again(v: vec[arr(int)](n, _)) -> vec[arr(int)]
+  requires n > 0
+{
+  let (x, rest) = vec_pop(v);
+  vec_push(rest, x)
+}
+
+fn main() {
+  var v = vec_push(vec_empty[T = arr(int)](), arr_new(3, 7));
+  v = vec_push(v, arr_new(2, 8));
+  assert v.data[0][1] == 7 && v.data[1][0] == 8;
+  v.data[0][1] = 9;
+  assert v.data[0][1] == 9 && v.data[0][0] == 7;
+  let u = untouched(v);
+  assert u;
+  let c = corner(v);
+  assert c == 7;
+  let o = vec_replace(v, 0, arr_new(1, 4));
+  assert len(o) == 3 && o[1] == 9 && v.data[0][0] == 4 && v.data[1][1] == 8;
+  println(f"{c} {o[1]} {v.data[0][0]}");
+  free(o);
+  let (back, less) = vec_pop(v);
+  let (last, rest) = vec_pop(vec_push(less, back));  // len(back) >= 0
+  assert last[1] == 8 && rest.data[0][0] == 4;
+  println(last[1]);
+  free(last);
+  free(again(rest));
+
+  // Bools, whose rows the solver holds in another way, and rows of rows.
+  var b = put(arr_empty[T = arr(bool)](2), arr_new(2, true));
+  let ob = swap_in(b, 0, arr_new(3, false));
+  assert ob[1] && !b[0][2] && len(b[0]) == 3;
+  println(f"{ob[1]} {b[0][2]}");
+  free(ob);
+  free(b);
+  let g = put(arr_empty[T = arr(arr(int))](2), arr_push(arr_empty[T = arr(int)](1), arr_new(2, 6)));
+  assert g[0][0][1] == 6 && len(g[0][0]) == 2;
+  println(g[0][0][1]);
+  let h = plain(g[0], arr_new(1, 5));
+  assert g[0][0][0] == 5 && h[1] == 6;
+  println(f"{g[0][0][0]} {h[1]}");
+  free(h);
+  free(g);
+
+  // Rows with a part that is not known: of texts the lengths, of records the
+  // other fields.
+  let t = put(arr_empty[T = arr(text)](1), arr_push(arr_empty[T = text](1), text_of("abc")));
+  assert len(t[0][0]) == 3;
+  println(t[0][0]);
+  free(t);
+  let r = put(arr_empty[T = arr(js)](1), arr_push(arr_empty[T = js](1), mk(3)));
+  assert r[0][0].id == 3;
+  println(r[0][0]);
+  free(r);
+
+  let (old1, m) = map_put(map_empty[K = int, V = arr(int)](), 5, arr_new(2, 1));
+  free(old1);
+  println(m.vals[0][1]);
+  free(m);
+
+  // The loops of map_put at rows of texts, and hashmap, whose spec fn of the
+  // values has no meaning at rows.
+  let (old2, mt) = map_put(map_empty[K = int, V = arr(text)](), 5, arr_push(arr_empty[T = text](1), text_of("x")));
+  free(old2);
+  println(mt.vals[0][0]);
+  free(mt);
+  let (old3, hm) = hashmap_put(hashmap_empty[K = int, V = arr(bool)](), 5, arr_new(2, true));
+  free(old3);
+  println(hashmap_size(hm));
+  free(hm);
+}

@@ -204,14 +204,18 @@ func (c *checker) specTypeArgs(e *syntax.CallE, d *syntax.FnDecl, look lookupFn,
 		}
 		have, level := t.Sort(), 0
 		for elem = have; elem.IsArray() || elem.Is2D(); level++ {
-			elem = static.ElemOf(elem)
+			if elem.Is2D() {
+				elem = static.CellsOf(elem) // a row is an array, whatever holds it (rowsort.go)
+			} else {
+				elem = static.ElemOf(elem)
+			}
 		}
 		if level != depth {
 			what := "one value"
 			if depth > 0 {
 				what = "the contents of an " + strings.Repeat("arr(", depth) + tp + strings.Repeat(")", depth)
 			}
-			throwIf(have.IsArray(), diag.Errorf(a.Info().Pos, "'%s' takes %s here, found %s", d.Name, what, have))
+			throwIf(have.IsArray() || have.Is2D(), diag.Errorf(a.Info().Pos, "'%s' takes %s here, found %s", d.Name, what, have))
 		}
 		if given && elem != want {
 			throwIf(true, diag.Errorf(a.Info().Pos, "the type parameter '%s' of '%s' would be both %s and %s", tp, d.Name, want, elem))

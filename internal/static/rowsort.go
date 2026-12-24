@@ -95,6 +95,22 @@ func RowCells(row Term) Term {
 	return &App{Op: rowCells, Args: []Term{row}}
 }
 
+// rowCellsOf is t, or for messages the cells of a row of ints that Row made.
+func rowCellsOf(t Term) Term {
+	if a, ok := t.(*App); ok && a.Op == "store" && a.Args[0].Sort() == SArrInt {
+		if i, ok := a.Args[1].(IntC); ok && i.V == -1 {
+			return a.Args[0]
+		}
+	}
+	return t
+}
+
+// isRowRead reports whether t is an element of an array of rows of ints.
+func isRowRead(t Term) bool {
+	a, ok := t.(*App)
+	return ok && a.Op == "select" && a.Args[0].Sort() == SArr2Int
+}
+
 // RowLen is the length of a row.
 func RowLen(row Term) Term {
 	if row.Sort() == SArrInt {

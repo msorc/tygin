@@ -1,0 +1,12 @@
+// expect: cannot prove: a == old(a)[1 := x]
+// The row goes to index 0.
+fn put[T: type](a: &arr(T, n), x: T) -> (o: T)
+  requires n > 1
+  ensures a == old(a)[1 := x]
+= replace(a, 0, x)
+
+fn f(a: &arr(arr(int), n), x: arr(int, m))
+  requires n > 1
+{
+  free(put(a, x));
+}

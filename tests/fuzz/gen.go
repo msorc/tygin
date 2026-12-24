@@ -108,7 +108,7 @@ var tags = []string{"Ea", "Eb", "Ec"}
 // kindNames are the vars a program may have, in a fixed order: what a seed
 // gives depends on it.
 var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "os", "g", "gb", "gr", "gc", "tg", "x", "l", "it", "tr",
-	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on", "hs", "cr", "mx", "vm"}
+	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on", "hs", "cr", "mx", "vm", "vg"}
 
 var kinds map[string]*kind
 
@@ -277,6 +277,21 @@ func init() {
 				if g.owns {
 					o = append(o, sf("vm = vec_push(vm, mkmix(%d, 6));", v), "if vec_len(vm) > 0 { let (z1, z2) = vec_pop(vm); free(z1); vm = z2; }",
 						"if vec_len(vm) > 0 { let (z1, z2) = vec_pop(vm); vm = vec_push(z2, z1); }")
+				}
+				return o
+			}},
+		// Rows in a vec, moved by generic code.
+		"vg": {decl: lit("var vg = vec_push(vec_push(vec_empty[T = arr(int)](), arr_new(2, %d)), arr_new(3, 1));"), free: "free(vg);", param: "&vec[arr(int)]",
+			places: rowPlaces("vg", "vg.data"),
+			writes: func(g *gen, v int) []string {
+				i := g.r.Intn(2)
+				in := sf("if len(vg.data) > %d", i)
+				o := []string{sf("%s && len(vg.data[%d]) > 1 { vg.data[%d][1] = %d; }", in, i, i, v), sf("write_row(vg.data, %d);", v),
+					sf("%s { free(vec_replace(vg, %d, arr_new(%d, %d))); }", in, i, 1+v*v%3, v),
+					sf("%s { let z1 = vec_replace(vg, %d, arr_new(2, %d)); free(vec_replace(vg, 0, z1)); }", in, i, v)}
+				if g.owns {
+					o = append(o, sf("vg = vec_push(vg, arr_new(2, %d));", v), "if vec_len(vg) > 0 { let (z1, z2) = vec_pop(vg); free(z1); vg = z2; }",
+						"if vec_len(vg) > 0 { let (z1, z2) = vec_pop(vg); vg = vec_push(z2, z1); }")
 				}
 				return o
 			}},

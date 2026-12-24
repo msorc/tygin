@@ -104,12 +104,12 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 		def.ParamEnums = append(def.ParamEnums, nil)
 		def.Extra++
 	}
-	addRows := func(path string, s static.Sort) {
+	addRows := func(path string, s static.Sort, cells bool) {
 		add(path, s, nil, false)
 		if def.Rows == nil {
-			def.Rows = map[string]bool{}
+			def.Rows, def.Cells = map[string]bool{}, map[string]bool{}
 		}
-		def.Rows[path] = true
+		def.Rows[path], def.Cells[path] = true, cells
 	}
 	addText := func(path string) {
 		// A text's bytes: it is never written in place, and a text field is
@@ -146,9 +146,9 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			if s, names, ok := c.slotElem(t.Elem); ok {
 				add(name, s, names, false)
 			} else if e, ok := t.Elem.(*syntax.TNamed); ok && e.Name == "text" && len(e.Args) == 0 {
-				addRows(name, static.SArrInt) // texts: their lengths (rows.go)
+				addRows(name, static.SArrInt, false) // texts: their lengths (rows.go)
 			} else if row, ok := t.Elem.(*syntax.TArr); ok {
-				addRows(name, c.rowsSort(row)) // arrays: their rows (rows.go)
+				addRows(name, c.rowsSort(row), c.wholeRowType(row)) // arrays: their rows (rows.go)
 			}
 			if t.Len == nil {
 				// 'arr(int)': its length is fixed for the record's value
@@ -224,7 +224,7 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			for _, q := range inner.Paths {
 				p := inner.Params[inner.Slots[q]]
 				if inner.Rows[q] {
-					addRows(name+"."+q, p.S)
+					addRows(name+"."+q, p.S, inner.Cells[q])
 				} else {
 					if p.Display != slotDisplay(q) && !strings.HasPrefix(p.Display, "len(") {
 						shown = name + "." + p.Display
@@ -275,6 +275,15 @@ func (c *checker) rowsSort(row *syntax.TArr) static.Sort {
 		}
 	}
 	return static.SArrInt // the lengths only
+}
+
+// wholeRowType is wholeCells for a row of type row, read from the syntax.
+func (c *checker) wholeRowType(row *syntax.TArr) bool {
+	if in, ok := row.Elem.(*syntax.TArr); ok {
+		return c.wholeRowType(in)
+	}
+	_, _, ok := c.slotElem(row.Elem)
+	return ok
 }
 
 // slotElem tells whether an array of elem has tracked contents, and
@@ -856,7 +865,8 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 			leaf = sym{term: data} // a scalar field's value (floatslot.go)
 		} else {
 			leaf = sym{arrData: data, arrLen: c.slotLen(def, idx, parts), rows: def.Rows[path]}
-			leaf.grid = leaf.rows && !def.instance && data.Sort().Is2D() // rows.go
+			leaf.grid = leaf.rows && data.Sort().Is2D() // rows.go
+			leaf.cells = def.Cells[path]
 		}
 		m := out
 		for i, p := range parts {
@@ -1162,7 +1172,7 @@ func instSym(s sym, params []*static.Var, idx []static.Term) (sym, bool) {
 		}
 		s.arrData, s.arrLen = clean(s.arrData), clean(s.arrLen)
 		if s.arrData == nil {
-			s.opaque, s.rows = true, false
+			s.opaque, s.rows, s.grid, s.cells = true, false, false, false
 		}
 		return s, true
 	}
@@ -1192,7 +1202,7 @@ func (c *checker) payloadSyms(def *EnumDef, idx []static.Term, depth int) map[st
 			var s sym
 			switch t := fd.Ty.(type) {
 			case TyArr:
-				s = sym{arrData: t.Data, arrLen: t.Len, rows: isRow(t.Elem), isText: isText(t)}
+				s = c.rowSym(t.Elem, sym{arrData: t.Data, arrLen: t.Len, isText: isText(t)})
 			case TyFloat:
 				if t.Idx == nil {
 					continue

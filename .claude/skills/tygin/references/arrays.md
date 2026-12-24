@@ -36,7 +36,9 @@
   invariant or `ensures` states; `f(g[i])` changes only row `i`. Rows of
   strs and payload enums are unknown at each read (lend the
   row to a `&` param). In `arr(arr(arr(T)))` a loop that writes keeps only the
-  outer lengths: put `len(g[i][j])` in its invariant. `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
+  outer lengths: put `len(g[i][j])` in its invariant. `vec[arr(int)]` works
+  too (`vec_empty[T = arr(int)]()`), `v.data[i][j]` is known after `vec_push`.
+  `g[i] == r` and `old(g)[i := r]` are about whole rows (elements and length).
 
 - Tuples: `-> (a: int, b: int)`, `let (a, b) = f();`, parameters
   `fn span(r: (int(lo), int(hi))) -> int(hi - lo)` (unbound names in the

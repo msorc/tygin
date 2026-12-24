@@ -39,7 +39,7 @@ func (c *checker) tupSym(t TyTup) sym {
 		case TyBool:
 			parts[i] = sym{term: e.Idx}
 		case TyArr:
-			parts[i] = sym{arrLen: e.Len, arrData: e.Data, opaque: e.Data == nil, rows: isRow(e.Elem)}
+			parts[i] = c.rowSym(e.Elem, sym{arrLen: e.Len, arrData: e.Data, opaque: e.Data == nil})
 		case TyTup:
 			parts[i] = c.tupSym(e)
 		case TyFloat:
@@ -698,7 +698,7 @@ func (c *checker) tupFieldSym(t TyTup, depth int) sym {
 		case TyEnum:
 			s = c.enumPartSym(e, depth)
 		case TyArr:
-			s = sym{arrData: e.Data, arrLen: e.Len, opaque: e.Data == nil, rows: isRow(e.Elem)}
+			s = c.rowSym(e.Elem, sym{arrData: e.Data, arrLen: e.Len, opaque: e.Data == nil})
 		case TyFloat:
 			if e.Idx == nil {
 				continue

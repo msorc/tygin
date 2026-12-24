@@ -191,16 +191,15 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   rows (up to nine arrays deep); rows of strs and payload enums
   are known by their lengths only (lend such a row to a `&`
   parameter to work on it),
-  and a text's bytes in an `arr(text)` are not tracked. In a generic
-  instance (`vec[arr(int)]`) the rows' contents cannot be named in
-  contracts, and a non-generic function cannot name `v.data[i][j]` of a
-  `vec[arr(int)]` there either (reads at run time are tracked). A loop
+  and a text's bytes in an `arr(text)` are not tracked. A generic spec fn
+  whose `T` would be an array drops its clause: `hashmap_put` says only the
+  length of an array value, `vec` and `map_insert_at` its contents. A loop
   or callee that writes into rows forgets the contents of every row
   (its length kept, but not the lengths of rows inside it). Spec fns and
   lemmas take `arr(arr(T))` but not
-  slices of it (`g[a..b]`), nor `[i := r]` updates of rows. No rows of
+  slices of it (`g[a..b]`). No rows of
   function values, no `for x in g[i]` (iterate `for j in 0..len(g[i])`),
-  `g` itself is not contents in contracts (only `len(g[i])`), and a
+  and a
   channel message cannot be an array of arrays.
 - **Arrays as type arguments**: an array held by a generic payload is
   read-only in place (a generic record's array field is writable).

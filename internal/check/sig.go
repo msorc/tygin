@@ -62,7 +62,8 @@ type sym struct {
 	// rows: an array of arrays or texts (rows.go). Its arrData is the
 	// rows' lengths, reachable only as len(a[i]), unless grid is set:
 	// then it is the rows' contents (two-dimensional), usable as such.
-	rows, grid bool
+	// cells: the rows' contents say all of them (rowSym).
+	rows, grid, cells bool
 	// tup: the parts of a tuple, named t.0, t.1 (tuples.go).
 	tup []sym
 	// whole: the value of an extern struct, as arrays store it
@@ -218,6 +219,14 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if t, ok := convValueOp(e, look); ok {
 			return t // two whole records or enums (valueeq.go)
 		}
+		if e.Op == "==" || e.Op == "!=" {
+			if t := sameRow(e, e.L, e.R, e.Known, look, implicit); t != nil { // rows.go
+				if e.Op == "!=" {
+					t = static.Not(t)
+				}
+				return t
+			}
+		}
 		l := conv(e.L, look, implicit)
 		r := conv(e.R, look, implicit)
 		if l.Sort() == static.SReal || r.Sort() == static.SReal {
@@ -260,9 +269,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				errf(e.Pos, "cannot compare %s with %s", l.Sort(), r.Sort())
 			}
 			if k, _ := look(checkerKey); k.c != nil && !e.Known && writtenInside(l.Sort()) {
-				if miss := k.c.unknownPart(l.Sort(), describeOld(e.L)); miss != "" {
-					throwIf(true, (&valWalk{miss: miss}).err(e))
-				}
+				wholeRows(e, e.L, l.Sort(), look, implicit) // rows.go
 			}
 			if e.Op == "==" {
 				return static.Eq(l, r)
@@ -332,6 +339,15 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		return t
 	case *syntax.UpdE:
 		arr := conv(e.Arr, look, implicit)
+		if arr.Sort().Is2D() {
+			i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
+			wantSort(e.Idx, i, static.SInt)
+			v, _ := rowTerm(e.Val, look, implicit)
+			if v == nil || v.Sort() != static.ElemOf(arr.Sort()) {
+				throwIf(true, diag.Errorf(e.Val.Info().Pos, "the elements of '%s' are arrays: this value must be one of the same kind, whose length is known", srcText(e.Arr)))
+			}
+			return static.Store(arr, i, v)
+		}
 		if !arr.Sort().IsArray() {
 			errf(e.Arr.Info().Pos, "only the contents of an int, bool, float, struct or simple-enum array can be updated with [i := v]")
 		}
@@ -1021,10 +1037,9 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	// contents afterwards, and old(a) its contents on entry.
 	for _, p := range s.Params {
 		if a, ok := p.Ty.(TyArr); ok && a.Data != nil && p.Borrow {
-			rows, grid := gridSym(a.Elem, a.Data, inInstanceOf(d))
-			names["old "+p.Name] = sym{arrData: a.Data, rows: rows, grid: grid}
+			names["old "+p.Name] = c.rowSym(a.Elem, sym{arrData: a.Data})
 			if p.Post != nil {
-				names[p.Name] = sym{arrLen: a.Len, arrData: p.Post, rows: rows, grid: grid}
+				names[p.Name] = c.rowSym(a.Elem, sym{arrLen: a.Len, arrData: p.Post})
 			}
 		} else if ok && p.Borrow {
 			names["old "+p.Name] = sym{opaque: true}
@@ -1190,8 +1205,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			data = v
 		}
 		et = TyArr{k, n, data}
-		rows, grid := gridSym(k, data, inInstanceOf(d))
-		names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil, rows: rows, grid: grid}
+		names[p.Name] = c.rowSym(k, sym{arrLen: n, arrData: data, opaque: data == nil})
 	case *syntax.TNamed:
 		name := p.Name
 		var bares []*static.Var
@@ -1506,8 +1520,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		if sort, ok := c.dataSort(k); ok {
 			data = addExist(sort)
 		}
-		rows, grid := gridSym(k, data, inInstanceOf(d))
-		bind(sym{arrLen: n, arrData: data, opaque: data == nil, rows: rows, grid: grid})
+		bind(c.rowSym(k, sym{arrLen: n, arrData: data, opaque: data == nil}))
 		return TyArr{k, n, data}
 	case *syntax.TNamed:
 		nt := c.namedType(t, look, existential, func(d string, sort static.Sort) *static.Var {

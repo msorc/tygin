@@ -10,10 +10,10 @@
 // place: v.data[i].price, f(v.data[i]) for a '&' parameter, match v.data[i].
 // The functions that copy an element (vec_get, vec_set, vec_new, ...) need
 // T: Copy. The functions know lengths, and for elements whose contents
-// are tracked (int, nat, u8 .. i32, bool, simple enums) they also state
+// are tracked (numbers, bools, simple enums, records, arrays) they also state
 // contents: vec_push puts x at index n and keeps the elements before it,
 // vec_get gives v.data[i], vec_set leaves old(v.data)[i := x], and so on.
-// At other element types (floats, strs, records, texts) those clauses are
+// At other element types (strs, texts, enums with payloads) those clauses are
 // dropped (see docs/language/collections.md); for texts and arrays the
 // elements' lengths are stated instead (len(v.data[k]), len(x)).
 //

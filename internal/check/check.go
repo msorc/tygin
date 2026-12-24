@@ -852,8 +852,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 			}
 			return sym{other: floatName(t.W32)}, true
 		case TyArr:
-			rows, grid := gridSym(t.Elem, t.Data, inInstanceOf(fs.sig.Decl))
-			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil, rows: rows, grid: grid}, true
+			return fs.c.rowSym(t.Elem, sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil}), true
 		case TyData:
 			if t.Len != nil { // a seq: len(s) and s[i..j] know its length
 				return sym{arrData: t.Idx, arrLen: t.Len}, true
@@ -890,8 +889,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 		}
 		for _, ps := range fs.sig.Params {
 			if a, isArr := ps.Ty.(TyArr); isArr && ps.Name == p && ps.Borrow {
-				rows, grid := gridSym(a.Elem, a.Data, inInstanceOf(fs.sig.Decl))
-				return sym{arrData: a.Data, opaque: a.Data == nil, rows: rows, grid: grid}, true // the contents on entry
+				return fs.c.rowSym(a.Elem, sym{arrData: a.Data, opaque: a.Data == nil}), true // the contents on entry
 			}
 			if r, isRec := ps.Ty.(TyRec); isRec && ps.Name == p && ps.Borrow {
 				return fs.c.recParamSym(r), true

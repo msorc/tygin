@@ -574,7 +574,11 @@ func (a *App) String() string {
 		}
 		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + "]"
 	case "store":
-		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + " := " + a.Args[2].String() + "]"
+		v := a.Args[2].String()
+		if a.Args[0].Sort() == SArr2Int {
+			v = rowCellsOf(a.Args[2]).String()
+		}
+		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + " := " + v + "]"
 	case "seg":
 		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + ".." + a.Args[2].String() + "]"
 	case "const":
@@ -584,6 +588,11 @@ func (a *App) String() string {
 	case "=":
 		if s := a.Args[0].Sort(); IsFloatSort(s) || s.IsStruct() {
 			return "same_value(" + a.Args[0].String() + ", " + a.Args[1].String() + ")" // '==' of floats is f==
+		}
+		if x, y := rowCellsOf(a.Args[0]), rowCellsOf(a.Args[1]); a.Args[0].Sort() == SArrInt && (isRowRead(x) || isRowRead(y)) {
+			if x != a.Args[0] || y != a.Args[1] {
+				return (&App{Op: "=", Args: []Term{x, y}}).String() // whole rows
+			}
 		}
 	}
 	if IsWrapOp(a.Op) {

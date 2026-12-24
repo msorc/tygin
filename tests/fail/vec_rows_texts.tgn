@@ -1,0 +1,14 @@
+// expect: cannot prove: !d
+// Rows of texts are known by the texts' lengths, so 'not the same' says
+// nothing about them.
+trusted fn differ[T: type](a: &arr(T, n), b: &arr(T, m)) -> bool
+  requires n > 0 && m > 0
+  ensures result ==> !same_value(a[0], b[0])
+= true
+
+fn f(a: &arr(arr(text), n), b: &arr(arr(text), m))
+  requires n > 0 && m > 0 && a[0] == b[0]
+{
+  let d = differ(a, b);
+  assert !d;
+}

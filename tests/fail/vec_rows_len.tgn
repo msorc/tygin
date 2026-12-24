@@ -1,0 +1,6 @@
+// expect: cannot prove: old(a)[0] == x
+// The same row has the same length: here only the elements may agree.
+fn put(a: &arr(arr(int), n), x: arr(int, m)) -> (o: arr(int, _))
+  requires n > 0 && len(a[0]) != m
+  ensures old(a)[0] == x
+= replace(a, 0, x)

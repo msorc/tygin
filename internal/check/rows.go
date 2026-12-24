@@ -45,8 +45,9 @@ import (
 // deep write changes the contents (structarr.go).
 //
 // In static expressions a two-dimensional array is contents (g, g[i],
-// g[i][j], old(g)[i][j]; sym.grid) outside generic instances; the
-// lengths are len(a[i]) for every array of rows.
+// g[i][j], old(g)[i][j]; sym.grid). A clause that compares or stores a whole
+// row, as those of generic code do at T = arr(int), is about its cells and its
+// length (rowTerm). The lengths are len(a[i]) for every array of rows.
 
 // rowInner maps a row's Elem.Name to its inner element type, so that
 // Elem stays a comparable pair.
@@ -330,26 +331,65 @@ func (fs *fstate) rowWrite(e syntax.Expr) {
 // tracked (or not here) used as contents in a static expression.
 func rowsStatic(pos diag.Pos, name string) *diag.Error {
 	return diag.Errorf(pos, "'%s' is an array of arrays whose rows' contents are not tracked here; in a static expression write len(%s[i]) for a row's length", name, name).
-		Note("texts and rows of strs and payload enums are known by their lengths (and len(%s) for the number of rows), and so are all rows in a generic instance", name)
+		Note("texts and rows of strs and payload enums are known by their lengths (and len(%s) for the number of rows)", name)
 }
 
 // noRows throws rowsStatic when s is an array of rows whose contents
 // are not usable here; the error is opaque, so a clause of a generic
-// instance (T = text, T = arr(int)) is dropped there.
+// instance (T = text, T = arr(str)) is dropped there.
 func noRows(s sym, pos diag.Pos, name string) {
 	if s.rows && !s.grid {
 		throwIf(true, rowsStatic(pos, name))
 	}
 }
 
-// gridSym gives the rows and grid marks of the sym of an array whose
-// element is el and contents data: grid when its rows' contents are
-// tracked and usable as contents, which they are not in a generic
-// instance (a clause about T = arr(int) there is dropped).
-func gridSym(el Elem, data static.Term, inst bool) (rows, grid bool) {
-	rows = isRow(el)
-	grid = rows && !inst && data != nil && data.Sort().Is2D()
-	return
+// rowSym is s, the sym of an array with elements el, with its marks for rows:
+// grid when their contents are tracked, and so usable as contents, and cells
+// when those say all there is to say of a row (not of texts, which are known by
+// their lengths).
+func (c *checker) rowSym(el Elem, s sym) sym {
+	s.rows = isRow(el)
+	s.grid = s.rows && s.arrData != nil && s.arrData.Sort().Is2D()
+	s.cells = s.grid && c.wholeCells(el)
+	return s
+}
+
+// wholeCells reports whether the innermost elements of rows el have a static
+// value.
+func (c *checker) wholeCells(el Elem) bool {
+	for isRow(el) {
+		if el == textItem {
+			return false
+		}
+		el = innerOf(el)
+	}
+	_, ok := c.dataSort(el)
+	return ok
+}
+
+// arraySym is the sym of an array named by a path in a static expression: a,
+// p.rows, old(a), old(p.rows), or a row a[i] of a row.
+func arraySym(e syntax.Expr, look lookupFn, implicit implicitFn) (s sym, ok bool) {
+	switch x := e.(type) {
+	case *syntax.VarE:
+		return look(x.Name)
+	case *syntax.FieldE:
+		if s, ok = elemField(x, look, implicit); ok {
+			return s, true
+		}
+		return convField(x, look, false)
+	case *syntax.IndexE:
+		return rowsOfRow(x, look, implicit)
+	case *syntax.CallE:
+		if x.Name != "old" || len(x.Args) != 1 {
+			return sym{}, false
+		}
+		if v, isVar := x.Args[0].(*syntax.VarE); isVar {
+			return look("old " + v.Name)
+		}
+		return convField(x.Args[0], look, true)
+	}
+	return sym{}, false
 }
 
 // rowLenStatic converts len(a[i]), len(p.rows[i]), len(old(a)[i]) and
@@ -359,30 +399,7 @@ func rowLenStatic(e syntax.Expr, look lookupFn, implicit implicitFn) (static.Ter
 	if !ok {
 		return nil, false
 	}
-	var s sym
-	switch x := ie.Arr.(type) {
-	case *syntax.VarE:
-		s, ok = look(x.Name)
-	case *syntax.FieldE:
-		if s, ok = elemField(x, look, implicit); !ok {
-			s, ok = convField(x, look, false)
-		}
-	case *syntax.IndexE: // a row of a row
-		if s, ok = rowsOfRow(x, look, implicit); !ok {
-			return nil, false
-		}
-	case *syntax.CallE:
-		if x.Name != "old" || len(x.Args) != 1 {
-			return nil, false
-		}
-		if v, isVar := x.Args[0].(*syntax.VarE); isVar {
-			s, ok = look("old " + v.Name)
-		} else {
-			s, ok = convField(x.Args[0], look, true)
-		}
-	default:
-		return nil, false
-	}
+	s, ok := arraySym(ie.Arr, look, implicit)
 	if !ok || !s.rows || s.arrData == nil {
 		return nil, false
 	}
@@ -392,6 +409,85 @@ func rowLenStatic(e syntax.Expr, look lookupFn, implicit implicitFn) (static.Ter
 		return static.RowLen(static.Select(s.arrData, i)), true
 	}
 	return static.Select(s.arrData, i), true
+}
+
+// rowTerm is the row e in a static expression: an element g[i] of an array of
+// rows (elem), or an array with a known length, as such an element holds it.
+// It is nil for anything else.
+func rowTerm(e syntax.Expr, look lookupFn, implicit implicitFn) (t static.Term, elem bool) {
+	if x, ok := e.(*syntax.IndexE); ok {
+		arr := conv(x.Arr, look, implicit)
+		if !arr.Sort().Is2D() {
+			return nil, false
+		}
+		i := coerceTo(conv(x.Idx, look, implicit), static.SInt, look)
+		wantSort(x.Idx, i, static.SInt)
+		return static.Select(arr, i), true
+	}
+	if s, ok := arraySym(e, look, implicit); ok && s.arrData != nil && s.arrLen != nil {
+		return static.Row(s.arrData, s.arrLen), false
+	}
+	return nil, false
+}
+
+// sameRow is 'a == b' (e, marked known) where one of them is an element of an
+// array of rows and the other a row too: the same length and the same cells.
+// The cells alone would not do. Those of a row of ints hold its length at -1,
+// and those of an array that is not an element do not (static/rowsort.go).
+func sameRow(e, a, b syntax.Expr, known bool, look lookupFn, implicit implicitFn) static.Term {
+	if !isIndex(a) && !isIndex(b) {
+		// Two arrays of texts, known by their lengths: only as known parts.
+		if s, ok := arraySym(a, look, implicit); !known || !ok || !s.rows || s.grid {
+			return nil
+		}
+	}
+	x, inA := rowTerm(a, look, implicit)
+	if x == nil {
+		return nil
+	}
+	y, inB := rowTerm(b, look, implicit)
+	if y == nil || !inA && !inB && !known || x.Sort() != y.Sort() {
+		return nil
+	}
+	if !known {
+		wholeRows(e, a, static.CellsOf(x.Sort()), look, implicit)
+	}
+	return static.Eq(x, y)
+}
+
+// wholeRows throws, as opaque, when the terms of the contents or row a, whose
+// cells are of sort s, leave a part of them out, so that equal terms do not
+// make 'a' and what e compares it with equal: a str in a record, or, in an
+// instance of a generic, the bytes of texts.
+func wholeRows(e, a syntax.Expr, s static.Sort, look lookupFn, implicit implicitFn) {
+	k, _ := look(checkerKey)
+	if k.c == nil {
+		return
+	}
+	miss := k.c.unknownPart(s, describeOld(a))
+	if _, inst := look(boolIntKey); miss == "" && inst {
+		root := a
+		for {
+			if x, ok := root.(*syntax.IndexE); ok {
+				root = x.Arr
+			} else if x, ok := root.(*syntax.UpdE); ok {
+				root = x.Arr
+			} else {
+				break
+			}
+		}
+		if r, ok := arraySym(root, look, implicit); !ok || r.rows && !r.cells {
+			miss = fmt.Sprintf("not all of the rows of '%s' is tracked", describeOld(root))
+		}
+	}
+	if miss != "" {
+		throwIf(true, (&valWalk{miss: miss}).err(e))
+	}
+}
+
+func isIndex(e syntax.Expr) bool {
+	_, ok := e.(*syntax.IndexE)
+	return ok
 }
 
 // rowsOfRow is the sym of a[i] where that is itself an array of rows with

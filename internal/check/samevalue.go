@@ -28,6 +28,9 @@ func convSameValue(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 	if t, ok := convSameWhole(e, look); ok {
 		return t // two whole records or enums (valueeq.go)
 	}
+	if t := sameRow(e, e.Args[0], e.Args[1], e.Known, look, implicit); t != nil {
+		return t // two rows (rows.go)
+	}
 	x, y := convWhole(e.Args[0], look, implicit), convWhole(e.Args[1], look, implicit)
 	x, y = coerceTo(x, y.Sort(), look), coerceTo(y, x.Sort(), look) // boolint.go
 	if x.Sort() != y.Sort() {

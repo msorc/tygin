@@ -1,0 +1,11 @@
+// expect: 'a[0] == a[1]' has no static value: 'a[0][k].tag' is str
+// Whole rows of records with a str, compared outside generic code.
+type js {
+  id: int,
+  tag: str,
+}
+
+fn f(a: &arr(arr(js), n))
+  requires n > 1 && a[0] == a[1]
+{
+}

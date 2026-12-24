@@ -569,6 +569,8 @@ type RecDef struct {
 	// Rows marks the slots that hold the rows' lengths of an array of
 	// arrays or texts rather than contents (rows.go).
 	Rows map[string]bool
+	// Cells marks those whose rows' contents say all of them (rowSym).
+	Cells map[string]bool
 	// Frozen lists, in order, the slots (also in Slots) of the enums held
 	// in the record ("b.Full.a" for a field b: box): read-only, since a
 	// payload never changes in place, so writes and calls leave them be.

@@ -1,0 +1,11 @@
+// expect: cannot prove: v.data[0][0] == 8
+// vec_push says which row is where.
+import "std/vec"
+
+fn main() {
+  var v = vec_push(vec_empty[T = arr(int)](), arr_new(3, 7));
+  v = vec_push(v, arr_new(2, 8));
+  assert v.data[1][0] == 8;
+  assert v.data[0][0] == 8;
+  free(v);
+}
