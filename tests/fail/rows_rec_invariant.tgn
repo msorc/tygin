@@ -1,0 +1,14 @@
+// expect: writing 'g[0][1].price' may break the invariant of order
+// A field of a record in a row is still held to the invariant.
+type order
+  requires price >= 0
+{
+  id: int,
+  price: int,
+}
+
+fn f(g: &arr(arr(order), n)) requires n > 0 && len(g[0]) == 2 {
+  g[0][1].price = -5;
+}
+
+fn main() {}

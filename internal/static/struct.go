@@ -69,6 +69,9 @@ func StructSort(name string, fields []StructField) Sort {
 		structs.byHash = map[string]Sort{}
 	}
 	s := structSorts + Sort(2*len(structs.list))
+	if s+1 >= rowSorts {
+		panic("static: too many structs") // rowsort.go
+	}
 	structs.list = append(structs.list, &structInfo{name, hash, append([]StructField(nil), fields...)})
 	structs.byHash[hash] = s
 	return s
@@ -90,10 +93,14 @@ func (s Sort) info() *structInfo {
 }
 
 // IsStruct reports whether s is the sort of a struct's values.
-func (s Sort) IsStruct() bool { return s >= structSorts && (s-structSorts)%2 == 0 }
+func (s Sort) IsStruct() bool {
+	return s >= structSorts && s < rowSorts && (s-structSorts)%2 == 0
+}
 
 // IsStructArray reports whether s is the contents of an array of structs.
-func (s Sort) IsStructArray() bool { return s >= structSorts && (s-structSorts)%2 == 1 }
+func (s Sort) IsStructArray() bool {
+	return s >= structSorts && s < rowSorts && (s-structSorts)%2 == 1
+}
 
 // StructName and StructFields describe a struct sort.
 func (s Sort) StructName() string          { return s.info().name }
@@ -200,17 +207,20 @@ func zeroStruct(s Sort) Term {
 	return Struct(s, zeros)
 }
 
-// structSupport declares the datatypes of the structs that the terms ts
-// and the variables vars speak of, after the sort of floats.
+// structSupport declares the datatypes of the structs and rows (rowsort.go)
+// that the terms ts and the variables vars speak of, after the sort of
+// floats.
 func structSupport(ts []Term, vars map[string]*Var) []string {
-	used := map[string]Sort{}
+	used, cells := map[string]Sort{}, map[Sort]bool{}
 	note := func(s Sort) {
-		if s.IsStructArray() {
-			s = ElemOf(s)
-		}
-		if s.IsStruct() {
-			used[s.info().hash] = s
-		}
+		s.under(func(s Sort) {
+			if s.IsStruct() {
+				used[s.info().hash] = s
+			}
+			if s >= rowSorts {
+				cells[CellsOf(s)] = true
+			}
+		})
 	}
 	for _, t := range ts {
 		walk(t, func(x Term) {
@@ -244,7 +254,7 @@ func structSupport(ts []Term, vars map[string]*Var) []string {
 		b.WriteString("))))")
 		out = append(out, b.String())
 	}
-	return out
+	return append(out, rowDecls(cells)...)
 }
 
 // structValue renders a struct in a counterexample.

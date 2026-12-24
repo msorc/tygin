@@ -1,8 +1,16 @@
 // expect: may be out of bounds
-// Rows of rows keep only their lengths: the inner rows' lengths
-// are fresh per read, so a check on one read says nothing of the next.
-fn f(g: &arr(arr(arr(int)), h)) -> int requires h > 0 {
-  if len(g[0]) > 0 && len(g[0][0]) > 0 { g[0][0][0] } else { 0 }
+// A record with a text is not tracked: the text is fresh per read, so a
+// check on one read says nothing of the next.
+type msg {
+  body: text,
 }
 
-fn main() { }
+fn f(g: &arr(arr(msg), h)) -> int requires h > 0 {
+  if len(g[0]) > 0 && len(g[0][0].body) > 0 {
+    byte_at(g[0][0].body, 0)
+  } else {
+    0
+  }
+}
+
+fn main() {}

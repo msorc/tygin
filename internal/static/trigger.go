@@ -44,7 +44,7 @@ func TriggerOK(vars []*Var, group []Term) string {
 			}
 			return true
 		case *App:
-			if isStructOp(t.Op) { // a struct value, or a field of one
+			if isStructOp(t.Op) || isRowOp(t.Op) { // a struct value or a field of one, a row
 				for _, a := range t.Args {
 					if !ok(a) {
 						return false

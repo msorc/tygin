@@ -95,7 +95,7 @@ var tags = []string{"Ea", "Eb", "Ec"}
 
 // kindNames are the vars a program may have, in a fixed order: what a seed
 // gives depends on it.
-var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "os", "g", "tg", "x", "l", "it", "tr",
+var kindNames = []string{"n", "n2", "a", "b", "e", "r", "w", "t", "t2", "q", "ps", "os", "g", "gb", "gr", "gc", "tg", "x", "l", "it", "tr",
 	"h", "o", "oe", "rs", "sg", "bg", "j", "v", "bx", "d", "tx", "tw", "on"}
 
 var kinds map[string]*kind
@@ -209,6 +209,54 @@ func init() {
 				o := g.rowWrites("g", v)
 				if g.owns {
 					o = append(o, sf("free(g); g = rows(%d);", v))
+				}
+				return o
+			}},
+		// Rows whose cells cannot hold their length (static/rowsort.go): of
+		// bools, of records of scalars, and of rows.
+		"gb": {decl: lit("var gb = brows(%d);"), free: "free(gb);", param: "&arr(arr(bool), ngb)", places: rowPlaces("gb", "gb"),
+			writes: func(g *gen, v int) []string {
+				i, on := g.r.Intn(2), v%2 == 0
+				in := sf("if len(gb) > %d && len(gb[%d]) > %d", i, i, i)
+				o := []string{sf("%s { gb[%d][%d] = %t; }", in, i, i, on), sf("%s { bset(gb[%d], %t); }", in, i, on),
+					sf("%s { bset(gb[%d][%d..len(gb[%d])], %t); }", in, i, i, i, on), sf("bwrite(gb, %t);", on),
+					sf("%s { let z1 = replace(gb[%d], %d, %t); }", in, i, i, on),
+					sf("if len(gb) > %d { free(replace(gb, %d, arr_new(%d, %t))); }", i, i, 1+v*v%3, on)}
+				if g.owns {
+					o = append(o, sf("gb = arr_push(gb, arr_new(2, %t));", on), sf("free(gb); gb = brows(%d);", v))
+				}
+				return o
+			}},
+		"gr": {decl: lit("var gr = orows(%d);"), free: "free(gr);", param: "&arr(arr(ord), ngr)",
+			places: []place{intPlace("gr", "len(gr)", ""), intPlace("gr", "len(gr[0])", "len(gr) > 0"),
+				intPlace("gr", "gr[0][0].id", "len(gr) > 0 && len(gr[0]) > 0"), intPlace("gr", "gr[1][1].price", "len(gr) > 1 && len(gr[1]) > 1"),
+				intPlace("gr", "gr[1][0].id", "len(gr) > 1 && len(gr[1]) > 0")},
+			writes: func(g *gen, v int) []string {
+				i, j := g.r.Intn(2), g.r.Intn(2)
+				in, at := sf("if len(gr) > %d && len(gr[%d]) > %d", i, i, j), sf("gr[%d][%d]", i, j)
+				o := []string{sf("%s { %s.id = %d; }", in, at, v), sf("%s { %s.price = %d; }", in, at, v*v), sf("%s { ordid(%s, %d); }", in, at, v),
+					sf("%s { ordpay(%s, %d); }", in, at, v), sf("%s { free(replace(gr[%d], %d, mkord(%d, 3))); }", in, i, j, v),
+					sf("%s { ordlast(gr[%d], %d); }", in, i, v), sf("%s { ordnew(gr[%d][%d..len(gr[%d])], %d); }", in, i, j, i, v),
+					sf("orowid(gr, %d);", v), sf("if len(gr) > %d { free(replace(gr, %d, ords(%d))); }", i, i, v)}
+				if g.owns {
+					o = append(o, sf("gr = arr_push(gr, ords(%d));", v), sf("free(gr); gr = orows(%d);", v))
+				}
+				return o
+			}},
+		"gc": {decl: lit("var gc = cube(%d);"), free: "free(gc);", param: "&arr(arr(arr(int)), ngc)",
+			places: []place{intPlace("gc", "len(gc[0])", "len(gc) > 0"), intPlace("gc", "len(gc[0][0])", "len(gc) > 0 && len(gc[0]) > 0"),
+				intPlace("gc", "gc[0][0][0]", "len(gc) > 0 && len(gc[0]) > 0 && len(gc[0][0]) > 0"),
+				intPlace("gc", "gc[0][1][1]", "len(gc) > 0 && len(gc[0]) > 1 && len(gc[0][1]) > 1")},
+			writes: func(g *gen, v int) []string {
+				i := g.r.Intn(2)
+				in := sf("if len(gc) > 0 && len(gc[0]) > %d && len(gc[0][%d]) > %d", i, i, i)
+				o := []string{sf("%s { gc[0][%d][%d] = %d; }", in, i, i, v), sf("%s { write_first(gc[0][%d], %d); }", in, i, v),
+					sf("%s { write_first(gc[0][%d][%d..len(gc[0][%d])], %d); }", in, i, i, i, v),
+					sf("%s { write_row(gc[0], %d); }", in, v), sf("%s { swap_row(gc[0], %d, %d); }", in, 1+v*v%3, v),
+					sf("%s { free(replace(gc[0], %d, arr_new(%d, %d))); }", in, i, 1+v*v%3, v), sf("cubew(gc, %d);", v),
+					sf("cubeswap(gc, %d);", v), sf("if len(gc) > 0 { free(replace(gc, 0, rows(%d))); }", v)}
+				if g.owns {
+					o = append(o, sf("gc = arr_push(gc, rows(%d));", v), sf("free(gc); gc = cube(%d);", v))
 				}
 				return o
 			}},

@@ -448,19 +448,29 @@ machinery with a different meaning. A row is a linear element (built
 with `arr_empty` and `arr_push`, borrowed in place, swapped by
 `replace`), and what the array tracks for it depends on the row:
 
-- Rows of ints (fixed widths, `u64`, simple enums) and rows of texts
-  (whose own contents are their texts' lengths) are *two-dimensional*:
-  the contents are an SMT `(Array Int (Array Int Int))` whose entry `i`
-  is row `i`'s contents, with the row's length stored at its entry
-  `-1`. One term holds both, so every place that already carries
+- Rows whose own contents are tracked are *two-dimensional*: entry `i`
+  of the contents is row `i`, one term with its cells and its length. For
+  rows of ints (fixed widths, `u64`, simple enums) and of texts (whose own
+  contents are their texts' lengths) that is an SMT `(Array Int (Array Int
+  Int))` with the row's length stored at the row's entry `-1`. Cells of
+  another sort (bools, floats, structs, rows) cannot hold a length: there a
+  row is a value of a solver datatype with two fields, the cells and the
+  length (`static/rowsort.go`). Int rows could be such values too, but
+  their encoding was there first and is measured (below), so only
+  `rowsort.go` knows both. One term holds both, so every place that already carries
   contents (joins, `old`, `&` parameters' post-states, record slots,
   generic instances, ghosts) carries rows' contents and lengths with no
   new plumbing, and a stored row is `store(D, i, store(r, -1, len(r)))`.
-- Other rows (texts' bytes, bools, floats, records, enums, rows of
-  rows) keep only their lengths: entry `i` is `len(a[i])`, and each
-  read of such a row has fresh contents. Bool rows would need a length
-  slot of another sort; a separate lengths term would need its own
-  plumbing everywhere contents go, which is what the single term avoids.
+- Other rows (texts' bytes, strs, payload enums, records that are not
+  tracked) keep only their lengths: entry `i` is `len(a[i])`, and each
+  read of such a row has fresh contents.
+
+A separate term for the lengths would have needed no datatype, but
+plumbing of its own everywhere contents go, which is what the single term
+avoids. Rows of rows need nothing more: a write into `g[i][j]` is a write
+of the row `g[i]`, one level at a time (`storeIntoRow`). The frame that
+keeps lengths speaks of the outer rows only, so a loop that writes three
+deep must state the inner lengths.
 
 The solver handles the nested sort well. Measured before the
 implementation with hand-encoded obligations (Z3 4.16, best of 5, 7 ms

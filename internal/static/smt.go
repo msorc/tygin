@@ -1033,6 +1033,9 @@ func cellValue(s *sexp) (string, bool) {
 	if v, ok := structValue(s); ok {
 		return v, true // struct.go
 	}
+	if v, ok := rowValue(s); ok {
+		return v, true // rowsort.go
+	}
 	if v, ok := scalarValue(s); ok {
 		return v, true
 	}

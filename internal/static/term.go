@@ -17,7 +17,7 @@ const (
 	SArrBool // the contents of an array of bools
 	// SArr2Int is the contents of an array of int rows (an array of
 	// arrays): row i is entry i, an int array whose entry -1 holds the
-	// row's length (check/rows.go).
+	// row's length. Other rows have sorts of their own (rowsort.go).
 	SArr2Int
 	SArrFloat // the contents of an array of floats (float.go)
 	SArrF32   // and of f32s: the same solver sort, read with f32's facts
@@ -43,6 +43,12 @@ func (s Sort) String() string {
 		return "arr(float)"
 	case SArrF32:
 		return "arr(f32)"
+	}
+	if s >= rowSorts { // rowsort.go
+		if s.isRow() {
+			return CellsOf(s).String()
+		}
+		return "arr(" + CellsOf(s).String() + ")"
 	}
 	if s.IsStruct() {
 		return s.StructName()
@@ -70,6 +76,13 @@ func (s Sort) smt() string {
 	case SArrFloat, SArrF32:
 		return "(Array Int TgF)"
 	}
+	if s >= rowSorts { // rowsort.go
+		row := "TgR_" + rowID(CellsOf(s))
+		if s.isRow() {
+			return row
+		}
+		return "(Array Int " + row + ")"
+	}
 	if s.IsStruct() {
 		return "TgS_" + s.info().hash
 	}
@@ -79,7 +92,8 @@ func (s Sort) smt() string {
 	return "Int"
 }
 
-// ArrayOf is the contents sort of an array with elements of sort s.
+// ArrayOf is the contents sort of an array with elements of sort s; for
+// the contents s of an array, that of an array of such arrays.
 func ArrayOf(s Sort) Sort {
 	switch s {
 	case SBool:
@@ -91,8 +105,11 @@ func ArrayOf(s Sort) Sort {
 	case SF32:
 		return SArrF32
 	}
-	if s.IsStruct() {
+	if s.IsStruct() || s.isRow() {
 		return s + 1
+	}
+	if s.isContents() {
+		return rowSorts + 2*s + 1 // rowsort.go
 	}
 	return SArrInt
 }
@@ -109,8 +126,8 @@ func ElemOf(s Sort) Sort {
 	case SArrF32:
 		return SF32
 	}
-	if s.IsStructArray() {
-		return s - 1
+	if s.IsStructArray() || s.Is2D() {
+		return s - 1 // a struct, or a row (rowsort.go)
 	}
 	return SInt
 }
@@ -124,9 +141,6 @@ func (s Sort) IsArray() bool {
 // IsFloatArray reports whether s is the contents sort of an array of
 // floats or f32s.
 func (s Sort) IsFloatArray() bool { return s == SArrFloat || s == SArrF32 }
-
-// Is2D reports whether s is the contents sort of an array of rows.
-func (s Sort) Is2D() bool { return s == SArr2Int }
 
 // Term is a static (compile-time) term. Static terms index runtime
 // types: a value of type int(t) is known to equal t.
@@ -205,6 +219,9 @@ func (a *App) Sort() Sort {
 	}
 	if isStructOp(a.Op) {
 		return a.structOpSort() // struct.go
+	}
+	if isRowOp(a.Op) {
+		return a.rowOpSort() // rowsort.go
 	}
 	return SBool
 }
@@ -430,6 +447,9 @@ func (a *App) SMT() string {
 	if isStructOp(op) {
 		op = a.structOpSMT() // struct.go
 	}
+	if isRowOp(op) {
+		op = a.rowOpSMT() // rowsort.go
+	}
 	parts := make([]string, len(a.Args))
 	for i, x := range a.Args {
 		parts[i] = x.SMT()
@@ -577,6 +597,9 @@ func (a *App) String() string {
 	}
 	if isStructOp(a.Op) {
 		return a.structOpString() // struct.go
+	}
+	if isRowOp(a.Op) {
+		return a.rowOpString() // rowsort.go
 	}
 	op := a.Op
 	if s, ok := surface[op]; ok {
@@ -890,6 +913,9 @@ func rebuild(op string, args []Term) Term {
 	}
 	if strings.HasPrefix(op, mkStruct) {
 		return &App{Op: op, Args: args}
+	}
+	if isRowOp(op) {
+		return rebuildRow(op, args) // rowsort.go
 	}
 	if len(args) == 2 {
 		return Bin(op, args[0], args[1])

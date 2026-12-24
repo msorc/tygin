@@ -1,0 +1,11 @@
+// expect: assertion may not hold
+// A loop that writes into rows of floats forgets what they hold.
+fn f(g: &arr(arr(float), n)) requires n > 0 && len(g[0]) == 2 {
+  g[0][1] = 1.5;
+  for i in 0..2 {
+    g[0][i] = 2.5;
+  }
+  assert g[0][1] == 1.5;
+}
+
+fn main() {}

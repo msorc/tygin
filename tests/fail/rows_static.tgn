@@ -1,5 +1,5 @@
 // expect: 'a' is an array of arrays whose rows' contents are not tracked here
-// Rows of bools are known only by their lengths: a is not contents in a contract.
-fn f(a: &arr(arr(bool), n)) -> int requires n > 0 && a == a = n
+// Rows of strs are known only by their lengths: a is not contents in a contract.
+fn f(a: &arr(arr(str), n)) -> int requires n > 0 && a == a = n
 
-fn main() { }
+fn main() {}

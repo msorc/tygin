@@ -1,0 +1,19 @@
+// expect: assertion may not hold
+// A loop that writes fields of records in rows keeps the lengths, not the fields.
+type order
+  requires price >= 0
+{
+  id: int,
+  price: int,
+}
+
+fn f(g: &arr(arr(order), n)) requires n > 0 && len(g[0]) == 2 {
+  g[0][1].price = 5;
+  for i in 0..2 {
+    g[0][i].price = i;
+  }
+  assert len(g[0]) == 2;
+  assert g[0][1].price == 5;
+}
+
+fn main() {}

@@ -616,13 +616,15 @@ function values.
 
 The checker tracks **every row's length**, so `g[i][j]` is proved in
 bounds from what the program checked or stored, and contracts and
-invariants speak about rows with `len(g[i])`. For rows of ints (fixed
-widths like `u8`, `u64`, simple enums) and rows of texts it also tracks
-the **rows' contents** (for rows of texts: the texts' lengths), like an
-`arr(int)`: `g[i][j] = v` then `g[i][j]` reads `v`, and contracts say
-`g[i][j]`, `old(g)[i][j]` and `forall i, j :: ... ==> g[i][j] == 0`.
-Rows of bools, floats, strs, payload enums, records and rows are known
-by their lengths only: each read of such a row sees unknown values.
+invariants speak about rows with `len(g[i])`. It also tracks the
+**rows' contents** when it would track those of the row alone: for rows
+of ints, bools, floats, simple enums, scalar tuples, extern structs,
+[records of scalars](#known-fields-of-elements), texts (the texts'
+lengths) and rows again. `g[i][j] = v` then `g[i][j]` reads `v`, and
+contracts say `g[i][j]`, `g[i][j].price`, `old(g)[i][j]` and
+`forall i, j :: ... ==> g[i][j] == 0`. Rows of strs, payload enums and
+other records are known by their lengths only: each read of such a row
+sees unknown values.
 
 ```tygin
 // A jagged triangle: row i has i + 1 cells.
@@ -677,7 +679,8 @@ fn main() {
 - In static expressions `len(g)`, `len(g[i])` and `len(old(g)[i])`
   work for every array of rows; with tracked contents also `g[i][j]`,
   `old(g)[i][j]`, `g` and `g[i]` as contents (`ghost let s = g;`, a
-  spec fn or lemma parameter `g: arr(arr(int))`, `perm(g[i], s, n)`).
+  spec fn or lemma parameter `g: arr(arr(int))`, `perm(g[i], s, n)`),
+  and for rows of rows `len(g[i][j])` and `g[i][j][k]`.
   Inside an instance of a generic (`vec[arr(int)]`) a clause that names
   the rows' contents is dropped. Otherwise `g[i]` alone is "an array of
   arrays" there.
@@ -690,9 +693,11 @@ fn main() {
 
 ### Contents of rows
 
-The contents of rows of ints are tracked like an `arr(int)`'s, so loops
+The contents of rows are tracked like those of an array alone, so loops
 over a matrix state their progress with `forall i, j` and transposes
-prove where each cell went (`examples/matrix.tgn` has more):
+prove where each cell went ([`examples/matrix.tgn`](../../examples/matrix.tgn)
+has more, and [`examples/row_contents.tgn`](../../examples/row_contents.tgn)
+does it with bools, floats, records and three dimensions):
 
 ```tygin
 // Every row of g has w cells, all v.
@@ -765,9 +770,8 @@ fn main() {
 A write into a row is a write of the array of rows: a loop that writes
 into rows forgets their contents (not their lengths) except what its
 invariant says, and so does a caller of a function that writes into the
-rows of a `&` parameter, except what its `ensures` says. Rows of bools
-are known by their lengths only (lend such a row to a `&arr(bool, m)`
-parameter to reason about it).
+rows of a `&` parameter, except what its `ensures` says. Where rows hold
+rows, only the outer lengths are kept: state `len(g[i][j])` too.
 
 ### Rows of linear values
 
@@ -778,11 +782,11 @@ values](#arrays-of-records-and-texts): `g[i][j]` borrows in place
 parameter, `g[i][j].price = 5`), `replace(g[i], j, v)` swaps an element
 out, and `free(g)` frees every element of every row.
 
-What is tracked is the same as for other rows: every row's length, and
-for rows of texts the texts' lengths too, so a check of
-`len(g[0][1])` holds at the next read of `g[0][1]` until something
-writes into the row. A row of rows of records, enums or rows is known
-by its length only: each read of `g[i]` sees fresh inner lengths. A
+What is tracked is the same as for other rows: every row's length, the
+fields of records of scalars, and for rows of texts the texts' lengths,
+so a check of `len(g[0][1])` holds at the next read of `g[0][1]` until
+something writes into the row. Of rows of linear enums and of other
+records only the length is known: each read of an element is fresh. A
 function that takes the row as a `&` parameter knows its contents for
 the whole call:
 

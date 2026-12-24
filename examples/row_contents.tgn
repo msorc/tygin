@@ -1,0 +1,130 @@
+// Arrays of arrays whose rows hold bools, floats, records or arrays again:
+// the checker knows every cell, as in an array of ints.
+
+// A board of h rows with w cells each, all off.
+fn board(h: nat, w: nat) -> (g: arr(arr(bool), h))
+  ensures forall i :: 0 <= i && i < h ==> len(g[i]) == w
+  ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> !g[i][j]
+{
+  var g = arr_empty[T = arr(bool)](h);
+  for i in 0..h
+    invariant len(g) == i && (forall k :: 0 <= k && k < i ==> len(g[k]) == w)
+    invariant forall k, j :: 0 <= k && k < i && 0 <= j && j < w ==> !g[k][j]
+  {
+    g = arr_push(g, arr_new(w, false));
+  }
+  g
+}
+
+// Flips one cell; every other one stays.
+fn flip(g: &arr(arr(bool), h), y: int, x: int)
+  requires 0 <= y && y < h && 0 <= x && x < len(g[y])
+  ensures g[y][x] == !old(g)[y][x]
+  ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < len(g[i]) && !(i == y && j == x) ==> g[i][j] == old(g)[i][j]
+{
+  g[y][x] = !g[y][x];
+}
+
+// A matrix with its size in the type; the rows are written in place.
+type matrix(h, w)
+  requires forall i :: 0 <= i && i < h ==> len(rows[i]) == w
+{
+  rows: arr(arr(float), h),
+}
+
+impl matrix {
+  fn zero(h: nat, w: nat) -> (m: matrix(h, w))
+    ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> m.rows[i][j] == 0.0
+  {
+    var rows = arr_empty[T = arr(float)](h);
+    for i in 0..h
+      invariant len(rows) == i && (forall k :: 0 <= k && k < i ==> len(rows[k]) == w)
+      invariant forall k, j :: 0 <= k && k < i && 0 <= j && j < w ==> rows[k][j] == 0.0
+    {
+      rows = arr_push(rows, arr_new(w, 0.0));
+    }
+    matrix[w = w] { rows: rows }
+  }
+}
+
+// Ones on the diagonal, whatever was there.
+fn set_diagonal(m: &matrix(n, n))
+  ensures forall i :: 0 <= i && i < n ==> m.rows[i][i] == 1.0
+{
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> m.rows[k][k] == 1.0 {
+    m.rows[i][i] = 1.0;
+  }
+}
+
+type seat
+  requires price >= 0
+{
+  price: int,
+  taken: bool,
+}
+
+impl seat {
+  fn seat_at(price: nat) -> (s: seat)
+    ensures s.price == price && !s.taken
+  {
+    seat { price: price, taken: false }
+  }
+}
+
+fn take(s: &seat)
+  requires !s.taken
+  ensures s.taken && s.price == old(s.price)
+{
+  s.taken = true;
+}
+
+fn row_of_seats(n: nat, price: nat) -> (r: arr(seat, n))
+  ensures forall k :: 0 <= k && k < n ==> r[k].price == price && !r[k].taken
+{
+  var r = arr_empty[T = seat](n);
+  for i in 0..n
+    invariant len(r) == i
+    invariant forall k :: 0 <= k && k < i ==> r[k].price == price && !r[k].taken
+  {
+    r = arr_push(r, seat_at(price));
+  }
+  r
+}
+
+fn main() {
+  let g = board(3, 4);
+  flip(g, 1, 2);
+  flip(g, 0, 0);
+  flip(g, 0, 0);
+  assert g[1][2] && !g[0][0] && !g[2][3];
+  println(g[1][2]);  // true
+  free(g);
+
+  let m = zero(2, 2);
+  set_diagonal(m);
+  m.rows[0][1] = 2.5;
+  assert m.rows[0][1] == 2.5 && m.rows[1][1] == 1.0;
+  println(m.rows[0][1]);  // 2.5
+  free(m);
+
+  var hall = arr_empty[T = arr(seat)](2);
+  hall = arr_push(hall, row_of_seats(3, 20));
+  hall = arr_push(hall, row_of_seats(2, 50));
+  take(hall[1][0]);
+  hall[0][2].price = 15;
+  assert hall[1][0].taken && hall[1][0].price == 50;
+  assert !hall[1][1].taken && hall[0][2].price == 15;
+  println(hall[1][0]);
+  free(hall);
+
+  // Arrays of arrays of arrays: every length and cell is known.
+  var plane = arr_empty[T = arr(int)](2);
+  plane = arr_push(plane, arr_new(2, 0));
+  plane = arr_push(plane, arr_new(3, 0));
+  var cube = arr_empty[T = arr(arr(int))](1);
+  cube = arr_push(cube, plane);
+  cube[0][1][2] = 9;
+  assert cube[0][1][2] == 9 && cube[0][0][1] == 0 && len(cube[0][1]) == 3;
+  println(cube[0][1][2]);  // 9
+  free(cube);
+}

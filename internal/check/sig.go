@@ -116,6 +116,9 @@ func convElem(e *syntax.IndexE, look lookupFn, implicit implicitFn) static.Term 
 	}
 	i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
 	wantSort(e.Idx, i, static.SInt)
+	if arr.Sort().Is2D() {
+		return static.RowCells(static.Select(arr, i)) // rows.go
+	}
 	return static.Select(arr, i)
 }
 

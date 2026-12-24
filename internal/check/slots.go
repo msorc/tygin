@@ -257,29 +257,23 @@ func (c *checker) earlyGeneric(t *syntax.TNamed) bool {
 
 // rowsSort is the sort of the contents of an array whose rows are of
 // type row, read from the syntax (recSlots runs before types are
-// elaborated); it agrees with dataSort's rows2D: rows of ints, fixed
-// widths, u64s, simple enums and texts are two-dimensional.
+// elaborated); it agrees with dataSort's rows2D: rows are
+// two-dimensional when their own contents are tracked.
 func (c *checker) rowsSort(row *syntax.TArr) static.Sort {
+	if s, _, ok := c.slotElem(row.Elem); ok {
+		return static.ArrayOf(s)
+	}
 	switch e := row.Elem.(type) {
-	case *syntax.TInt:
-		if e.Idx == nil {
-			return static.SArr2Int
+	case *syntax.TArr:
+		if s, ok := static.RowsOf(c.rowsSort(e)); ok { // rows of rows
+			return s
 		}
-	case *syntax.TNat:
-		if e.Fixed != "" {
-			return static.SArr2Int
-		}
-	case *syntax.TU64, *syntax.TI128:
-		return static.SArr2Int
 	case *syntax.TNamed:
 		if e.Name == "text" && len(e.Args) == 0 && len(e.TypeArgs) == 0 {
 			return static.SArr2Int // the texts' lengths
 		}
-		if _, ok := c.tagElemType(e); ok {
-			return static.SArr2Int
-		}
 	}
-	return static.SArrInt
+	return static.SArrInt // the lengths only
 }
 
 // slotElem tells whether an array of elem has tracked contents, and
@@ -1640,16 +1634,18 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			// g gets the callee's post-state, with its length (rows.go).
 			nv := fs.fresh(describe(arg), p.Post.S)
 			post(nv)
-			if nv.S == static.SArrInt {
-				rp := fs.storeIntoRow(ie, func(row static.Term) static.Term {
-					if isView {
-						fs.outside(view, nv, row, rowLenTerm(row))
-					}
-					return static.Store(nv, static.Int(-1), rowLenTerm(row))
-				}, keep)
-				if rp != nil {
-					todo = append(todo, redo{rp.b, rp.parts, arg.Info().Pos})
+			rp := fs.storeIntoRow(ie, func(row static.Term) static.Term {
+				n, cells := static.RowLen(row), static.RowCells(row)
+				if isView {
+					fs.outside(view, nv, cells, n)
 				}
+				if nv.S.Is2D() && callee.Decl != nil && !fs.c.writesData(callee.Decl, i) {
+					fs.assume(keepLens(nv, cells, n)) // rows of rows
+				}
+				return static.Row(nv, n)
+			}, keep)
+			if rp != nil {
+				todo = append(todo, redo{rp.b, rp.parts, arg.Info().Pos})
 			}
 			continue
 		}

@@ -1,0 +1,15 @@
+// expect: assertion may not hold
+// A callee that replaces a row of a row may change its length.
+fn swap(b: &arr(arr(int), n)) requires n > 0 {
+  free(replace(b, 0, arr_new(1, 1)));
+}
+
+fn f(g: &arr(arr(arr(int)), n))
+  requires n == 2 && len(g[1]) == 2 && len(g[1][0]) == 3
+{
+  swap(g[1]);
+  assert len(g[1]) == 2;
+  assert len(g[1][0]) == 3;
+}
+
+fn main() {}

@@ -98,6 +98,7 @@ func (c *checker) writtenCaptures(e *syntax.ClosureE, free []*freeName, outer *f
 	local := syntax.DeclLocals(&syntax.FnDecl{Params: e.Params, Body: e.Body})
 	out := map[string]bool{}
 	c.assignedIn(e.Body, out)
+	c.rowWritesIn(e.Body, out)
 	walkWrites(e.Body, func(x syntax.Expr) {
 		call, ok := x.(*syntax.CallE)
 		if !ok {

@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+// Contents have entries past every length: the invariant is not known of them.
+type order
+  requires price >= 0
+{
+  id: int,
+  price: int,
+}
+
+fn f(g: &arr(arr(order), n)) {
+  assert forall k, j :: g[k][j].price >= 0;
+}
+
+fn main() {}

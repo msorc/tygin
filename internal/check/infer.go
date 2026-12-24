@@ -457,10 +457,10 @@ func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
 	switch a.Elem.Kind {
 	case syntax.RArr: // a row: its tracked length, and contents when tracked (rows.go)
 		n := fs.fresh("len("+display+")", static.SInt) // named for messages
-		if v.Sort().IsArray() {
-			fs.assume(static.Eq(n, rowLenTerm(v)))
+		if a.Data.Sort().Is2D() {
+			fs.assume(static.Eq(n, static.RowLen(v)))
 			fs.assume(static.Bin(">=", n, static.Int(0)))
-			return TyArr{innerOf(a.Elem), n, v}
+			return TyArr{innerOf(a.Elem), n, static.RowCells(v)}
 		}
 		fs.assume(static.Eq(n, v))
 		fs.assume(static.Bin(">=", n, static.Int(0)))
@@ -1877,7 +1877,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 				fs.wrote = append(fs.wrote, b)
 			} else if ie, ok := s.Arr.(*syntax.IndexE); ok {
 				// g[r][i] = v: the row's new contents go back into g (rows.go)
-				if rp := fs.storeIntoRow(ie, func(row static.Term) static.Term { return static.Store(row, i, v) }, nil); rp != nil {
+				if rp := fs.storeIntoRow(ie, func(row static.Term) static.Term { return static.SetCell(row, i, v) }, nil); rp != nil {
 					fs.reprove(rp.b, rp.before, rp.parts, s.Pos)
 				}
 			}

@@ -77,8 +77,8 @@ func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 			return static.ArrayOf(s), true
 		}
 	case syntax.RArr: // an array of arrays or texts: the rows (rows.go)
-		if c.rows2D(el) {
-			return static.SArr2Int, true // contents and lengths
+		if s, ok := c.rows2D(el); ok {
+			return s, true // contents and lengths
 		}
 		return static.SArrInt, true // the lengths only
 	}
@@ -383,7 +383,7 @@ func (c *checker) typeText(t Ty) string {
 func noContents(idx []static.Term) []static.Term {
 	var out []static.Term
 	for _, x := range idx {
-		if !x.Sort().IsArray() {
+		if !x.Sort().IsArray() && !x.Sort().Is2D() {
 			out = append(out, x)
 		}
 	}

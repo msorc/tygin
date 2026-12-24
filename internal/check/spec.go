@@ -76,7 +76,7 @@ func (s *SpecDef) uf(args []static.Term) static.Term {
 // specSort is the sort of a spec fn's (or lemma's) parameter or result
 // type: int, bool, a float, a real, a simple enum (its tag, an int), an
 // extern struct with a static value, or the contents of an array. Array
-// elements may be any of these but a real; rows hold ints or tags.
+// elements may be any of these but a real, or arrays again.
 func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 	switch t := t.(type) {
 	case *syntax.TInt:
@@ -100,11 +100,10 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 		}
 	case *syntax.TArr:
 		if row, ok := t.Elem.(*syntax.TArr); ok && t.Len == nil && row.Len == nil {
-			// The contents of an array of rows (rows.go): rows of ints or
-			// simple enums, each with its length at -1.
-			if c.specSort(row, what) == static.SArrInt {
-				return static.SArr2Int
+			if s, ok := static.RowsOf(c.specSort(row, what)); ok {
+				return s // the contents of an array of rows (rows.go)
 			}
+			return static.SArrInt // too deep: the lengths
 		}
 		if t.Len == nil {
 			switch e := t.Elem.(type) {
@@ -129,8 +128,7 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 		}
 	}
 	throw(diag.Errorf(t.TPos(), "%s must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents", what).
-		Note("write 'arr(T)' without a length for int, bool, float, f32, a simple enum or such an extern struct").
-		Note("for 'arr(arr(T))', T must be int or a simple enum"))
+		Note("write 'arr(T)' without a length for int, bool, float, f32, a simple enum or such an extern struct, or another 'arr(T)'"))
 	return 0
 }
 

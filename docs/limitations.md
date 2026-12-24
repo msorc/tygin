@@ -152,12 +152,11 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
 - **Contents** are tracked only for int (fixed widths, u64 and i128 too), bool,
   float, f32, simple-enum, scalar-tuple, [extern struct](language/ffi.md#arrays-of-extern-structs)
   and [scalar-record](language/arrays.md#known-fields-of-elements)
-  arrays (and arrays of rows: their lengths, and the contents of int rows). A
+  arrays, and arrays of such arrays. A
   record counts when every field is a scalar, a simple enum or such a record
   without indices, and each index is the value of exactly one field; its
   invariant is not known under a `forall` or of `old(a)[k]`. Reads of str,
-  payload-enum, text and other record arrays are unknown values, and
-  rows of floats, bools or structs are known by their lengths only. In
+  payload-enum, text and other record arrays are unknown values. In
   a lemma or spec fn an `arr(Color)` is an int array with no tag range
   (state it in `requires`).
 - **Views** ([`f(a[i..j])`](language/arrays.md#lending-a-part-aij)) live for
@@ -182,16 +181,18 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   promises needs a check, and a `match a[i]` after `if a[i] == V` needs all
   arms (name the element first: `let e = &a[i];`). A borrowed `match` on
   `a[i]` may not change `a` at all in its arms, even at another index.
-- **Arrays of arrays**: the rows' contents are tracked only for rows of
-  ints, fixed widths, u64s, i128s, simple enums and texts (their lengths); rows
-  of bools, floats, structs, strs, payload enums, records and rows are known by
-  their lengths only (lend such a row to a `&` parameter to work on it),
+- **Arrays of arrays**: the rows' contents are tracked when an array of
+  their elements would be, and for rows of texts (the texts' lengths) and of
+  rows (up to nine arrays deep); rows of strs, payload enums and other
+  records are known by their lengths only (lend such a row to a `&`
+  parameter to work on it),
   and a text's bytes in an `arr(text)` are not tracked. In a generic
   instance (`vec[arr(int)]`) the rows' contents cannot be named in
   contracts, and a non-generic function cannot name `v.data[i][j]` of a
   `vec[arr(int)]` there either (reads at run time are tracked). A loop
   or callee that writes into rows forgets the contents of every row
-  (lengths kept). Spec fns and lemmas take `arr(arr(int))` but not
+  (its length kept, but not the lengths of rows inside it). Spec fns and
+  lemmas take `arr(arr(T))` but not
   slices of it (`g[a..b]`), nor `[i := r]` updates of rows. No rows of
   function values, no `for x in g[i]` (iterate `for j in 0..len(g[i])`),
   `g` itself is not contents in contracts (only `len(g[i])`), and a

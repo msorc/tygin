@@ -261,7 +261,7 @@ func (c *checker) rtApp(callee *Sig, t *static.App) (*syntax.CheckTerm, *big.Int
 		return &syntax.CheckTerm{Op: "ite", Args: args}, b, ""
 	case "/", "%", "div", "mod":
 		return nil, nil, fmt.Sprintf("it divides ('%s'); test the condition with an 'if' before the call", t)
-	case "select", "store", "seg", "const":
+	case "select", "store", "seg", "const", "row", "cells", "rowlen":
 		return nil, nil, fmt.Sprintf("it reads array contents ('%s'), which are not kept at run time", t)
 	}
 	return nil, nil, fmt.Sprintf("'%s' is not a plain expression over the arguments", t)

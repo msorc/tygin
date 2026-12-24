@@ -1,0 +1,13 @@
+// expect: assertion may not hold
+// The same in a loop, three arrays deep.
+fn f(g: &arr(arr(arr(bool)), n))
+  requires n == 2 && len(g[1]) == 2 && len(g[1][0]) == 3
+{
+  for i in 0..2 {
+    free(replace(g[1], i, arr_new(1, true)));
+  }
+  assert len(g[1]) == 2;
+  assert len(g[1][0]) == 3;
+}
+
+fn main() {}

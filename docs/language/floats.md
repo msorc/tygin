@@ -694,8 +694,8 @@ fn third(r: &arr(float, n), a: &arr(float, n), b: &arr(float, n)) -> (s: float)
 Arrays of C structs (`arr(vec3f, n)`) are tracked field by field, in the
 same way: `p[k].x` ([Arrays of extern
 structs](ffi.md#arrays-of-extern-structs)), and `same_value(p[k], q[k])`
-compares whole structs. Rows of floats (`arr(arr(float), n)`) are known
-by their lengths only, and multisets (`perm`) are of ints. `examples/float_arrays.tgn` has a
+compares whole structs. Rows of floats (`arr(arr(float), n)`) are tracked
+too, cell by cell (`g[i][j]`); multisets (`perm`) are of ints. `examples/float_arrays.tgn` has a
 checked input, a largest element, a rotation that keeps NaN, an f32
 integration step and a record of samples.
 

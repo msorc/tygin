@@ -18,17 +18,20 @@ import (
 //
 // An array of rows tracks, as its contents (TyArr.Data), its rows:
 //
-//   - When a row's own contents are an int array (rows of ints, fixed
-//     widths, u64s, simple enums, and rows of texts, whose contents are
-//     the texts' lengths), the contents are two-dimensional (sort
-//     SArr2Int, rows2D): entry i is row i's contents, and its entry -1
-//     holds row i's length (rowLenTerm). So g[i][j] reads D[i][j], a
-//     write g[i][j] = v stores D[i := D[i][j := v]], and every write into
-//     a row is a write of the outer array's contents that keeps every
-//     row's length.
-//   - Otherwise (texts' bytes, rows of bools, floats, records, rows of
-//     rows) only the rows' lengths: entry i is len(a[i]), and a row read
-//     has fresh contents.
+//   - When a row's own contents are tracked (every element that an array
+//     tracks, texts by their lengths, rows again), the contents are
+//     two-dimensional (Sort.Is2D, rows2D): entry i is row i, its cells
+//     with its length (static/rowsort.go: static.Row, RowCells, RowLen).
+//     So g[i][j] reads D[i][j], a write g[i][j] = v stores
+//     D[i := D[i][j := v]], and every write into a row is a write of the
+//     outer array's contents that keeps every row's length.
+//   - Otherwise (texts' bytes, rows of strs, payload enums and records
+//     that are not tracked) only the rows' lengths: entry i is len(a[i]),
+//     and a row read has fresh contents.
+//
+// Rows of rows are the same one level down: a write g[i][j][k] = v is a
+// write of the row g[i][j] in g[i], which is a write of the row g[i] in g
+// (storeIntoRow). The frame below speaks of the outer lengths only.
 //
 // Joins, loop havoc, borrowed parameters (Post), record slots and old(a)
 // carry them as they carry int contents. A write through an element (a
@@ -83,25 +86,25 @@ func (fs *fstate) rowValue(el Elem, n static.Term, display string) TyArr {
 	return TyArr{in, n, data}
 }
 
-// rows2D reports whether the array of rows el tracks its rows' contents
-// as a two-dimensional term: rows whose own contents are an int array
-// (not a text's bytes: those stay untracked, as in arr(text)).
-func (c *checker) rows2D(el Elem) bool {
+// rows2D is the sort of the contents of an array of rows el, if it tracks
+// its rows' contents as a two-dimensional term: rows whose own contents are tracked (not a
+// text's bytes: those stay untracked, as in arr(text)).
+func (c *checker) rows2D(el Elem) (static.Sort, bool) {
 	if !isRow(el) || el == textItem {
-		return false
+		return 0, false
 	}
-	s, ok := c.dataSort(innerOf(el))
-	return ok && s == static.SArrInt
+	cells, ok := c.dataSort(innerOf(el))
+	if !ok {
+		return 0, false
+	}
+	return static.RowsOf(cells)
 }
 
-// rowLenTerm is the length stored with a row's contents: entry -1.
-func rowLenTerm(row static.Term) static.Term { return static.Select(row, static.Int(-1)) }
-
 // rowEntry is what an array of rows stores for the row v: its contents
-// with its length at -1 (an array of rows of ints), else its length.
+// with its length, or its length alone when the contents are untracked.
 func rowEntry(v TyArr) static.Term {
-	if v.Elem.Kind != syntax.RByte && v.Data != nil && v.Data.Sort() == static.SArrInt {
-		return static.Store(v.Data, static.Int(-1), v.Len)
+	if v.Elem.Kind != syntax.RByte && v.Data != nil {
+		return static.Row(v.Data, v.Len)
 	}
 	return v.Len
 }
@@ -126,9 +129,9 @@ func (fs *fstate) stored(a TyArr, vt Ty) static.Term {
 	if t, ok := vt.(TyTup); ok && want.IsStruct() {
 		return fs.tupStructOf(want, t) // tuparr.go
 	}
-	if n := rowLen(vt); n != nil && want == static.SArrInt && a.Data.Sort().Is2D() && elemIdx(vt).Sort() != want {
+	if n := rowLen(vt); n != nil && a.Data.Sort().Is2D() && elemIdx(vt).Sort() != want {
 		v := fs.fresh("", want)
-		fs.assume(static.Eq(rowLenTerm(v), n))
+		fs.assume(static.Eq(static.RowLen(v), n))
 		return v
 	}
 	return fs.storedAs(want, vt)
@@ -149,7 +152,7 @@ func (fs *fstate) storedAs(want static.Sort, vt Ty) static.Term {
 // counterexample rather than a timeout.
 func keepLens(after, before, n static.Term) static.Term {
 	k := &static.Var{ID: boundID(), Display: "k", S: static.SInt}
-	body := static.Eq(rowLenTerm(static.Select(after, k)), rowLenTerm(static.Select(before, k)))
+	body := static.Eq(static.RowLen(static.Select(after, k)), static.RowLen(static.Select(before, k)))
 	if n != nil {
 		body = static.Implies(static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, n)), body)
 	}
@@ -239,6 +242,15 @@ func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static
 		fs.wrote = append(fs.wrote, b)
 	}
 	switch x := ie.Arr.(type) {
+	case *syntax.IndexE:
+		// An element of a row (g[r][i], or a row of a row): the row
+		// changes, and goes back into its own array.
+		return fs.storeIntoRow(x, func(row static.Term) static.Term {
+			if !writtenInside(static.CellsOf(row.Sort())) {
+				return row
+			}
+			return static.SetCell(row, i, f(static.Select(static.RowCells(row), i)))
+		}, keep)
 	case *syntax.VarE:
 		if b := fs.lookupBinding(x.Name); b != nil {
 			inVar(b)
@@ -305,7 +317,7 @@ func (fs *fstate) rowWrite(e syntax.Expr) {
 // tracked (or not here) used as contents in a static expression.
 func rowsStatic(pos diag.Pos, name string) *diag.Error {
 	return diag.Errorf(pos, "'%s' is an array of arrays whose rows' contents are not tracked here; in a static expression write len(%s[i]) for a row's length", name, name).
-		Note("rows of ints, fixed widths, simple enums and rows of texts (their lengths) are contents outside generic instances; other rows are known by their lengths (and len(%s) for the number of rows)", name)
+		Note("texts, rows of strs, payload enums and records with such fields are known by their lengths (and len(%s) for the number of rows), and so are all rows in a generic instance", name)
 }
 
 // noRows throws rowsStatic when s is an array of rows whose contents
@@ -327,8 +339,8 @@ func gridSym(el Elem, data static.Term, inst bool) (rows, grid bool) {
 	return
 }
 
-// rowLenStatic converts len(a[i]), len(p.rows[i]) and len(old(a)[i])
-// for an array of arrays: the length tracked for row i.
+// rowLenStatic converts len(a[i]), len(p.rows[i]), len(old(a)[i]) and
+// len(a[i][j]) for an array of arrays: the length tracked for row i.
 func rowLenStatic(e syntax.Expr, look lookupFn, implicit implicitFn) (static.Term, bool) {
 	ie, ok := e.(*syntax.IndexE)
 	if !ok {
@@ -340,6 +352,10 @@ func rowLenStatic(e syntax.Expr, look lookupFn, implicit implicitFn) (static.Ter
 		s, ok = look(x.Name)
 	case *syntax.FieldE:
 		s, ok = convField(x, look, false)
+	case *syntax.IndexE: // a row of a row
+		if s, ok = rowsOfRow(x, look, implicit); !ok {
+			return nil, false
+		}
 	case *syntax.CallE:
 		if x.Name != "old" || len(x.Args) != 1 {
 			return nil, false
@@ -358,9 +374,28 @@ func rowLenStatic(e syntax.Expr, look lookupFn, implicit implicitFn) (static.Ter
 	i := conv(ie.Idx, look, implicit)
 	wantSort(ie.Idx, i, static.SInt)
 	if s.arrData.Sort().Is2D() {
-		return rowLenTerm(static.Select(s.arrData, i)), true
+		return static.RowLen(static.Select(s.arrData, i)), true
 	}
 	return static.Select(s.arrData, i), true
+}
+
+// rowsOfRow is the sym of a[i] where that is itself an array of rows with
+// tracked contents: ok is false for any other element.
+func rowsOfRow(e *syntax.IndexE, look lookupFn, implicit implicitFn) (sym, bool) {
+	root := syntax.Expr(e)
+	for ie, ok := root.(*syntax.IndexE); ok; ie, ok = root.(*syntax.IndexE) {
+		root = ie.Arr
+	}
+	if v, ok := root.(*syntax.VarE); ok {
+		if s, found := look(v.Name); !found || s.rows && !s.grid || s.arrData == nil {
+			return sym{}, false // the caller has the error for it
+		}
+	}
+	arr := conv(e.Arr, look, implicit)
+	if !arr.Sort().Is2D() || !static.CellsOf(arr.Sort()).Is2D() {
+		return sym{}, false
+	}
+	return dataSym(convElem(e, look, implicit)), true
 }
 
 // deepPlace reports whether the place e goes through an element of an
@@ -391,8 +426,8 @@ func (fs *fstate) replaceInRow(ie *syntax.IndexE, a TyArr, i static.Term, vt Ty,
 	if a.Data != nil && !hasErr(vt) {
 		x := fs.stored(a, vt)
 		rp := fs.storeIntoRow(ie, func(row static.Term) static.Term {
-			old = fs.readElem(TyArr{a.Elem, a.Len, row}, i, display)
-			return static.Store(row, i, x)
+			old = fs.readElem(TyArr{a.Elem, a.Len, static.RowCells(row)}, i, display)
+			return static.SetCell(row, i, x)
 		}, nil)
 		if rp != nil {
 			fs.reprove(rp.b, rp.before, rp.parts, pos)
@@ -405,9 +440,9 @@ func (fs *fstate) replaceInRow(ie *syntax.IndexE, a TyArr, i static.Term, vt Ty,
 }
 
 // rowWritesIn collects the roots written inside e through an element
-// (deep places, which assignedIn leaves out): a[r][i] = v, p.rows[r][i]
-// = v, replace(a[r], i, v), and a[r], or a itself, passed to a function
-// that may write it. For a two-dimensional array that changes the rows'
+// (deep places, which assignedIn leaves out): a[r][i] = v, a[i].x = v,
+// p.rows[r][i] = v, replace(a[r], i, v), and a[r], or a itself, passed to
+// a function that may write it. For a two-dimensional array that changes the rows'
 // contents but not their lengths (havocRows).
 func (c *checker) rowWritesIn(e syntax.Expr, out map[string]bool) {
 	mark := func(x syntax.Expr) {
@@ -419,8 +454,11 @@ func (c *checker) rowWritesIn(e syntax.Expr, out map[string]bool) {
 		switch x := x.(type) {
 		case *syntax.BlockE:
 			for _, s := range x.Stmts {
-				if a, ok := s.(*syntax.AssignIdxS); ok {
-					mark(a.Arr)
+				switch s := s.(type) {
+				case *syntax.AssignIdxS:
+					mark(s.Arr)
+				case *syntax.AssignFieldS:
+					mark(s.Place)
 				}
 			}
 		case *syntax.CallE:

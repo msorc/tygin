@@ -447,6 +447,73 @@ fn swap_row(g: &arr(arr(int), n), k: int, v: int) {
   }
 }
 
+fn brows(v: int) -> (g: arr(arr(bool), 2))
+  ensures len(g[0]) == 2 && len(g[1]) == 2 && g[0][0] == (v == 1)
+{
+  var g = arr_empty[T = arr(bool)](2);
+  g = arr_push(g, arr_new(2, v == 1));
+  g = arr_push(g, arr_new(2, v == 1));
+  g
+}
+
+// It says only what it does to the first cell.
+fn bset(r: &arr(bool, n), on: bool)
+  ensures n > 0 ==> r[0] == on
+{
+  for i in 0..n invariant i > 0 ==> r[0] == on {
+    r[i] = on;
+  }
+}
+
+fn bwrite(g: &arr(arr(bool), n), on: bool) {
+  if n > 0 {
+    if len(g[0]) > 0 {
+      g[0][0] = on;
+    }
+  }
+}
+
+fn orows(v: int) -> (g: arr(arr(ord), 2))
+  ensures len(g[0]) == 2 && len(g[1]) == 2 && g[0][0].id == v
+{
+  var g = arr_empty[T = arr(ord)](2);
+  g = arr_push(g, ords(v));
+  g = arr_push(g, ords(1));
+  g
+}
+
+fn orowid(g: &arr(arr(ord), n), v: int) {
+  for i in 0..n {
+    if len(g[i]) > 0 {
+      g[i][0].id = v;
+    }
+  }
+}
+
+fn cube(v: int) -> (c: arr(arr(arr(int)), 1))
+  ensures len(c[0]) == 2 && len(c[0][0]) == 2 && len(c[0][1]) == 2 && c[0][0][0] == v
+{
+  arr_push(arr_empty[T = arr(arr(int))](1), rows(v))
+}
+
+fn cubew(c: &arr(arr(arr(int)), n), v: int) {
+  if n > 0 {
+    if len(c[0]) > 0 {
+      if len(c[0][0]) > 0 {
+        c[0][0][0] = v;
+      }
+    }
+  }
+}
+
+fn cubeswap(c: &arr(arr(arr(int)), n), v: int) {
+  if n > 0 {
+    if len(c[0]) > 0 {
+      free(replace(c[0], 0, arr_new(3, v)));
+    }
+  }
+}
+
 fn show_orec(o: &option[rec]) {
   match o {
     None => print("None"),

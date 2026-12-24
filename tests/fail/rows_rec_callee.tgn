@@ -1,0 +1,20 @@
+// expect: assertion may not hold
+// A callee writes a record in a row of the array it borrows.
+type order
+  requires price >= 0
+{
+  id: int,
+  price: int,
+}
+
+fn clear(g: &arr(arr(order), n)) requires n > 0 && len(g[0]) == 2 {
+  g[0][1].price = 0;
+}
+
+fn f(g: &arr(arr(order), n)) requires n > 0 && len(g[0]) == 2 {
+  g[0][1].price = 5;
+  clear(g);
+  assert g[0][1].price == 5;
+}
+
+fn main() {}

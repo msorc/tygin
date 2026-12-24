@@ -1,0 +1,17 @@
+// expect: assertion may not hold
+// A write into a record in a row changes what was known of it before.
+type order
+  requires price >= 0
+{
+  id: int,
+  price: int,
+}
+
+fn f(g: &arr(arr(order), n))
+  requires n > 0 && len(g[0]) == 2 && g[0][1].price == 3
+{
+  g[0][1].price = 5;
+  assert g[0][1].price == 3;
+}
+
+fn main() {}

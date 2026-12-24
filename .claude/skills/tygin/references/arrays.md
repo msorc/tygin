@@ -28,15 +28,18 @@
   length, `f(g[i])` lends a row to a `&arr(int, m)` param, `replace(g, i,
   r)` swaps a row, `free(g)` frees all. Every row's length is tracked
   (state it as `forall i :: 0 <= i && i < n ==> len(g[i]) == w`; writes
-  into rows keep it), and so are the contents of rows of ints, fixed
-  widths, simple enums and texts (their lengths): `g[i][j] = v` then
+  into rows keep it), and so are the contents of rows whose elements a
+  plain array tracks (ints, bools, floats, simple enums, tuples, extern
+  structs, records of scalars), of rows of texts (their lengths) and of rows
+  of rows: `g[i][j] = v` then
   `g[i][j] == v`, `ensures forall i, j :: 0 <= i && i < h && 0 <= j && j
   < w ==> g[i][j] == 0`, `old(g)[i][j]`, `spec fn rect(g: arr(arr(int)),
   h: int, w: int) -> bool`. Like a plain array, a loop or a callee that
   writes into rows forgets their contents (not lengths) except what its
   invariant or `ensures` states; `f(g[i])` changes only row `i`. Rows of
-  bools, floats, records and rows are unknown at each read (lend the row
-  to a `&` param). `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
+  strs, payload enums and other records are unknown at each read (lend the
+  row to a `&` param). In `arr(arr(arr(T)))` a loop that writes keeps only the
+  outer lengths: put `len(g[i][j])` in its invariant. `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
 
 - Tuples: `-> (a: int, b: int)`, `let (a, b) = f();`, parameters
   `fn span(r: (int(lo), int(hi))) -> int(hi - lo)` (unbound names in the

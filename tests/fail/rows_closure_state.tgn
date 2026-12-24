@@ -1,0 +1,16 @@
+// expect: assertion may not hold
+// A closure that writes into the rows it keeps finds them changed at its next call.
+fn main() {
+  var g = arr_empty[T = arr(bool)](1);
+  g = arr_push(g, arr_new(1, false));
+  let k: own fn() -> int = || -> int {
+    if len(g[0]) > 0 {
+      assert !g[0][0];
+      g[0][0] = true;
+    }
+    1
+  };
+  println(k());
+  println(k());
+  free(k);
+}

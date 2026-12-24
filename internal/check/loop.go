@@ -258,8 +258,8 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 						out[v.Name] = true // a write into a row changes nothing tracked (rows.go)
 					}
 				case *syntax.AssignFieldS:
-					if v := rootVar(s.Place); v != nil {
-						out[v.Name] = true
+					if v := rootVar(s.Place); v != nil && !deepPlace(s.Place) {
+						out[v.Name] = true // 'a[i].x = v' changes no length (rowWritesIn)
 					}
 				}
 			}
@@ -392,7 +392,7 @@ func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 								mark(v.Name)
 							}
 						}
-						if a, ok := s.(*syntax.AssignFieldS); ok {
+						if a, ok := s.(*syntax.AssignFieldS); ok && !deep(a.Place) {
 							if v := rootVar(a.Place); v != nil {
 								mark(v.Name) // a[i].price = v, r.id = v
 							}

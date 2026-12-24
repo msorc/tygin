@@ -1,0 +1,20 @@
+// expect: assertion may not hold
+// A callee that writes a struct in a row may write every field it says nothing of.
+extern struct pt {
+  x: float,
+  y: float,
+}
+
+fn bump(p: &pt) ensures p.x == 7.0 {
+  p.x = 7.0;
+  p.y = 1.0;
+}
+
+fn f(g: &arr(arr(pt), n)) requires n > 0 && len(g[0]) == 2 {
+  g[0][1].y = 3.0;
+  bump(g[0][1]);
+  assert g[0][1].x == 7.0;
+  assert g[0][1].y == 3.0;
+}
+
+fn main() {}

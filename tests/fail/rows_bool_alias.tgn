@@ -1,0 +1,11 @@
+// expect: assertion may not hold
+// i and j may be the same row: the second write may undo the first.
+fn f(g: &arr(arr(bool), n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n && len(g[i]) > 0 && len(g[j]) > 0
+{
+  g[i][0] = true;
+  g[j][0] = false;
+  assert g[i][0];
+}
+
+fn main() {}

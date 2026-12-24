@@ -654,20 +654,16 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 	reals := false // the query speaks of exact values (real.go)
 	ws := map[*fwidth]*floatUses{width64: newFloatUses(), width32: newFloatUses()}
 	note := func(s Sort) {
-		switch s {
-		case SFloat, SArrFloat:
-			uses = true
-		case SF32, SArrF32:
-			uses, uses32 = true, true
-		case SReal:
-			reals = true
-		}
-		if s.IsStruct() || s.IsStructArray() { // struct.go
-			for _, f := range s.StructFields() {
-				uses = uses || IsFloatSort(f.Sort)
-				uses32 = uses32 || f.Sort == SF32
+		s.under(func(s Sort) { // the fields of structs and the cells of rows too
+			switch s {
+			case SFloat, SArrFloat:
+				uses = true
+			case SF32, SArrF32:
+				uses, uses32 = true, true
+			case SReal:
+				reals = true
 			}
-		}
+		})
 	}
 	// A variable that stands for a bound one is any TgF, like the bound one:
 	// the solver's own instances of an 'exists' are, so a fact that holds
