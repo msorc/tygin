@@ -359,37 +359,53 @@ func keepElems(now, was, n static.Term, q string, hits []elemHit) static.Term {
 
 // elemFacts are the keepElems of the arrays in a value that was was and is now.
 func (fs *fstate) elemFacts(was, now Ty, hits []elemHit) (out []static.Term) {
+	fs.elemSlots(was, now, hits, func(is, _ static.Term, facts func(static.Term) []static.Term) {
+		out = append(out, facts(is)...)
+	})
+	return out
+}
+
+// elemSlots calls f for each array in such a value with its contents now and
+// what is known of contents in their place.
+func (fs *fstate) elemSlots(was, now Ty, hits []elemHit, f func(is, was static.Term, facts func(static.Term) []static.Term)) {
 	if len(hits) == 0 {
-		return nil
+		return
 	}
-	add := func(t static.Term) {
-		if t != nil {
-			out = append(out, t)
-		}
+	slot := func(is, was, n static.Term, q string) {
+		f(is, was, func(is static.Term) []static.Term {
+			if t := keepElems(is, was, n, q, hits); t != nil {
+				return []static.Term{t}
+			}
+			return nil
+		})
 	}
 	switch is := now.(type) {
 	case TyArr:
 		if was, ok := was.(TyArr); ok {
-			add(keepElems(is.Data, was.Data, is.Len, "", hits))
+			slot(is.Data, was.Data, is.Len, "")
 		}
 	case TyRec:
 		was, ok := was.(TyRec)
 		if !ok || was.Name != is.Name {
-			return nil
+			return
 		}
 		def := fs.c.recs.at(is.Name)
 		for _, q := range def.Paths {
 			j := def.Slots[q]
-			add(keepElems(is.Idx[j], was.Idx[j], fs.c.slotLen(def, is.Idx, strings.Split(q, ".")), q, hits))
+			slot(is.Idx[j], was.Idx[j], fs.c.slotLen(def, is.Idx, strings.Split(q, ".")), q)
 		}
 	}
-	return out
 }
 
 // elemsKept proves, where the code that writes ends, what elemFacts tells the
 // code around it.
 func (fs *fstate) elemsKept(b *binding, was, now Ty, hits []elemHit, pos diag.Pos, msg, note string) {
-	if ts := fs.elemFacts(was, now, hits); len(ts) > 0 {
-		fs.prove(static.And(ts...), pos, strings.Replace(msg, "%s", b.name, 1), note)
+	defer func(mark int) { fs.hyps = fs.hyps[:mark] }(len(fs.hyps)) // keptGoal's
+	var goal []static.Term
+	fs.elemSlots(was, now, hits, func(is, was static.Term, facts func(static.Term) []static.Term) {
+		goal = append(goal, fs.keptGoal(is, was, facts)...)
+	})
+	if len(goal) > 0 {
+		fs.prove(static.And(goal...), pos, strings.Replace(msg, "%s", b.name, 1), note)
 	}
 }

@@ -841,8 +841,12 @@ With any other index (`g[i + 1]`, `g[order[i]]`, a `var` that moves) every row
 may have changed: say in the invariant what has not. Arrays of records are the
 same, `a[i].w = 0` leaves the elements that `i` has not come to. An array of
 plain values (`arr(int)`) is not: a loop that writes it keeps what its
-invariant says. Where rows hold rows, a loop forgets the inner lengths of the
-rows that it writes: state `len(g[i][j])` too.
+invariant says.
+
+Of the rows that are written, the lengths are kept, at every depth that the
+writes go through: `q[i][j][k] = v` keeps `len(q[i])` and `len(q[i][j])`,
+`replace(q[i], j, r)` only `len(q[i])`. Of records in rows the other fields
+are: `g[i][j].w = 0` keeps each `g[i][j].id`.
 
 ### Rows of linear values
 

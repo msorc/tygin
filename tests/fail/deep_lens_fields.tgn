@@ -1,0 +1,18 @@
+// expect: cannot prove: g[1][1].w == 6
+// Of records in rows a loop keeps the fields that it does not write.
+type rec {
+  id: int,
+  w: int,
+}
+
+fn f(g: &arr(arr(rec), n))
+  requires n == 2 && len(g[1]) == 2 && g[1][1].id == 5 && g[1][1].w == 6
+{
+  for i in 0..n {
+    for j in 0..len(g[i]) {
+      g[i][j].w = 0;
+    }
+  }
+  assert g[1][1].id == 5;
+  assert g[1][1].w == 6;
+}

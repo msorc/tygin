@@ -198,8 +198,9 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   from the syntax which ones it writes: `g[i][j] = v` with `i` the counter
   of the `for`, a parameter that the function does not change, or an index
   that the loop does not (and sums of them with literals, but not `g[i +
-  1]` of the counter). Of the rows written it keeps the length, but not the
-  lengths of rows inside them. In an `arr(int)` a loop keeps no element
+  1]` of the counter). Rows in a field of an array's records lose their
+  lengths when their cells are written (`len(a[k].g[j])` after `a[i].g[j][c]
+  = v`): state them. In an `arr(int)` a loop keeps no element
   without an invariant. Spec fns and
   lemmas take `arr(arr(T))` but not
   slices of it (`g[a..b]`). No rows of

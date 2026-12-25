@@ -256,10 +256,21 @@ func (c *checker) paramPaths(d *syntax.FnDecl, i int) []string {
 // values in the fields written. It is one fact per element, not one per
 // field. ok is false when nothing is kept.
 func (c *checker) keepFields(after, before, n static.Term, in []string) (static.Term, bool) {
-	s := static.ElemOf(after.Sort())
-	may := c.changedFields(s, in)
 	k := &static.Var{ID: boundID(), Display: "k", S: static.SInt}
-	now, was := static.Select(after, k), static.Select(before, k)
+	body, ok := c.sameFields(static.Select(after, k), static.Select(before, k), in)
+	if !ok {
+		return nil, false
+	}
+	if n != nil {
+		body = static.Implies(static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, n)), body)
+	}
+	return &static.Quant{All: true, Vars: []*static.Var{k}, Body: body}, true
+}
+
+// sameFields is keepFields for one struct, was before and now after.
+func (c *checker) sameFields(now, was static.Term, in []string) (static.Term, bool) {
+	s := now.Sort()
+	may := c.changedFields(s, in)
 	fields := make([]static.Term, len(may))
 	kept := false
 	for i := range may {
@@ -273,11 +284,60 @@ func (c *checker) keepFields(after, before, n static.Term, in []string) (static.
 	if !kept {
 		return nil, false
 	}
-	body := static.Eq(now, static.Struct(s, fields))
-	if n != nil {
-		body = static.Implies(static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, n)), body)
+	return static.Eq(now, static.Struct(s, fields)), true
+}
+
+// keepInner is keepLens one level down and more: what holds of the elements of
+// the rows of after, before in place of them, when the writes inside the rows
+// went only to the paths in. Where each of them goes through an element of a
+// row, 'g[i][j][k] = v', the lengths len(g[i][j]) are as before, and so on for
+// rows in those; of structs in rows, 'g[i][j].x = v', the other fields.
+func (c *checker) keepInner(after, before, n static.Term, in []string) (out []static.Term) {
+	now, was := after, before
+	var vars []*static.Var
+	var guard []static.Term
+	enter := func(n static.Term) {
+		v := &static.Var{ID: boundID(), Display: string(rune('i' + len(vars))), S: static.SInt}
+		vars = append(vars, v)
+		if n != nil {
+			guard = append(guard, static.Bin("<=", static.Int(0), v), static.Bin("<", v, n))
+		}
+		now, was = static.Select(now, v), static.Select(was, v)
 	}
-	return &static.Quant{All: true, Vars: []*static.Var{k}, Body: body}, true
+	enter(n)
+	for {
+		rest := make([]string, 0, len(in))
+		for _, p := range in {
+			p, isElem := strings.CutPrefix(p, inElem)
+			if !isElem {
+				return out // a row gets other elements
+			}
+			rest = append(rest, strings.TrimPrefix(p, "."))
+		}
+		in = rest
+		size := static.RowLen(was)
+		now, was = static.RowCells(now), static.RowCells(was)
+		s := now.Sort()
+		enter(size)
+		var same static.Term
+		switch {
+		case s.Is2D():
+			same = static.Eq(static.RowLen(now), static.RowLen(was))
+		case s.IsStructArray():
+			t, ok := c.sameFields(now, was, in)
+			if !ok {
+				return out
+			}
+			same = t
+		default:
+			same = static.Eq(now, was) // the cells are the lengths of the elements
+		}
+		out = append(out, &static.Quant{All: true, Vars: slices.Clone(vars), Body: static.Implies(static.And(slices.Clone(guard)...), same),
+			Triggers: [][]static.Term{{now}}})
+		if !s.Is2D() {
+			return out
+		}
+	}
 }
 
 // changedFields tells which fields of a value of the struct sort s writes in
@@ -324,6 +384,7 @@ func (fs *fstate) keepWritten(after, before, n static.Term, callee *Sig, i int, 
 	if callee.Decl == nil || before == nil || after.Sort() != before.Sort() {
 		return
 	}
+	fs.followTerm(after, before)
 	if m != nil {
 		if t := keepElems(after, before, n, q, fs.c.callHits(callee, i, m)); t != nil {
 			fs.assume(t)
@@ -331,39 +392,50 @@ func (fs *fstate) keepWritten(after, before, n static.Term, callee *Sig, i int, 
 	}
 	switch s := after.Sort(); {
 	case s.Is2D():
-		if !fs.c.writesData(callee.Decl, i) {
-			fs.assume(keepLens(after, before, n))
+		if _, inside := elemPaths(fs.c.paramPaths(callee.Decl, i), q); inside || !fs.c.writesData(callee.Decl, i) {
+			fs.assume(keepLens(after, before, n)) // 'replace(g[i], j, v)' keeps len(g[i]) too
 		}
+		fallthrough
 	case s.IsStructArray():
 		fs.keepPaths(after, before, n, fs.c.paramPaths(callee.Decl, i), q)
 	}
 }
 
-// keepPaths assumes keepFields for the array at path q, of which code
-// writes the paths ps.
+// keepPaths assumes pathFacts for the array at path q.
 func (fs *fstate) keepPaths(after, before, n static.Term, ps []string, q string) {
-	if in, ok := elemPaths(ps, q); ok {
-		if t, ok := fs.c.keepFields(after, before, n, in); ok {
-			fs.assume(t)
-		}
+	for _, t := range fs.c.pathFacts(after, before, n, ps, q) {
+		fs.assume(t)
 	}
 }
 
-// fieldsKept proves what keepPaths assumes elsewhere of the arrays of structs
+// pathFacts is what code that writes the paths ps keeps of the elements of
+// the array of n structs or rows at path q: keepFields or keepInner.
+func (c *checker) pathFacts(after, before, n static.Term, ps []string, q string) []static.Term {
+	in, ok := elemPaths(ps, q)
+	if !ok {
+		return nil
+	}
+	if after.Sort().Is2D() {
+		return c.keepInner(after, before, n, in)
+	}
+	if t, ok := c.keepFields(after, before, n, in); ok {
+		return []static.Term{t}
+	}
+	return nil
+}
+
+// fieldsKept proves what keepPaths assumes elsewhere of the arrays of structs and rows
 // in b, where a loop body or a function that writes the paths ps of it ends:
 // now against before. start is what b was where the code began, equal to now
 // if nothing was written.
 func (fs *fstate) fieldsKept(b *binding, before, start, now Ty, ps []string, pos diag.Pos, msg, note string) {
+	defer func(mark int) { fs.hyps = fs.hyps[:mark] }(len(fs.hyps)) // keptGoal's
 	var kept []static.Term
 	check := func(was, head, is, n static.Term, q string) {
-		if was == nil || head == nil || is == nil || !is.Sort().IsStructArray() || was.Sort() != is.Sort() || is.SMT() == head.SMT() {
+		if was == nil || head == nil || is == nil || !writtenInside(is.Sort()) || was.Sort() != is.Sort() || is.SMT() == head.SMT() {
 			return
 		}
-		if in, ok := elemPaths(ps, q); ok {
-			if t, ok := fs.c.keepFields(is, was, n, in); ok {
-				kept = append(kept, t)
-			}
-		}
+		kept = append(kept, fs.keptGoal(is, was, func(is static.Term) []static.Term { return fs.c.pathFacts(is, was, n, ps, q) })...)
 	}
 	switch is := now.(type) {
 	case TyArr:

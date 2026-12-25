@@ -1,0 +1,28 @@
+// expect: cannot prove: len(q[0][0]) == 3
+// A caller keeps the inner lengths of a callee that writes cells, not of one
+// that replaces a row inside a row.
+fn cells(q: &arr(arr(arr(int)), n)) {
+  for i in 0..n {
+    for j in 0..len(q[i]) {
+      for k in 0..len(q[i][j]) {
+        q[i][j][k] = 0;
+      }
+    }
+  }
+}
+
+fn renew(q: &arr(arr(arr(int)), n))
+  requires n > 0 && len(q[0]) > 0
+{
+  free(replace(q[0], 0, arr_new(1, 1)));
+}
+
+fn f(q: &arr(arr(arr(int)), n))
+  requires n > 0 && len(q[0]) == 1 && len(q[0][0]) == 3
+{
+  cells(q);
+  assert len(q[0][0]) == 3;
+  renew(q);
+  assert len(q[0]) == 1;
+  assert len(q[0][0]) == 3;
+}

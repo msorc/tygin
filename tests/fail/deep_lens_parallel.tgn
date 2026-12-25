@@ -1,0 +1,21 @@
+// expect: cannot prove: len(q[1][0]) == 3
+// In a parallel loop too.
+fn f(q: &arr(arr(arr(int)), n))
+  requires n == 2 && len(q[1]) == 1 && len(q[1][0]) == 3
+{
+  parallel for i in 0..n owns q[i] {
+    for j in 0..len(q[i]) {
+      for k in 0..len(q[i][j]) {
+        q[i][j][k] = 0;
+      }
+    }
+  }
+  assert len(q[1][0]) == 3;
+  parallel for i in 0..n owns q[i] {
+    if len(q[i]) > 0 {
+      free(replace(q[i], 0, arr_new(1, 1)));
+    }
+  }
+  assert len(q[1]) == 1;
+  assert len(q[1][0]) == 3;
+}

@@ -471,8 +471,12 @@ func (fs *fstate) havocKeep(b *binding, reassigned bool, ws *slotWrites) {
 			}
 			v := fs.fresh(b.name+"."+slotShown(def, q), idx[j].Sort())
 			v.Names = def.Params[j].Names
-			if !reassigned && ws != nil && v.S.IsStructArray() {
-				fs.keepPaths(v, idx[j], fs.c.slotLen(def, r.Idx, strings.Split(q, ".")), ws.paths[b.name], q)
+			if !reassigned && ws != nil && writtenInside(v.S) {
+				n := fs.c.slotLen(def, r.Idx, strings.Split(q, "."))
+				if _, inside := elemPaths(ws.paths[b.name], q); inside && v.S.Is2D() {
+					fs.assume(keepLens(v, idx[j], n))
+				}
+				fs.keepPaths(v, idx[j], n, ws.paths[b.name], q)
 			}
 			idx[j] = v
 		}
@@ -761,8 +765,8 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 	rw := map[string]bool{}
 	fs.c.rowWritesIn(body, rw)
 	fs.fnValueWritesIn(body, names, rw)
-	sw := fs.slotWritesIn(body)
-	entryTy := map[*binding]Ty{} // what each var was before the loop
+	sw := fs.slotWritesIn(test, body) // a '?' in the test may run a 'defer' that writes
+	entryTy := map[*binding]Ty{}      // what each var was before the loop
 	for _, b := range fs.mutables() {
 		entryTy[b] = b.ty
 		if t, isTup := b.ty.(TyTup); isTup && names[b.name] && !re[b.name] {
@@ -792,6 +796,7 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 	hits := fs.loopHits(test, body, names, name, passed) // the elements written: the others are kept (keptelems.go)
 	for _, b := range fs.mutables() {
 		if !re[b.name] {
+			fs.follow(b.ty, entryTy[b])
 			for _, t := range fs.elemFacts(entryTy[b], b.ty, hits[b.name]) {
 				fs.assume(t)
 			}

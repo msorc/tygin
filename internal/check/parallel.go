@@ -536,7 +536,8 @@ func (fs *fstate) havocPart(p *ownedPart, sw *slotWrites) {
 		fs.c.markElems(v, t.Elem)
 		if v.S.Is2D() && !p.resized {
 			fs.assume(keepLens(v, t.Data, t.Len))
-		} else if v.S.IsStructArray() {
+		}
+		if writtenInside(v.S) {
 			fs.keepPaths(v, t.Data, t.Len, sw.paths[p.b.name], "")
 		}
 		t.Data = v
@@ -549,9 +550,11 @@ func (fs *fstate) havocPart(p *ownedPart, sw *slotWrites) {
 		}
 		v := fs.fresh(p.b.name+"."+p.path, t.Idx[j].Sort())
 		v.Names = def.Params[j].Names
-		if n := fs.c.slotLen(def, t.Idx, strings.Split(p.path, ".")); v.S.Is2D() && !p.resized {
+		n := fs.c.slotLen(def, t.Idx, strings.Split(p.path, "."))
+		if v.S.Is2D() && !p.resized {
 			fs.assume(keepLens(v, t.Idx[j], n))
-		} else if v.S.IsStructArray() {
+		}
+		if writtenInside(v.S) {
 			fs.keepPaths(v, t.Idx[j], n, sw.paths[p.b.name], p.path)
 		}
 		idx := append([]static.Term(nil), t.Idx...)

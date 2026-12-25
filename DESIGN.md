@@ -474,8 +474,11 @@ A separate term for the lengths would have needed no datatype, but
 plumbing of its own everywhere contents go, which is what the single term
 avoids. Rows of rows need nothing more: a write into `g[i][j]` is a write
 of the row `g[i]`, one level at a time (`storeIntoRow`). The frame that
-keeps lengths speaks of the outer rows only, so a loop that writes three
-deep must state the inner lengths. The rows that it does not write are kept
+keeps lengths has one fact per level that every write goes through
+(`keepInner`): the write paths of `fieldpaths.go` hold a step `[]` for each
+index, so `q[i][j][k] = v`, at `[].[]`, leaves `len(q[i])` and `len(q[i][j])`,
+and `replace(q[i], j, r)`, at `[]`, the first only. Below the last row the
+same walk keeps the fields of structs that are not written. The rows that it does not write are kept
 whole ("Which elements a loop or a call changes", below).
 
 The solver handles the nested sort well. Measured before the
@@ -2891,6 +2894,15 @@ callers an index is a parameter that the body never rebinds, or a literal;
 summaries go through calls to a fixed point like the paths. Any other index
 gives no fact at all, never a wrong one, and `elemsKept` proves the fact at the
 end of the iteration and of the function, as `fieldsKept` does.
+
+These proofs are the checker's own, so one that runs out of time is an error
+that nobody can fix. Eight `if`s in a row that write the array did that: the
+solver tried each way through all of them. So from three joins on the proof
+goes one join at a time (`keptGoal`, `check/kept.go`): the checker remembers
+which contents came from which, proves the fact for the contents after the
+first `if`, assumes it for those after the second, and so on. A join inside a
+branch is proved under the conditions of the branches around it. Thirty `if`s
+take seconds.
 
 The trigger is the new array's element: a proof asks about the array as it is
 now, and the solver's own choice, which also took the old one, made

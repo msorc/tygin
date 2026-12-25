@@ -597,9 +597,12 @@ type fstate struct {
 	sig       *Sig
 	vars      []*static.Var
 	hyps      []static.Term
-	scope     *scope
-	ghost     bool
-	consumed  map[*binding]diag.Pos
+	// follows says which contents a loop or a call that wrote some, now the
+	// variable of this ID, found there (kept.go).
+	follows  map[string]static.Term
+	scope    *scope
+	ghost    bool
+	consumed map[*binding]diag.Pos
 	// operandAssigns: whether an operand in the body assigns a var (held.go):
 	// 0 not looked yet, 1 no, 2 yes.
 	operandAssigns int

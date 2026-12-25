@@ -1,0 +1,21 @@
+// expect: cannot prove: len(q[1][0][0]) == 4
+// 'replace(q[i][j], ..)' keeps the lengths down to len(q[i][j]), no further.
+fn swap(p: &arr(arr(int), n))
+  requires n > 0
+{
+  free(replace(p, 0, arr_new(1, 1)));
+}
+
+fn f(q: &arr(arr(arr(arr(int))), n))
+  requires n == 2 && len(q[1]) == 1 && len(q[1][0]) == 2 && len(q[1][0][0]) == 4
+{
+  for i in 0..n {
+    for j in 0..len(q[i]) {
+      if len(q[i][j]) > 0 {
+        swap(q[i][j]);
+      }
+    }
+  }
+  assert len(q[1]) == 1 && len(q[1][0]) == 2;
+  assert len(q[1][0][0]) == 4;
+}

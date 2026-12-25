@@ -30,7 +30,8 @@ import (
 //
 // Rows of rows are the same one level down: a write g[i][j][k] = v is a
 // write of the row g[i][j] in g[i], which is a write of the row g[i] in g
-// (storeIntoRow). The frame below speaks of the outer lengths only.
+// (storeIntoRow). The frame below speaks of the outer lengths; keepInner (fieldpaths.go)
+// of those further in.
 //
 // Joins, loop havoc, borrowed parameters (Post), record slots and old(a)
 // carry them as they carry int contents. A write through an element (a
@@ -604,9 +605,8 @@ func (fs *fstate) havocRows(b *binding, ws *slotWrites) {
 		v := fs.fresh(b.name, t.Data.Sort())
 		if v.S.Is2D() {
 			fs.assume(keepLens(v, t.Data, t.Len))
-		} else {
-			fs.keepPaths(v, t.Data, t.Len, paths, "")
 		}
+		fs.keepPaths(v, t.Data, t.Len, paths, "")
 		t.Data = v
 		b.ty = t
 	case TyTup:
@@ -630,11 +630,11 @@ func (fs *fstate) havocRows(b *binding, ws *slotWrites) {
 				continue
 			}
 			v := fs.fresh(b.name+"."+q, idx[j].Sort())
-			if n := fs.c.slotLen(def, t.Idx, strings.Split(q, ".")); v.S.Is2D() {
+			n := fs.c.slotLen(def, t.Idx, strings.Split(q, "."))
+			if v.S.Is2D() {
 				fs.assume(keepLens(v, idx[j], n))
-			} else {
-				fs.keepPaths(v, idx[j], n, paths, q)
 			}
+			fs.keepPaths(v, idx[j], n, paths, q)
 			idx[j] = v
 			changed = true
 		}

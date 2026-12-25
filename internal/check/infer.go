@@ -1978,6 +1978,7 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			nv := fs.fresh(name, tt.Data.Sort())
 			fs.c.markElems(nv, tt.Elem)
 			fs.assume(static.Eq(nv, tt.Data))
+			fs.followTerm(nv, tt.Data)
 			tt.Data = nv
 			t = tt
 		} else if isVar && fs.isNew(v, mark) {

@@ -1,0 +1,243 @@
+// Many 'if's in a row that write the same arrays, some of them inside others:
+// what the functions keep is proved one 'if' at a time.
+type rec {
+  id: int,
+  w: int,
+}
+
+impl rec {
+  fn mk(id: int) -> (r: rec)
+    ensures r.id == id && r.w == id
+  = rec { id: id, w: id }
+}
+
+fn row(r: &arr(int, n), v: int) {
+  for j in 0..n {
+    r[j] = v;
+  }
+}
+
+fn cells(q: &arr(arr(arr(int)), n), a: int, b: int, x: int)
+  requires 0 <= a && a < n && 0 <= b && b < n
+{
+  if x > 0 {
+    for j in 0..len(q[a]) {
+      row(q[a][j], 0);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+  if x > 1 {
+    if x > 21 {
+      for j in 0..len(q[b]) {
+        row(q[b][j], x);
+      }
+    } else {
+      for j in 0..len(q[a]) {
+        row(q[a][j], 1);
+      }
+    }
+    for j in 0..len(q[a]) {
+      row(q[a][j], 1);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+  if x > 2 {
+    for j in 0..len(q[a]) {
+      row(q[a][j], 2);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+  if x > 3 {
+    for j in 0..len(q[a]) {
+      row(q[a][j], 3);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+  if x > 4 {
+    if x > 24 {
+      for j in 0..len(q[b]) {
+        row(q[b][j], x);
+      }
+    } else {
+      for j in 0..len(q[a]) {
+        row(q[a][j], 4);
+      }
+    }
+    for j in 0..len(q[a]) {
+      row(q[a][j], 4);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+  if x > 5 {
+    for j in 0..len(q[a]) {
+      row(q[a][j], 5);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+  if x > 6 {
+    for j in 0..len(q[a]) {
+      row(q[a][j], 6);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+  if x > 7 {
+    if x > 27 {
+      for j in 0..len(q[b]) {
+        row(q[b][j], x);
+      }
+    } else {
+      for j in 0..len(q[a]) {
+        row(q[a][j], 7);
+      }
+    }
+    for j in 0..len(q[a]) {
+      row(q[a][j], 7);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+  if x > 8 {
+    for j in 0..len(q[a]) {
+      row(q[a][j], 8);
+    }
+  } else {
+    for j in 0..len(q[b]) {
+      for k in 0..len(q[b][j]) {
+        q[b][j][k] = k;
+      }
+    }
+  }
+}
+
+fn items(g: &arr(rec, n), a: int, b: int, x: int)
+  requires 0 <= a && a < n && 0 <= b && b < n
+{
+  if x > 0 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 0;
+  }
+  if x > 1 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 1;
+  }
+  if x > 2 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 2;
+  }
+  if x > 3 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 3;
+  }
+  if x > 4 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 4;
+  }
+  if x > 5 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 5;
+  }
+  if x > 6 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 6;
+  }
+  if x > 7 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 7;
+  }
+  if x > 8 {
+    for j in 0..3 {
+      g[a].w = j;
+    }
+  } else {
+    g[b].w = 8;
+  }
+}
+
+fn main() {
+  var p = arr_empty[T = arr(int)](1);
+  p = arr_push(p, arr_new(3, 7));
+  var p2 = arr_empty[T = arr(int)](1);
+  p2 = arr_push(p2, arr_new(4, 7));
+  var p3 = arr_empty[T = arr(int)](1);
+  p3 = arr_push(p3, arr_new(5, 7));
+  var q = arr_empty[T = arr(arr(int))](3);
+  q = arr_push(q, p);
+  q = arr_push(q, p2);
+  q = arr_push(q, p3);
+  cells(q, 0, 1, 4);
+  assert len(q[0][0]) == 3 && len(q[1][0]) == 4 && q[2][0][1] == 7;
+  println(f"{q[0][0][2]} {q[1][0][2]} {q[2][0][1]}");
+  free(q);
+
+  var g = arr_empty[T = rec](3);
+  g = arr_push(g, mk(1));
+  g = arr_push(g, mk(2));
+  g = arr_push(g, mk(3));
+  items(g, 0, 1, 4);
+  assert g[0].id == 1 && g[1].id == 2 && g[2].w == 3;
+  println(f"{g[0].w} {g[1].w} {g[2].w}");
+  free(g);
+}

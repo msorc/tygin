@@ -168,11 +168,16 @@ func (w *slotWrites) may(name, q string) bool {
 	return false
 }
 
-// slotWritesIn finds the writes inside e.
-func (fs *fstate) slotWritesIn(e syntax.Expr) *slotWrites {
+// slotWritesIn finds the writes inside es, of which some may be nil.
+func (fs *fstate) slotWritesIn(es ...syntax.Expr) *slotWrites {
 	w := &slotWrites{paths: map[string][]string{}}
-	fs.c.fieldWrites.in(e, fs.fnValues(e), func(root, path string) {
-		w.paths[root] = append(w.paths[root], path)
-	})
+	for _, e := range es {
+		if e == nil {
+			continue
+		}
+		fs.c.fieldWrites.in(e, fs.fnValues(e), func(root, path string) {
+			w.paths[root] = append(w.paths[root], path)
+		})
+	}
 	return w
 }
