@@ -9,6 +9,7 @@ case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) zip=$(awk '/manylinux.*x86_64/ {print $2}' scripts/z3.sha256) ;;
   Linux-aarch64|Linux-arm64) zip=$(awk '/arm64-glibc/ {print $2}' scripts/z3.sha256) ;;
   Darwin-arm64) zip=$(awk '/arm64-osx/ {print $2}' scripts/z3.sha256) ;;
+  MINGW*-x86_64|MSYS*-x86_64) zip=$(awk '/win_amd64/ {print $2}' scripts/z3.sha256) ;; # Git's bash
   *) echo "get-z3.sh: no pinned z3 for $(uname -s) $(uname -m)" >&2; exit 1 ;;
 esac
 case $zip in
@@ -19,6 +20,7 @@ case $zip in
      url=https://github.com/Z3Prover/z3/releases/download/z3-$ver/$zip
      bin=${zip%.zip}/bin/z3 ;;
 esac
+case $zip in *win_amd64*) bin=$bin.exe ;; esac
 want=$(awk -v z="$zip" '$2 == z {print $1}' scripts/z3.sha256)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/tygin-z3.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
 curl -fsSL -o "$tmp/$zip" "$url"
@@ -26,5 +28,10 @@ if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tmp/$zip" | cut 
 [ "$got" = "$want" ] || { echo "get-z3.sh: checksum mismatch for $zip: got $got, want $want" >&2; exit 1; }
 unzip -q "$tmp/$zip" "$bin" -d "$tmp"
 mkdir -p "$dir"
-cp "$tmp/$bin" "$dir/z3"; chmod 755 "$dir/z3"
+case $zip in
+  *win_amd64*) # with the libraries of Microsoft's C++ compiler that it needs
+    cp "$tmp/$bin" "$dir/z3.exe"
+    unzip -qjo "$tmp/$zip" z3/lib/msvcp140.dll z3/lib/vcruntime140.dll z3/lib/vcruntime140_1.dll -d "$dir" ;;
+  *) cp "$tmp/$bin" "$dir/z3"; chmod 755 "$dir/z3" ;;
+esac
 echo "z3 $ver in $dir"

@@ -170,11 +170,12 @@ func FindSolver() (string, error) {
 		return full, nil
 	}
 	if exe, err := os.Executable(); err == nil {
-		if exe, err = filepath.EvalSymlinks(exe); err == nil {
-			beside := filepath.Join(filepath.Dir(exe), "z3")
-			if fi, err := os.Stat(beside); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
-				return beside, nil
-			}
+		if real, err := filepath.EvalSymlinks(exe); err == nil { // not on every volume of Windows
+			exe = real
+		}
+		// LookPath of a path tests that it can be run, and adds .exe on Windows.
+		if beside, err := exec.LookPath(filepath.Join(filepath.Dir(exe), "z3")); err == nil {
+			return beside, nil
 		}
 	}
 	if full, err := exec.LookPath("z3"); err == nil {
@@ -796,7 +797,9 @@ func (s *Solver) storeDisk(script string, c cached) {
 	}
 	tmp := f + ".tmp" + fmt.Sprint(os.Getpid())
 	if os.WriteFile(tmp, []byte(b.String()), 0o644) == nil {
-		os.Rename(tmp, f)
+		if os.Rename(tmp, f) != nil {
+			os.Remove(tmp) // on Windows, while another tygin reads f
+		}
 	}
 }
 

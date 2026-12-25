@@ -40,7 +40,7 @@ site: ## Generate the web site from docs/ into site/dist
 site-serve: ## Generate the site and serve it: make site-serve ADDR=:8080
 	go run ./site -out site/dist -serve $(or $(ADDR),:8080)
 
-release: ## Build release archives into dist/ (linux amd64/arm64, darwin arm64; needs network the first time)
+release: ## Build release archives into dist/ (linux amd64/arm64, darwin arm64, windows amd64; needs network the first time)
 	scripts/release.sh
 
 publish-release: ## Push master, wait for CI, tag, wait for the archives, publish: make publish-release VERSION=v0.1.0 [DRAFT=1]

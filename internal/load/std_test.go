@@ -65,7 +65,7 @@ func TestStdGlue(t *testing.T) {
 	if err != nil {
 		t.Fatal(res.Render(err, false))
 	}
-	if ls := res.Prog.Links; len(ls) != 2 || ls[0].Path != filepath.Join(dir, "c/sqlite.c") || ls[0].Src != "" {
+	if ls := res.Prog.Links; len(ls) != 2 || ls[0].Path != filepath.ToSlash(filepath.Join(dir, "c/sqlite.c")) || ls[0].Src != "" {
 		t.Errorf("links = %+v", ls)
 	}
 }

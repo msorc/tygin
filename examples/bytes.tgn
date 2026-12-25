@@ -478,10 +478,11 @@ test fn errors_are_not_the_end() {
       free(t);
       expect(false);
     }
-    Err(e) => expect(e == FileNotRead(21)),  // EISDIR
+    // EISDIR; Windows does not even open a directory
+    Err(e) => expect(e == FileNotRead(21) || e == FileNotOpened(21)),
   }
   match open_read("/tmp") {
-    OpenFailed(_) => expect(false),
+    OpenFailed(code) => expect_eq(code, 21),
     Opened(f) => {
       let b = arr_new[T = u8](5000, 0);
       let (k, code) = read_full(f, b, 0, 5000);

@@ -43,6 +43,45 @@ jobs:
         run: go test -timeout 30m ./...
       - name: tests/run.sh
         run: tests/run.sh
+  windows:
+    name: windows-2025, ${{ matrix.what }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [go test, tests/run.sh]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check files out as they are
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install the pinned z3 and zig
+        run: |
+          tmp=$(cygpath -u "$RUNNER_TEMP")
+          scripts/get-z3.sh "$tmp/z3"
+          python -m pip install --target "$RUNNER_TEMP/zig" ziglang==0.17.1
+          cygpath -w "$tmp/z3" >> "$GITHUB_PATH"
+          cygpath -w "$tmp/zig/ziglang" >> "$GITHUB_PATH"
+      - name: Build
+        run: go build -o tygin.exe ./cmd/tygin && ./tygin.exe version && ./tygin.exe run examples/hello.tgn
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        if: matrix.what == 'go test'
+        run: CC="zig cc -target x86_64-windows-gnu -fno-sanitize=undefined" go test -timeout 40m ./...
+      - name: tests/run.sh, in four parts at once
+        if: matrix.what == 'tests/run.sh'
+        run: |
+          for i in 1 2 3 4; do SHARD=$i/4 TYGIN_BIN=./tygin.exe tests/run.sh > part$i 2>&1 & p="${p:-} $!"; done
+          rc=0; for j in $p; do wait "$j" || rc=1; done
+          cat part?; exit $rc
   cross:
     name: linux/arm64 from ubuntu-24.04
     runs-on: ubuntu-24.04

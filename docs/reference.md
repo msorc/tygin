@@ -614,7 +614,7 @@ overflows are warnings in every file; by default they are errors),
 with `#line` to the `.tgn` source), `--no-color`.
 
 Environment: `TYGIN_SMT` (solver binary; default: `z3` beside the `tygin` executable, symlinks resolved, else `z3` on `PATH`), `CC` (default
-`cc`; may have arguments), `TYGIN_CACHE` (proof cache directory, `off` to disable),
+`cc`, on Windows the first of llvm-mingw's clang and `zig` on `PATH`; may have arguments), `TYGIN_CACHE` (proof cache directory, `off` to disable),
 `TYGIN_SMT_ONESHOT` (a solver per query), `TYGIN_STD` (standard library
 directory), `TYGIN_PKG` (module cache of [packages](packages.md), default
 `~/.cache/tygin/pkg`), `TYGIN_PKG_GIT` (fetch package `PATH` from

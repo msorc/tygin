@@ -111,7 +111,7 @@ func TestLinks(t *testing.T) {
 	}
 	var links []string
 	for _, ln := range res.Prog.Links {
-		links = append(links, filepath.ToSlash(strings.TrimPrefix(ln.Path, dir)))
+		links = append(links, strings.TrimPrefix(ln.Path, filepath.ToSlash(dir)))
 	}
 	if got, want := strings.Join(links, " "), "/lib/glue.c m"; got != want {
 		t.Errorf("links: got %q, want %q", got, want)

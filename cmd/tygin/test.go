@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -59,6 +60,9 @@ func (c *checkCmd) runTests(prog *syntax.Program, file string, r *jsonFile) bool
 		}
 		return c.many
 	}
+	if errs := cgen.Unsupported(prog, hostTarget.os, names...); len(errs) > 0 {
+		return c.testError(r, "%s:%d: %s", cmp.Or(errs[0].Pos.File, file), errs[0].Pos.Line, errs[0].Msg)
+	}
 	if c.many && !c.json {
 		fmt.Fprintf(c.out, "%s:\n", file)
 	}
@@ -67,7 +71,7 @@ func (c *checkCmd) runTests(prog *syntax.Program, file string, r *jsonFile) bool
 		return c.testError(r, "%v", err)
 	}
 	defer os.RemoveAll(tmp)
-	bin := filepath.Join(tmp, "tests")
+	bin := hostTarget.exe(filepath.Join(tmp, "tests"))
 	if err := compileC(cgen.GenerateTests(prog, file, opt.debug), bin, opt.cflags, prog.Links, opt.ldflags); err != nil {
 		return c.testError(r, "%v", err)
 	}
@@ -94,6 +98,8 @@ func (c *checkCmd) runTests(prog *syntax.Program, file string, r *jsonFile) bool
 		switch {
 		case timedOut:
 			why = fmt.Sprintf("timed out after %s", opt.timeout)
+		case errors.As(err, &ee) && ee.ExitCode() > 255:
+			why = ee.String() // a crash on Windows, in hexadecimal
 		case errors.As(err, &ee) && ee.ExitCode() > 1:
 			why = fmt.Sprintf("exit status %d", ee.ExitCode())
 		case errors.As(err, &ee) && ee.ExitCode() < 0:

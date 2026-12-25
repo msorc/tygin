@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,9 @@ import (
 
 func fakeSolver(t *testing.T, body string) *Solver {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the solver is a shell script")
+	}
 	path := filepath.Join(t.TempDir(), "solver")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0755); err != nil {
 		t.Fatal(err)

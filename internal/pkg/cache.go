@@ -164,7 +164,7 @@ func store(cache, p, version, src, commit string) (string, error) {
 	if err := os.RemoveAll(dst); err != nil {
 		return "", err
 	}
-	if err := os.Rename(src, dst); err != nil {
+	if err := rename(src, dst); err != nil {
 		return "", err
 	}
 	info := fmt.Sprintf("commit %s\nhash %s\n", commit, hash)
@@ -214,5 +214,5 @@ func writeAtomic(file string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	defer os.Remove(tmp)
-	return os.Rename(tmp, file)
+	return rename(tmp, file)
 }

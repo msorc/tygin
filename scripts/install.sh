@@ -4,7 +4,8 @@
 #   install.sh [-p PREFIX] [-s SOURCE] [-v VERSION]
 #
 #   SOURCE   a directory, or a base URL (https://...), holding the
-#            tygin-VERSION-OS-ARCH.tar.gz archives and SHA256SUMS
+#            tygin-VERSION-OS-ARCH.tar.gz archives (.zip for Windows,
+#            where this runs in Git's bash) and SHA256SUMS
 #            (default: the directory of this script's parent, dist/)
 #   VERSION  which release; needed for a URL, and for a directory with
 #            archives of several versions
@@ -21,15 +22,15 @@ while getopts p:s:v:h opt; do
     p) prefix=$OPTARG ;;
     s) src=$OPTARG ;;
     v) version=$OPTARG ;;
-    *) sed -n '2,15p' "$0"; exit 2 ;;
+    *) sed -n '2,16p' "$0"; exit 2 ;;
   esac
 done
 die() { echo "install.sh: $*" >&2; exit 1; }
 
-case $(uname -s) in Linux) os=linux ;; Darwin) os=darwin ;; *) die "unsupported OS $(uname -s)" ;; esac
+case $(uname -s) in Linux) os=linux ;; Darwin) os=darwin ;; MINGW*|MSYS*) os=windows ;; *) die "unsupported OS $(uname -s)" ;; esac
 case $(uname -m) in x86_64|amd64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) die "unsupported CPU $(uname -m)" ;; esac
 plat=$os-$arch
-case $plat in linux-amd64|linux-arm64|darwin-arm64) ;; *) die "no release for $plat" ;; esac
+case $plat in linux-amd64|linux-arm64|darwin-arm64) ext=tar.gz ;; windows-amd64) ext=zip ;; *) die "no release for $plat" ;; esac
 
 sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
@@ -38,16 +39,16 @@ trap 'rm -rf "$tmp"' EXIT
 case $src in
   http://*|https://*)
     [ -n "$version" ] || die "a URL needs -v VERSION"
-    name=tygin-$version-$plat.tar.gz
+    name=tygin-$version-$plat.$ext
     command -v curl >/dev/null 2>&1 || die "curl is needed to download"
     curl -fsSL -o "$tmp/$name" "${src%/}/$name" || die "cannot download ${src%/}/$name"
     curl -fsSL -o "$tmp/SHA256SUMS" "${src%/}/SHA256SUMS" || die "cannot download ${src%/}/SHA256SUMS"
     ;;
   *)
-    if [ -n "$version" ]; then name=tygin-$version-$plat.tar.gz
+    if [ -n "$version" ]; then name=tygin-$version-$plat.$ext
     else
-      set -- "$src"/tygin-*-"$plat".tar.gz
-      [ -e "$1" ] || die "no tygin-*-$plat.tar.gz in $src"
+      set -- "$src"/tygin-*-"$plat".$ext
+      [ -e "$1" ] || die "no tygin-*-$plat.$ext in $src"
       [ $# -eq 1 ] || die "several versions in $src; choose one with -v"
       name=$(basename "$1")
     fi
@@ -64,7 +65,8 @@ got=$(sha "$tmp/$name")
 echo "checksum ok: $name"
 
 mkdir -p "$prefix"
-tar -xzf "$tmp/$name" -C "$prefix" --strip-components=1
+if [ $ext = zip ]; then unzip -qjo "$tmp/$name" -d "$prefix" # one directory, without its name
+else tar -xzf "$tmp/$name" -C "$prefix" --strip-components=1; fi
 echo "installed to $prefix"
 "$prefix/tygin" version 2>&1 | sed -n 1p || true
 if ! err=$("$prefix/z3" --version 2>&1 >/dev/null); then
@@ -75,5 +77,10 @@ fi
 echo
 echo "Add tygin to your PATH, for example in your shell profile:"
 echo "  export PATH=\"$prefix:\$PATH\""
+if [ $os = windows ]; then
+  command -v zig >/dev/null 2>&1 || command -v x86_64-w64-mingw32-clang >/dev/null 2>&1 || \
+    echo "Note: no C compiler found; install zig (winget install zig.zig) or llvm-mingw."
+  exit
+fi
 command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1 || \
   echo "Note: no C compiler found; install one (Debian/Ubuntu: apt install build-essential; macOS: xcode-select --install)."

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -59,6 +60,9 @@ const asan = "-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefine
 // hasASan tells whether the C compiler links the address sanitizer.
 func hasASan(t *testing.T) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("programs linked with -static have no address sanitizer")
+	}
 	dir := t.TempDir()
 	src := filepath.Join(dir, "x.c")
 	writeSrc(t, src, "int main(void) { return 0; }\n")

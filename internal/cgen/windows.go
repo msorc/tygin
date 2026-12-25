@@ -35,30 +35,36 @@ var winMissing = map[string]string{
 }
 
 // Unsupported lists the uses of built-ins that the runtime does not have
-// on the system os (a GOOS name) and that main may reach. A use inside
-// the standard library is reported where the program calls into it.
-func Unsupported(prog *syntax.Program, os string) []*diag.Error {
+// on the system os (a GOOS name) and that main, or the functions named in
+// from (tests, benchmarks), may reach. A use inside the standard library is
+// reported where the program calls into it.
+func Unsupported(prog *syntax.Program, os string, from ...string) []*diag.Error {
 	if os != "windows" {
 		return nil
 	}
+	if len(from) == 0 {
+		from = []string{"main"}
+	}
 	g := &gen{fdecls: declsByName(prog)}
-	return g.unsupported()
+	return g.unsupported(from...)
 }
 
-func (g *gen) unsupported() []*diag.Error {
-	main := g.fdecls["main"]
-	if main == nil {
-		return nil
-	}
+func (g *gen) unsupported(from ...string) []*diag.Error {
 	type visit struct {
 		d  *syntax.FnDecl
 		at diag.Pos // the last call on the way here outside std
 	}
 	own := func(p diag.Pos) bool { return !strings.HasPrefix(p.File, "std/") }
 	var errs []*diag.Error
-	seen := map[*syntax.FnDecl]bool{main: true}
+	seen := map[*syntax.FnDecl]bool{}
 	told := map[string]bool{}
-	todo := []visit{{main, main.Pos}}
+	var todo []visit
+	for _, name := range from {
+		if d := g.fdecls[name]; d != nil {
+			seen[d] = true
+			todo = append(todo, visit{d, d.Pos})
+		}
+	}
 	for len(todo) > 0 {
 		v := todo[0]
 		todo = todo[1:]
@@ -121,7 +127,7 @@ func (g *gen) unsupported() []*diag.Error {
 // winError stops the C compiler for Windows at the first thing that
 // Unsupported finds: for those who compile the C of 'emit-c' themselves.
 func (g *gen) winError() string {
-	errs := g.unsupported()
+	errs := g.unsupported("main")
 	if len(errs) == 0 {
 		return ""
 	}

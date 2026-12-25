@@ -52,7 +52,7 @@ func TestDebugLines(t *testing.T) {
 					continue
 				}
 				n++
-				if m[2] != abs || l < 1 || l > nlines {
+				if strings.ReplaceAll(m[2], `\\`, `\`) != abs || l < 1 || l > nlines {
 					t.Fatalf("bad directive %q (file has %d lines)", m[0], nlines)
 				}
 			}

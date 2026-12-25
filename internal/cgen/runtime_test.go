@@ -4,6 +4,7 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,9 @@ import (
 
 func runRuntime(t *testing.T, source string, wantCode int, want string) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the C of these tests is for Unix")
+	}
 	if _, err := exec.LookPath("cc"); err != nil {
 		t.Skip("needs cc")
 	}

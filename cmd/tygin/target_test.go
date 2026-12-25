@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -41,6 +42,9 @@ func TestTargetOf(t *testing.T) {
 // fakeCompiler writes a program that prints the macros of a compiler for tg.
 func fakeCompiler(t *testing.T, dir, name string, tg target) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the compilers are shell scripts")
+	}
 	script := "#!/bin/sh\n"
 	for _, m := range tg.macros() {
 		script += "echo '#define " + m + " 1'\n"

@@ -8,8 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -543,6 +543,9 @@ func TestServerShadowedResult(t *testing.T) {
 }
 
 func TestExitDuringProof(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the solver is a shell script")
+	}
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "started")
 	path := filepath.Join(dir, "solver")
@@ -574,8 +577,8 @@ func TestExitDuringProof(t *testing.T) {
 		if _, err := fmt.Sscan(string(b), &pid); err != nil {
 			t.Fatal(err)
 		}
-		if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
-			t.Fatalf("solver %d still running after exit: %v", pid, err)
+		if running(pid) {
+			t.Fatalf("solver %d still running after exit", pid)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("shutdown did not interrupt the solver")

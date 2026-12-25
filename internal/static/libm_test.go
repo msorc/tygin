@@ -116,7 +116,7 @@ func TestLibmRangeSound(t *testing.T) {
 		seen[line] = true
 		p := strings.Fields(line)
 		num := func(k int) float64 {
-			if strings.HasSuffix(p[k], "nan") { // glibc prints the sign of a NaN
+			if strings.Contains(p[k], "nan") { // glibc prints the sign of a NaN, Windows -nan(ind)
 				return math.NaN()
 			}
 			v, err := strconv.ParseFloat(p[k], 64)

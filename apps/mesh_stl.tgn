@@ -524,6 +524,7 @@ test fn unreadable_files() {
       expect(false);
       free(m);
     }
-    Err(e) => expect(e == CannotRead(21)),  // EISDIR, not a short file
+    // EISDIR, not a short file; Windows does not even open it
+    Err(e) => expect(e == CannotRead(21) || e == CannotOpen(21)),
   }
 }

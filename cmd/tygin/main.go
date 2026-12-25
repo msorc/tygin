@@ -233,7 +233,7 @@ func main() {
 		printErrors(os.Stderr, res, errs, color)
 		os.Exit(1)
 	}
-	if errs := cgen.Unsupported(prog, builtFor.os); len(errs) > 0 && cmd == "build" {
+	if errs := cgen.Unsupported(prog, builtFor.os); len(errs) > 0 && (cmd == "build" || cmd == "run") {
 		printErrors(os.Stderr, res, errs, color)
 		os.Exit(1)
 	}
@@ -252,9 +252,7 @@ func main() {
 				bin = filepath.Join(tmp, "prog")
 			}
 		}
-		if builtFor.os == "windows" && filepath.Ext(bin) == "" {
-			bin += ".exe"
-		}
+		bin = builtFor.exe(bin)
 		if err := compileFor(builtFor, cc, generate(prog, file, *debug), bin, flags, prog.Links, *ldflags); err != nil {
 			fmt.Fprintln(os.Stderr, "tygin:", err)
 			os.Exit(1)
@@ -480,7 +478,9 @@ func compileFor(t target, cc []string, csrc, bin, cflags string, links []syntax.
 	if brew != "" { // after the user's flags: their -I and -L come first
 		args = append(args, "-L"+filepath.Join(brew, "lib"))
 	}
-	if _, err := exec.LookPath(cc[0]); err != nil {
+	if _, err := exec.LookPath(cc[0]); err != nil && hostTarget.os == "windows" {
+		return fmt.Errorf("no C compiler found: %s, or set CC to one", installHint(t))
+	} else if err != nil {
 		return fmt.Errorf("C compiler %q not found: install gcc or clang (Linux: apt install build-essential, dnf install gcc, pacman -S gcc; macOS: xcode-select --install) or set CC", cc[0])
 	}
 	c := ccCommand(cc, args...)
@@ -547,7 +547,7 @@ func missingSQLite(msg string) bool {
 
 func isTerminal() bool {
 	fi, err := os.Stderr.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0 && showsColors(os.Stderr)
 }
 
 // generate emits C for the program; with debug it carries #line
@@ -572,7 +572,8 @@ func setLineFix(res *load.Result) {
 			continue
 		}
 		if a, err := filepath.Abs(f.Path); err == nil {
-			pairs = append(pairs, "\""+a+"\"\n", "\""+f.Disk+"\"\n")
+			esc := strings.NewReplacer(`\`, `\\`)
+			pairs = append(pairs, "\""+esc.Replace(a)+"\"\n", "\""+esc.Replace(f.Disk)+"\"\n")
 		}
 	}
 	if len(pairs) > 0 {

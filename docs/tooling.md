@@ -838,8 +838,9 @@ tygin build app.tgn -target linux/arm64 -o app-arm64
 ```
 
 The targets are `linux/amd64`, `linux/arm64`, `darwin/arm64` (macOS on
-Apple Silicon) and `windows/amd64` ([below](#programs-for-windows)). The proofs hold for all of them, and the generated C is the
-same; what it takes is a C compiler for the target. `tygin` uses the first of:
+Apple Silicon) and `windows/amd64` ([below](#programs-for-windows)). The proofs
+hold for all of them, and the generated C is the same; what it takes is a C
+compiler for the target. `tygin` uses the first of:
 
 1. `$CC`, if it is set; it may have arguments, as in
    `CC="zig cc -target aarch64-linux-gnu.2.28"`;
@@ -873,14 +874,16 @@ wine.
 tygin build app.tgn -target windows/amd64        # app.exe
 ```
 
-The result is one file that needs nothing installed. The C compiler is a
+On Windows itself, `tygin build`, `run`, `test` and `bench` work without
+`-target`. The result is one file that needs nothing installed. The C compiler is a
 clang with the mingw-w64 libraries: `zig` or llvm-mingw. `x86_64-w64-mingw32-gcc`
 is used if it is the only one; it is not tested. Clang with Microsoft's
 libraries does not work.
 
 - **What is missing:** sockets, TLS, child processes, signals, and permission
   bits and owners of files. `tygin build` gives an error at the line that uses
-  one of them, if `main` can reach it. `tygin check` is the same for every
+  one of them, if `main` can reach it; on Windows `run`, `test` and `bench` do
+  too, for the tests and benchmarks that they run. `tygin check` is the same for every
   platform. `std/sqlite` needs a SQLite for Windows and is not tested.
 - **Texts are UTF-8** in file names, arguments, the environment and at a
   console, as on Linux. What is not valid Unicode there reads as U+FFFD.
@@ -890,7 +893,8 @@ libraries does not work.
 - **Paths** may use `/` or `\`, and be longer than 260 characters. `/tmp` is
   the directory `\tmp` of the current drive.
 - **Files** can be removed while they are open. Error codes are those of Linux
-  for the common cases (2 not found, 13 no access, 17 exists).
+  for the common cases (2 not found, 13 no access, 17 exists). A directory
+  cannot be opened (21), where on Linux the first read fails.
 - To compile the C of `tygin emit-c` yourself:
   `zig cc -target x86_64-windows-gnu -std=gnu11 -O2 -ffp-contract=off -pthread
   -static app.c -o app.exe`.

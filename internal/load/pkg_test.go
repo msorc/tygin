@@ -95,7 +95,7 @@ func TestPackageImport(t *testing.T) {
 	if !names["ints.twice"] || !names["half"] {
 		t.Errorf("decls = %v", names)
 	}
-	if len(res.Prog.Links) != 1 || res.Prog.Links[0].Path != filepath.Join(filepath.Dir(f.Disk), "glue.c") {
+	if len(res.Prog.Links) != 1 || res.Prog.Links[0].Path != filepath.ToSlash(filepath.Join(filepath.Dir(f.Disk), "glue.c")) {
 		t.Errorf("links = %+v", res.Prog.Links)
 	}
 }

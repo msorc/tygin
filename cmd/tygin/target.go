@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -33,6 +34,15 @@ func parseTarget(s string) (target, error) {
 	return target{}, fmt.Errorf("unknown target %q: the targets are %s", s, strings.Join(names, ", "))
 }
 
+// exe is the name of the program bin on t: on Windows with .exe, unless
+// bin has an extension.
+func (t target) exe(bin string) string {
+	if t.os == "windows" && filepath.Ext(bin) == "" {
+		return bin + ".exe"
+	}
+	return bin
+}
+
 // macros are the predefined macros of a C compiler for t.
 func (t target) macros() []string {
 	return []string{
@@ -60,7 +70,8 @@ func targetOf(macros string) target {
 	return target{}
 }
 
-// cCompiler is the command of the C compiler to run: $CC, or cc. Like
+// cCompiler is the command of the C compiler to run: $CC, or cc. Windows
+// has no cc: there it is what crossCompiler finds on PATH. Like
 // make's, $CC may have arguments ("zig cc -target aarch64-linux-gnu"),
 // unless all of it is the name of a program.
 func cCompiler() []string {
@@ -71,6 +82,11 @@ func cCompiler() []string {
 		}
 	}
 	if strings.TrimSpace(cc) == "" {
+		if hostTarget.os == "windows" {
+			if cross := crossCompiler(hostTarget); cross != nil {
+				return cross
+			}
+		}
 		return []string{"cc"}
 	}
 	return []string{cc}
@@ -103,8 +119,8 @@ func compilerFor(t target) ([]string, error) {
 }
 
 // crossCompiler searches PATH: the gcc of Linux distributions for the
-// target or llvm-mingw's clang for Windows, then zig, whose 'zig cc' is a clang with the C library of every
-// target. Its debug builds would stop at C's undefined behaviour, which
+// target or llvm-mingw's clang for Windows, then zig, whose 'zig cc' is a
+// clang with the C library of every target. Its debug builds would stop at C's undefined behaviour, which
 // cc does not (a program would behave differently), so that is off.
 func crossCompiler(t target) []string {
 	if t.os == "linux" {

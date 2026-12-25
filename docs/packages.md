@@ -161,7 +161,7 @@ if either changed since the command read them, it stops with "changed
 during package update; retry the command", and if the lock file cannot
 be written the manifest is restored. Loading a project takes a shared
 lock on its directory so it never sees one file updated without the
-other (on Unix; without `flock` support it reads unlocked).
+other.
 
 ## Errors you may meet
 

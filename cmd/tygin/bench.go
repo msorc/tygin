@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -50,13 +51,17 @@ func runBench(prog *syntax.Program, file, pattern string, verbose bool, timeout,
 		fmt.Fprintf(os.Stderr, "tygin bench: no benchmark matches -run %q\n", pattern)
 		return 1
 	}
+	if errs := cgen.Unsupported(prog, hostTarget.os, names...); len(errs) > 0 {
+		fmt.Fprintf(os.Stderr, "tygin bench: %s:%d: %s\n", cmp.Or(errs[0].Pos.File, file), errs[0].Pos.Line, errs[0].Msg)
+		return 1
+	}
 	tmp, err := os.MkdirTemp("", "tygin-bench")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		return 1
 	}
 	defer os.RemoveAll(tmp)
-	bin := filepath.Join(tmp, "bench")
+	bin := hostTarget.exe(filepath.Join(tmp, "bench"))
 	if err := compileC(cgen.GenerateBench(prog, file, debug), bin, cflags, prog.Links, ldflags); err != nil {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		return 1

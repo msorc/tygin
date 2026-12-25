@@ -3375,6 +3375,12 @@ not a failure at run time that a user meets first. It counts only if `main`
 can reach it, since a module such as `std/http` brings along functions that
 open sockets.
 
+`tygin` itself runs there with few differences: no `cc`, so it looks for the
+compilers that also cross-build; a lock file in the temporary directory,
+because a directory cannot be locked; and renames that are tried again while a
+virus scanner has the file open. Messages show paths with `/` on every system,
+so tests and tools read one form.
+
 **Evaluation order.** Tygin evaluates arguments and operands left to
 right, as the checker reads them; C leaves the order of a call's
 arguments and of most operators' operands unspecified (gcc evaluated

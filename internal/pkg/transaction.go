@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 )
 
-// Lock the directory: both files can change inode during an update.
+// The lock is not on one of the two files: both can change inode during an update.
 // Hold the lock only for the snapshot or publication, never for fetching.
 func projectLock(manifest string, mode int) (*os.File, error) {
-	dir, err := os.Open(filepath.Dir(manifest))
+	dir, err := openLock(filepath.Dir(manifest))
 	if err != nil {
 		return nil, err
 	}
@@ -116,12 +116,12 @@ func publishPair(m *Manifest, next *Lock) error {
 			return err
 		}
 	}
-	if err := os.Rename(manifest, m.File); err != nil {
+	if err := rename(manifest, m.File); err != nil {
 		os.Remove(backup)
 		return err
 	}
-	if err := os.Rename(lock, next.File); err != nil {
-		if rollback := os.Rename(backup, m.File); rollback != nil {
+	if err := rename(lock, next.File); err != nil {
+		if rollback := rename(backup, m.File); rollback != nil {
 			return fmt.Errorf("%w; cannot restore %s from %s: %v", err, m.File, backup, rollback)
 		}
 		return err

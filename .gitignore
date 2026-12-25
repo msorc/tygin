@@ -1,4 +1,5 @@
 /tygin
+/tygin.exe
 *.c.tmp
 *.out
 *.test

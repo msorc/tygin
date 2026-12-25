@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -1060,7 +1061,19 @@ func uriToPath(uri string) string {
 	if err != nil || u.Scheme != "file" {
 		return uri
 	}
-	return filepath.FromSlash(u.Path)
+	return filepath.FromSlash(uriPath(u))
+}
+
+// uriPath is the path of a file URI, with slashes. That of file:///c%3A/x
+// is c:/x, and that of file://host/share/x is //host/share/x.
+func uriPath(u *url.URL) string {
+	if u.Host != "" && u.Host != "localhost" {
+		return "//" + u.Host + u.Path
+	}
+	if p := u.Path; len(p) >= 3 && p[0] == '/' && p[2] == ':' && runtime.GOOS == "windows" {
+		return p[1:]
+	}
+	return u.Path
 }
 
 func pathToURI(path string) string {
@@ -1068,5 +1081,11 @@ func pathToURI(path string) string {
 	if err != nil {
 		abs = path
 	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String()
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}
+	if host, share, ok := strings.Cut(strings.TrimPrefix(u.Path, "//"), "/"); ok && strings.HasPrefix(u.Path, "//") {
+		u.Host, u.Path = host, "/"+share
+	} else if !strings.HasPrefix(u.Path, "/") { // C:/x
+		u.Path = "/" + u.Path
+	}
+	return u.String()
 }

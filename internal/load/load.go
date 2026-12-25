@@ -345,7 +345,7 @@ func (l *loader) resolveLink(f *File, ln syntax.Link) (syntax.Link, *diag.Error)
 		if f.Disk != "" {
 			base = f.Disk
 		}
-		p = filepath.Join(filepath.Dir(base), p)
+		p = join(base, p)
 	}
 	if _, err := os.Stat(p); err != nil { // C files are on disk, never editor buffers
 		return ln, diag.Errorf(ln.Pos, "cannot find the C file %q to link", ln.Path).
@@ -441,7 +441,7 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 			p, abs, disk, pkgName, mod = l.pkgFile(&r)
 		default:
 			if !filepath.IsAbs(p) {
-				p = filepath.Join(filepath.Dir(f.Path), p)
+				p = join(f.Path, p)
 			}
 			abs, _ = filepath.Abs(p)
 			if f.mod != nil { // a relative import in a replaced package
@@ -582,10 +582,16 @@ func (l *loader) show(disk string) string {
 	}
 	if wd, err := os.Getwd(); err == nil {
 		if r, err := filepath.Rel(wd, disk); err == nil {
-			return r
+			return filepath.ToSlash(r)
 		}
 	}
 	return disk
+}
+
+// join is the path p, as the file named file writes it. Messages show it
+// with slashes, on Windows too.
+func join(file, p string) string {
+	return filepath.ToSlash(filepath.Join(filepath.Dir(file), p))
 }
 
 // pkgImport resolves an import of a package file through the project's

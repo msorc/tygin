@@ -4,7 +4,9 @@
 
 - A C compiler: `gcc` or `clang`. The output uses GNU statement expressions.
   Debian/Ubuntu: `apt install build-essential`; Fedora: `dnf install gcc`;
-  macOS: `xcode-select --install`.
+  macOS: `xcode-select --install`. On Windows [`zig`](https://ziglang.org/download/)
+  (`winget install zig.zig`) or
+  [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases), on `PATH`.
 - `z3`: a release archive ships it next to `tygin`. Otherwise `z3` on `PATH`
   (`pip install z3-solver` installs the binary) or `TYGIN_SMT=/path/to/z3`.
   `tygin` looks at `TYGIN_SMT`, then beside its own executable (symbolic
@@ -14,7 +16,8 @@
 ## Installing from a release archive
 
 A release has `tygin-VERSION-OS-ARCH.tar.gz` for `linux-amd64`,
-`linux-arm64` and `darwin-arm64`, and a `SHA256SUMS` file. Each archive holds
+`linux-arm64` and `darwin-arm64`, `tygin-VERSION-windows-amd64.zip`, and a
+`SHA256SUMS` file. Each archive holds
 `tygin`, the `z3` it was tested with, their licenses and a short README.
 `scripts/install.sh` picks the archive for your machine from a directory or
 a base URL, checks its checksum, unpacks it (no `sudo`, no changes to your
@@ -25,6 +28,10 @@ scripts/install.sh -s https://example.org/releases -v v0.1.0 -p ~/.tygin
 export PATH="$HOME/.tygin:$PATH"
 tygin version
 ```
+
+On Windows, unpack the zip and add its directory to `PATH`; `install.sh` does
+the same in Git's bash. What programs there cannot do yet is in
+[Programs for Windows](tooling.md#programs-for-windows).
 
 The `z3` in the archive needs glibc 2.26 or newer on `linux-amd64` and 2.38 on
 `linux-arm64` (Ubuntu 24.04, Debian 13). On an older system install another
@@ -113,8 +120,8 @@ Environment:
 | Variable | Meaning |
 |---|---|
 | `TYGIN_SMT` | Solver binary (default `z3`) |
-| `CC` | C compiler (default `cc`), with arguments if you like: `CC="zig cc"` |
-| `TYGIN_CACHE` | Directory for the proof cache (default: your user cache dir, e.g. `~/.cache/tygin/smt`); `off` disables it |
+| `CC` | C compiler (default `cc`; on Windows the first of llvm-mingw's clang and `zig` on `PATH`), with arguments if you like: `CC="zig cc"` |
+| `TYGIN_CACHE` | Directory for the proof cache (default: your user cache dir, e.g. `~/.cache/tygin/smt`, `%LocalAppData%\tygin\smt`); `off` disables it |
 | `TYGIN_WORKERS` | Worker threads for programs that `spawn` (default: one per CPU), besides `main`'s own; 1: one thread runs everything. Also the number of threads for [parallel loops](language/parallel.md#how-it-runs), the caller included |
 | `TYGIN_STACK` | Stack size of a compiled program's `main`, read when it runs: bytes or `512M`, `4G` (default `1G`, reserved lazily; `0` or a malformed value: the default) |
 | `TYGIN_TASK_STACK` | Stack size of each spawned task, read when the program runs (default `64M`) |

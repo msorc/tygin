@@ -1,8 +1,10 @@
 # Pinned z3 binaries of the z3 project (MIT licensed). Format: SHA-256, file
 # name. A .zip is from https://github.com/Z3Prover/z3/releases, a .whl from
 # https://pypi.org/project/z3-solver: for linux/amd64 the wheel, since its z3
-# runs from glibc 2.26 on and that of the zip needs 2.38. The version must
+# runs from glibc 2.26 on and that of the zip needs 2.38, and for windows/amd64
+# since it is a quarter of the size. The version must
 # equal TestedSolver in cmd/tygin/stability.go; scripts/release.sh checks it.
 afae2551f795670f0522cfce82132d129c408a2694adff71eb01ba0f2ece44f9  z3_solver-4.16.0.0-py3-none-manylinux_2_27_x86_64.whl
 87fcd963d3eecb0f12cf1c3ef0ad74e84a3a7bd3caed5d94445645ef94ae6274  z3-4.16.0-arm64-glibc-2.38.zip
 41828fa07d5cb77bfaee326e8e6dac074f26329c09c633f9e66012bb917cf8ae  z3-4.16.0-arm64-osx-15.7.3.zip
+eb5df383cb6a3d6b7767dbdca348ac71f6f41e82f76c9ac42002a1f55e35f462  z3_solver-4.16.0.0-py3-none-win_amd64.whl

@@ -22,3 +22,9 @@ func flock(f *os.File, mode int) error {
 		}
 	}
 }
+
+// openLock opens what is locked to serialize updates of the files in dir:
+// the directory itself.
+func openLock(dir string) (*os.File, error) { return os.Open(dir) }
+
+func rename(from, to string) error { return os.Rename(from, to) }

@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/msorc/tygin/internal/static"
@@ -199,9 +198,7 @@ func runSession(ctx context.Context, w workspace, claude, model, prompt string, 
 	defer cancel()
 	cmd := exec.CommandContext(ctx, claude, args...)
 	cmd.Dir, cmd.Env, cmd.Stdin = w.work(), w.env(), strings.NewReader(prompt)
-	// Its own process group, so that a timeout also ends what it started.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	ownGroup(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	var out, errs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, transcript), &errs

@@ -33,7 +33,7 @@ go build -o tygin ./cmd/tygin
 ./tygin audit FILE...         # what the files rely on beyond proofs
 ./tygin doc [MODULE] [NAME]   # std and package APIs (-search WORDS)
 ./tygin init [DIR] | lsp | pkg get|tidy|verify | version
-tests/run.sh                  # the main suite: must stay at 0 failures
+tests/run.sh                  # the main suite: must stay at 0 failures (SHARD=1/4: one of four parts)
 go test ./...                 # Go tests (skip without z3); also go test -race ./...
 go vet ./...
 tests/stress/run.sh [RUNS]    # TSan/ASan runtime stress; run after cgen/runtime.go changes
@@ -50,7 +50,7 @@ make site                     # web site from docs/, DESIGN.md, ROADMAP.md into 
 (`// args:` header gives arguments); `tests/fail/*.tgn` fail with their
 first line `// expect: <substring>`; `tests/warn/` (overflow warnings);
 `tests/test/X.tgn` (→ `X.out`, `X.code`); `tests/stdin/X.tgn` (`X.in` →
-`X.out`, `X.code`, `X.err`; `X.darwin.out` replaces `X.out` on macOS); `tests/pkg/X/` projects; and every
+`X.out`, `X.code`, `X.err`; `X.darwin.out` replaces `X.out` on macOS, `X.windows.out` on Windows); `tests/pkg/X/` projects; and every
 ```` ```tygin ```` block containing `fn main` in README.md, `docs/` and
 the skill (use fragments without `fn main` for snippets).
 `cmd/tygin/doclines_test.go` checks `std|examples|apps|tests/...tgn:N`

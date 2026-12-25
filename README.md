@@ -33,12 +33,13 @@ fn search(a: &arr(int, n), key: int, lo: nat, hi: int) -> (r: int)
 
 ## Quick start
 
-Requirements: a C compiler (gcc or clang) and `z3`; to build from source
+Requirements: a C compiler (gcc or clang; on Windows `zig` or llvm-mingw) and `z3`; to build from source
 also Go 1.24.7 or newer (the version in `go.mod`). Linux and macOS (Apple
-Silicon; [how it is tested](tests/macos/README.md)).
+Silicon; [how it is tested](tests/macos/README.md)), and Windows, where
+programs have [no sockets, TLS or child processes yet](docs/tooling.md#programs-for-windows).
 
 A release archive (`tygin-VERSION-OS-ARCH.tar.gz` for linux/amd64,
-linux/arm64 and darwin/arm64) holds `tygin` and a pinned `z3` beside it,
+linux/arm64 and darwin/arm64, a `.zip` for windows/amd64) holds `tygin` and a pinned `z3` beside it,
 which `tygin` finds by itself; no Go needed:
 
 ```sh
