@@ -45,6 +45,17 @@ static __thread char *tl_helper_stack __attribute__((unused));
 #define TL_MAIN_STACK ((size_t)1 << 30)
 #define TL_TASK_STACK ((size_t)64 << 20)
 
+/* The size of the guard at the low end of a stack: at least a page,
+   which is 16K on arm64 macOS and up to 64K on arm64 Linux (the kernel
+   that runs the program decides). */
+#if defined(__APPLE__)
+#define TL_GUARD 16384
+#elif defined(__aarch64__)
+#define TL_GUARD 65536
+#else
+#define TL_GUARD 4096
+#endif
+
 /* A size from the environment: "65536", "512K", "256M" or "1G". Unset or
    malformed or 0: def (the 8M system stack would overflow silently). */
 static size_t tl_stack_size(const char *name, size_t def) {
@@ -59,17 +70,9 @@ static size_t tl_stack_size(const char *name, size_t def) {
 	}
 	if (*end || end == s) return def;
 	if (v == 0) return def;
-	if (v < 65536) v = 65536;
+	if (v < 65536 + TL_GUARD) v = 65536 + TL_GUARD;
 	return (size_t)v;
 }
-
-/* The size of the guard at the low end of a stack: at least a page
-   (16K on arm64 macOS). */
-#ifdef __APPLE__
-#define TL_GUARD 16384
-#else
-#define TL_GUARD 4096
-#endif
 
 /* Reserved, not committed; NULL if the address space is not there. */
 static char *tl_stack_alloc(size_t size) {

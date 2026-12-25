@@ -592,7 +592,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`, `todo`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
 | `tygin version`, `-v`, `--version` | tygin's version (built from a checkout: that of the commit's tag, or one with the commit in it), the solver's version and the version tested |
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
-| `tygin build FILE.tgn [-o OUT]` | verify and build a binary |
+| `tygin build FILE.tgn [-o OUT] [-target T]` | verify and build a binary; `-target linux/amd64`, `linux/arm64` or `darwin/arm64` builds for [another platform](tooling.md#building-for-another-platform) |
 | `tygin emit-c FILE.tgn` | print the generated C |
 | `tygin emit-derive FILE.tgn` | print the impls that the file's `derive` lines stand for, as Tygin source ([JSON](language/json.md#records-and-enums)) |
 | `tygin test [-json] [FILE...] [-run RE] [-v] [-timeout D]` | run the `test fn`s of the files, or of the package, each in its own process |
@@ -608,13 +608,13 @@ Flags: `-j N` (parallel checking), `--warn-overflow` (possible
 overflows are warnings in every file; by default they are errors),
 `--no-check-overflow` (no overflow checks), `--check-overflow`
 (overflow is an error in every file, whatever its header says),
-`-o OUT`,
+`-o OUT`, `-target T` (`build` only),
 `--cflags "..."` (default `-O2`, with gcc also
 `-fvect-cost-model=dynamic`), `--ldflags "..."`, `-g` (debug build
 with `#line` to the `.tgn` source), `--no-color`.
 
 Environment: `TYGIN_SMT` (solver binary; default: `z3` beside the `tygin` executable, symlinks resolved, else `z3` on `PATH`), `CC` (default
-`cc`), `TYGIN_CACHE` (proof cache directory, `off` to disable),
+`cc`; may have arguments), `TYGIN_CACHE` (proof cache directory, `off` to disable),
 `TYGIN_SMT_ONESHOT` (a solver per query), `TYGIN_STD` (standard library
 directory), `TYGIN_PKG` (module cache of [packages](packages.md), default
 `~/.cache/tygin/pkg`), `TYGIN_PKG_GIT` (fetch package `PATH` from

@@ -829,6 +829,42 @@ the command line are timed alone (`tests/bench_check.sh examples/sorted.tgn`).
 Compare the numbers before and after a change to the checker, the solver
 options or the library; times vary with the machine, so look at ratios.
 
+## Building for another platform
+
+`tygin build -target` compiles a program for another system:
+
+```sh
+tygin build app.tgn -target linux/arm64 -o app-arm64
+```
+
+The targets are `linux/amd64`, `linux/arm64` and `darwin/arm64` (macOS on
+Apple Silicon). The proofs hold for all of them, and the generated C is the
+same; what it takes is a C compiler for the target. `tygin` uses the first of:
+
+1. `$CC`, if it is set; it may have arguments, as in
+   `CC="zig cc -target aarch64-linux-gnu.2.28"`;
+2. for Linux, the distributions' cross compiler: `aarch64-linux-gnu-gcc`
+   (Debian and Ubuntu: `apt install gcc-aarch64-linux-gnu`) or
+   `x86_64-linux-gnu-gcc`;
+3. [`zig`](https://ziglang.org/download/) on `PATH`: one download that has the
+   C libraries of all the targets.
+
+A compiler that builds for another platform than the one asked for is an
+error, so a wrong `CC` does not give a binary that will not start.
+
+- **The binary needs the target's glibc**, of the version of the compiler's
+  or newer. `zig` takes an old one unless `CC` names a version, as above. musl
+  (Alpine) does not work: it has no `makecontext`.
+- **Libraries are yours to bring**: a program with TLS, `std/sqlite` or a
+  `link "name"` line needs the target's headers and libraries. Name their
+  directories with `--cflags "-O2 -I..."` and `--ldflags "-L..."`.
+- Run a Linux binary here with qemu: `qemu-aarch64 -L /usr/aarch64-linux-gnu
+  app-arm64`, where `-L` names the directory with the target's glibc.
+- `run`, `test` and `bench` are for this machine only.
+
+`tests/cross.sh` in the repository builds the examples and tests for
+`linux/arm64` and runs them under qemu.
+
 ## Audit
 
 `tygin check` says that a program verifies. `tygin audit FILE...` says

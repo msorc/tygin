@@ -751,7 +751,11 @@ See [Concurrency](language/concurrency.md),
   created, so a child started by another thread at that instant may
   inherit one.
 - Platforms: Linux, and macOS on Apple Silicon (tested on macOS 26).
-  Intel Macs and Windows are untested or unsupported. On macOS `errno`
+  Intel Macs are untested, Windows is unsupported, and Linux needs glibc
+  (musl has no `makecontext`).
+  [Cross builds](tooling.md#building-for-another-platform) for Linux on
+  arm64 are tested under qemu; those for macOS are only known to link. TLS
+  and SQLite need the target's own libraries. On macOS `errno`
   codes are its own, and libm may round a result such as
   `atan2f(0, -1)` the other way.
 - Signals: only SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1 and SIGUSR2

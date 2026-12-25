@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -65,6 +64,8 @@ flags (before or after FILE):
   --warn-overflow   overflow is a warning in every file (does not fail the check)
   --no-check-overflow  do not check int arithmetic for overflow at all
   -o OUT      output binary for build
+  -target T   build for another platform: linux/amd64, linux/arm64 or
+              darwin/arm64 (needs a C compiler for it: zig, a cross gcc or CC)
   --cflags F  C compiler flags (default: -O2, with gcc also
               -fvect-cost-model=dynamic)
   --ldflags F extra linker arguments, after the sources (e.g. "-L/opt/lib -lfoo")
@@ -126,6 +127,7 @@ func main() {
 	noColor := fset.Bool("no-color", false, "disable colored diagnostics")
 	cflags := fset.String("cflags", "-O2", "C compiler flags instead of the default -O2")
 	ldflags := fset.String("ldflags", "", "extra linker arguments, after the sources")
+	targetName := fset.String("target", "", "build: the platform to build for, e.g. linux/arm64")
 	debug := fset.Bool("g", false, "debug info: #line directives to the Tygin source, and -g -O0")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
 	overflow := fset.Bool("check-overflow", false, "int arithmetic overflowing int64 is an error in every file, whatever its header says")
@@ -176,12 +178,29 @@ func main() {
 		fmt.Fprintln(os.Stderr, "tygin: -stability works with 'tygin check' only, and without -json")
 		os.Exit(2)
 	}
+	cc, builtFor := cCompiler(), hostTarget
+	if *targetName != "" {
+		if cmd != "build" {
+			fmt.Fprintf(os.Stderr, "tygin: -target works with 'tygin build' only: %s\n", map[bool]string{
+				true:  "the C of 'tygin emit-c' is the same for every target",
+				false: fmt.Sprintf("'tygin %s' is for this machine", cmd)}[cmd == "emit-c"])
+			os.Exit(2)
+		}
+		var err error
+		if builtFor, err = parseTarget(*targetName); err == nil {
+			cc, err = compilerFor(builtFor)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "tygin:", err)
+			os.Exit(2)
+		}
+	}
 	flags := *cflags // for the commands that run the C compiler
 	if cmd != "check" && cmd != "emit-c" {
 		given := false
 		fset.Visit(func(f *flag.Flag) { given = given || f.Name == "cflags" })
 		if !given {
-			flags = defaultCFlags(cCompiler(), *debug)
+			flags = defaultCFlags(cc, *debug)
 		}
 	}
 	if several {
@@ -229,7 +248,7 @@ func main() {
 				bin = filepath.Join(tmp, "prog")
 			}
 		}
-		if err := compileC(generate(prog, file, *debug), bin, flags, prog.Links, *ldflags); err != nil {
+		if err := compileFor(builtFor, cc, generate(prog, file, *debug), bin, flags, prog.Links, *ldflags); err != nil {
 			fmt.Fprintln(os.Stderr, "tygin:", err)
 			os.Exit(1)
 		}
@@ -398,6 +417,11 @@ func hasMain(f *load.File) bool {
 // compileC compiles the generated C with the program's 'link' files
 // (C sources, objects, archives) and libraries (-lname).
 func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) error {
+	return compileFor(hostTarget, cCompiler(), csrc, bin, cflags, links, ldflags)
+}
+
+// compileFor is compileC with the C compiler cc, which builds for t.
+func compileFor(t target, cc []string, csrc, bin, cflags string, links []syntax.Link, ldflags string) error {
 	tmp, err := os.CreateTemp("", "tygin-*.c")
 	if err != nil {
 		return err
@@ -415,8 +439,8 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 	}
 	tls := strings.Contains(csrc, "TYGIN_TLS")
 	brew := ""
-	if tls {
-		brew = brewOpenSSL(runtime.GOOS, runtime.GOARCH, os.Getenv("HOMEBREW_PREFIX"))
+	if tls && t == hostTarget {
+		brew = brewOpenSSL(t.os, t.arch, os.Getenv("HOMEBREW_PREFIX"))
 	}
 	if brew != "" {
 		args = append(args, "-I"+filepath.Join(brew, "include"))
@@ -442,13 +466,20 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 	if brew != "" { // after the user's flags: their -I and -L come first
 		args = append(args, "-L"+filepath.Join(brew, "lib"))
 	}
-	if _, err := exec.LookPath(cCompiler()); err != nil {
-		return fmt.Errorf("C compiler %q not found: install gcc or clang (Linux: apt install build-essential, dnf install gcc, pacman -S gcc; macOS: xcode-select --install) or set CC", cCompiler())
+	if _, err := exec.LookPath(cc[0]); err != nil {
+		return fmt.Errorf("C compiler %q not found: install gcc or clang (Linux: apt install build-essential, dnf install gcc, pacman -S gcc; macOS: xcode-select --install) or set CC", cc[0])
 	}
-	c := exec.Command(cCompiler(), args...)
+	c := ccCommand(cc, args...)
 	var out bytes.Buffer
 	c.Stdout, c.Stderr = os.Stderr, io.MultiWriter(os.Stderr, &out)
 	if err := c.Run(); err != nil {
+		if t != hostTarget && (tls && missingOpenSSL(out.String()) || missingSQLite(out.String())) {
+			lib := "std/sqlite needs SQLite's"
+			if tls && missingOpenSSL(out.String()) {
+				lib = "TLS needs OpenSSL's"
+			}
+			return fmt.Errorf("%s headers and libraries for %s: name their directories with --cflags \"-O2 -I...\" and --ldflags \"-L...\": %v", lib, t, err)
+		}
 		if tls && missingOpenSSL(out.String()) {
 			return fmt.Errorf("TLS needs the OpenSSL development files (libssl-dev on Debian/Ubuntu, openssl-devel on Fedora/RHEL, openssl on Arch; macOS: brew install openssl@3): %v", err)
 		}
@@ -489,12 +520,14 @@ func brewOpenSSL(goos, goarch, prefix string) string {
 func missingOpenSSL(msg string) bool {
 	return strings.Contains(msg, "openssl/ssl.h") || strings.Contains(msg, "openssl/err.h") ||
 		strings.Contains(msg, "-lssl") || strings.Contains(msg, "-lcrypto") ||
+		strings.Contains(msg, "library \"ssl\"") || strings.Contains(msg, "library \"crypto\"") || // zig
 		strings.Contains(msg, "library 'ssl' not found") || strings.Contains(msg, "library 'crypto' not found")
 }
 
 // missingSQLite is missingOpenSSL for std/sqlite.
 func missingSQLite(msg string) bool {
 	return strings.Contains(msg, "error: sqlite3.h") || strings.Contains(msg, "'sqlite3.h' file not found") ||
+		strings.Contains(msg, "library \"sqlite3\"") || // zig
 		strings.Contains(msg, "-lsqlite3") || strings.Contains(msg, "library 'sqlite3' not found")
 }
 
@@ -538,44 +571,4 @@ func fixLines(csrc string) string {
 		return csrc
 	}
 	return lineFix.Replace(csrc)
-}
-
-// cCompiler is the C compiler to run: $CC, or cc.
-func cCompiler() string {
-	if cc := os.Getenv("CC"); cc != "" {
-		return cc
-	}
-	return "cc"
-}
-
-// defaultCFlags is what the C compiler cc gets without --cflags: no
-// optimization and debug info for a debug build, otherwise -O2 with
-// loops vectorized. gcc's -O2 vectorizes only loops that need no test at
-// run time, and a loop over two arrays needs one (do they overlap?), so
-// it gets the cost model of -O3; clang's -O2 does this by itself and
-// rejects the flag. Not -O3: its loop interchange makes some loops
-// slower (DESIGN.md, "Code generation").
-func defaultCFlags(cc string, debug bool) string {
-	switch {
-	case debug:
-		return "-g -O0"
-	case isGCC(cc):
-		return "-O2 -fvect-cost-model=dynamic"
-	}
-	return "-O2"
-}
-
-// isGCC asks the compiler for its predefined macros: the name does not
-// tell (cc is either one, and gcc is clang on macOS). When in doubt, no.
-func isGCC(cc string) bool {
-	c := exec.Command(cc, "-dM", "-E", "-x", "c", "-")
-	out, err := c.Output()
-	return err == nil && gccMacros(string(out))
-}
-
-// gccMacros tells whether the predefined macros are gcc's own: clang and
-// Intel's compilers define __GNUC__ too.
-func gccMacros(macros string) bool {
-	return strings.Contains(macros, "#define __GNUC__ ") &&
-		!strings.Contains(macros, "#define __clang__ ") && !strings.Contains(macros, "#define __INTEL_COMPILER ")
 }

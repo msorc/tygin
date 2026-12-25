@@ -63,7 +63,7 @@ func hasASan(t *testing.T) {
 	src := filepath.Join(dir, "x.c")
 	writeSrc(t, src, "int main(void) { return 0; }\n")
 	args := append(strings.Fields(asan), "-o", filepath.Join(dir, "x"), src)
-	if err := exec.Command(cCompiler(), args...).Run(); err != nil {
+	if err := ccCommand(cCompiler(), args...).Run(); err != nil {
 		t.Skip("no address sanitizer")
 	}
 }

@@ -42,14 +42,14 @@ func TestGCCMacros(t *testing.T) {
 }
 
 func TestDefaultCFlags(t *testing.T) {
-	if got := defaultCFlags("no-such-compiler", false); got != "-O2" {
+	if got := defaultCFlags([]string{"no-such-compiler"}, false); got != "-O2" {
 		t.Errorf("unknown compiler: %q, want -O2", got)
 	}
-	if got := defaultCFlags("no-such-compiler", true); got != "-g -O0" {
+	if got := defaultCFlags([]string{"no-such-compiler"}, true); got != "-g -O0" {
 		t.Errorf("debug build: %q, want -g -O0", got)
 	}
 	if _, err := exec.LookPath("clang"); err == nil {
-		if got := defaultCFlags("clang", false); got != "-O2" {
+		if got := defaultCFlags([]string{"clang"}, false); got != "-O2" {
 			t.Errorf("clang: %q, want -O2", got)
 		}
 	}

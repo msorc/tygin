@@ -43,3 +43,23 @@ jobs:
         run: go test -timeout 30m ./...
       - name: tests/run.sh
         run: tests/run.sh
+  cross:
+    name: linux/arm64 from ubuntu-24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install the pinned z3, the cross compiler and qemu
+        run: |
+          scripts/get-z3.sh "$RUNNER_TEMP/z3"
+          echo "$RUNNER_TEMP/z3" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+      - name: Build
+        run: go build -o tygin ./cmd/tygin
+      - name: tests/cross.sh
+        run: tests/cross.sh

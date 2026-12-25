@@ -3346,6 +3346,16 @@ committed 1 GiB stack, and `-O2` turns tail calls and accumulations into
 loops, so recursion over long lists works. Runtime support (tasks, texts)
 is included only when a program uses it.
 
+**Cross builds.** `tygin build -target linux/arm64` changes only which C
+compiler runs (`cmd/tygin/target.go`): the C chooses the platform by the
+compiler's own macros, so there is one output to test, `emit-c` needs no
+target, and the proofs are about none. The compiler's macros are read
+before it is used, since a wrong `CC` would otherwise give a binary for
+the wrong machine without a word. What the target's kernel decides cannot
+be known by then: arm64 Linux runs with pages of 4K, 16K or 64K, so stack
+guards there are 64K. `zig cc` is told not to trap undefined behaviour,
+which it does in `-O0` builds only and the other compilers do not.
+
 **Evaluation order.** Tygin evaluates arguments and operands left to
 right, as the checker reads them; C leaves the order of a call's
 arguments and of most operators' operands unspecified (gcc evaluated

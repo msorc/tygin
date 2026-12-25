@@ -65,7 +65,7 @@ this compiler has it. Files that exist are kept
 | `tygin check [FILE...]` | Type-check and prove the files, or without one every file of the [package](packages.md); prints how many proof obligations went to the solver ([Checking](tooling.md#checking)) |
 | `tygin emit-c FILE.tgn` | Print the generated C |
 | `tygin emit-derive FILE.tgn` | Print the impls that `derive` lines stand for ([JSON](language/json.md#records-and-enums)) |
-| `tygin build FILE.tgn [-o OUT]` | Compile to a native binary |
+| `tygin build FILE.tgn [-o OUT] [-target OS/ARCH]` | Compile to a native binary, for this machine or [another platform](tooling.md#building-for-another-platform) |
 | `tygin run FILE.tgn [-- ARGS...]` | Build into a temporary directory and run; `ARGS` go to the program ([arguments](language/text-and-files.md#arguments-and-environment)) |
 | `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |
 | `tygin test [FILE...] [-run PATTERN] [-v]` | Verify, then run each `test fn` of the files (or the package) in its own process; prints `ok`/`FAIL` per test and exits 1 if any failed ([Testing](tooling.md#testing)) |
@@ -113,7 +113,7 @@ Environment:
 | Variable | Meaning |
 |---|---|
 | `TYGIN_SMT` | Solver binary (default `z3`) |
-| `CC` | C compiler (default `cc`) |
+| `CC` | C compiler (default `cc`), with arguments if you like: `CC="zig cc"` |
 | `TYGIN_CACHE` | Directory for the proof cache (default: your user cache dir, e.g. `~/.cache/tygin/smt`); `off` disables it |
 | `TYGIN_WORKERS` | Worker threads for programs that `spawn` (default: one per CPU), besides `main`'s own; 1: one thread runs everything. Also the number of threads for [parallel loops](language/parallel.md#how-it-runs), the caller included |
 | `TYGIN_STACK` | Stack size of a compiled program's `main`, read when it runs: bytes or `512M`, `4G` (default `1G`, reserved lazily; `0` or a malformed value: the default) |
