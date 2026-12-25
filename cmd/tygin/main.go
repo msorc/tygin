@@ -64,8 +64,8 @@ flags (before or after FILE):
   --warn-overflow   overflow is a warning in every file (does not fail the check)
   --no-check-overflow  do not check int arithmetic for overflow at all
   -o OUT      output binary for build
-  -target T   build for another platform: linux/amd64, linux/arm64 or
-              darwin/arm64 (needs a C compiler for it: zig, a cross gcc or CC)
+  -target T   build for another platform: linux/amd64, linux/arm64,
+              darwin/arm64 or windows/amd64 (needs a C compiler for it: zig, a cross gcc or CC)
   --cflags F  C compiler flags (default: -O2, with gcc also
               -fvect-cost-model=dynamic)
   --ldflags F extra linker arguments, after the sources (e.g. "-L/opt/lib -lfoo")
@@ -233,6 +233,10 @@ func main() {
 		printErrors(os.Stderr, res, errs, color)
 		os.Exit(1)
 	}
+	if errs := cgen.Unsupported(prog, builtFor.os); len(errs) > 0 && cmd == "build" {
+		printErrors(os.Stderr, res, errs, color)
+		os.Exit(1)
+	}
 	switch cmd {
 	case "bench":
 		os.Exit(runBench(prog, file, *runPat, *verbose, *timeout, *benchTime, *debug, flags, *ldflags))
@@ -247,6 +251,9 @@ func main() {
 				defer os.RemoveAll(tmp)
 				bin = filepath.Join(tmp, "prog")
 			}
+		}
+		if builtFor.os == "windows" && filepath.Ext(bin) == "" {
+			bin += ".exe"
 		}
 		if err := compileFor(builtFor, cc, generate(prog, file, *debug), bin, flags, prog.Links, *ldflags); err != nil {
 			fmt.Fprintln(os.Stderr, "tygin:", err)
@@ -434,10 +441,17 @@ func compileFor(t target, cc []string, csrc, bin, cflags string, links []syntax.
 	// -ffp-contract=off: no fused multiply-add, so every float operation
 	// rounds once, as the checker's model of floats says (static/float.go).
 	args := append([]string{"-std=gnu11", "-w", "-ffp-contract=off"}, strings.Fields(cflags)...)
-	if strings.Contains(csrc, "TYGIN_RUNTIME") || strings.Contains(csrc, "TYGIN_PARALLEL") {
+	if t.os == "windows" {
+		// One file: the compiler's own libraries go into it. Without -g no
+		// .pdb file beside it either.
+		args = append(args, "-pthread", "-static")
+		if !strings.Contains(cflags, "-g") {
+			args = append(args, "-s")
+		}
+	} else if strings.Contains(csrc, "TYGIN_RUNTIME") || strings.Contains(csrc, "TYGIN_PARALLEL") {
 		args = append(args, "-pthread") // green threads, parallel loops
 	}
-	tls := strings.Contains(csrc, "TYGIN_TLS")
+	tls := t.os != "windows" && strings.Contains(csrc, "TYGIN_TLS") // there only dead code has it
 	brew := ""
 	if tls && t == hostTarget {
 		brew = brewOpenSSL(t.os, t.arch, os.Getenv("HOMEBREW_PREFIX"))

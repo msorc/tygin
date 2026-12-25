@@ -20,7 +20,7 @@ func (t target) String() string { return t.os + "/" + t.arch }
 var hostTarget = target{runtime.GOOS, runtime.GOARCH}
 
 // targets are the values of -target, the platforms the runtime supports.
-var targets = []target{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "arm64"}}
+var targets = []target{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "arm64"}, {"windows", "amd64"}}
 
 func parseTarget(s string) (target, error) {
 	var names []string
@@ -36,7 +36,7 @@ func parseTarget(s string) (target, error) {
 // macros are the predefined macros of a C compiler for t.
 func (t target) macros() []string {
 	return []string{
-		map[string]string{"linux": "__linux__", "darwin": "__APPLE__"}[t.os],
+		map[string]string{"linux": "__linux__", "darwin": "__APPLE__", "windows": "__MINGW32__"}[t.os],
 		map[string]string{"amd64": "__x86_64__", "arm64": "__aarch64__"}[t.arch],
 	}
 }
@@ -90,6 +90,9 @@ func compilerFor(t target) ([]string, error) {
 		return cc, nil // compileC says what is wrong with it
 	}
 	if got := targetOf(macros); got != t {
+		if t.os == "windows" && strings.Contains(macros, "#define _MSC_VER ") {
+			return nil, fmt.Errorf("the C compiler %q uses Microsoft's headers and libraries, and Tygin programs need those of mingw-w64: %s, or set CC to one", strings.Join(cc, " "), installHint(t))
+		}
 		builds := "for another platform"
 		if got != (target{}) {
 			builds = "for " + got.String()
@@ -100,7 +103,7 @@ func compilerFor(t target) ([]string, error) {
 }
 
 // crossCompiler searches PATH: the gcc of Linux distributions for the
-// target, then zig, whose 'zig cc' is a clang with the C library of every
+// target or llvm-mingw's clang for Windows, then zig, whose 'zig cc' is a clang with the C library of every
 // target. Its debug builds would stop at C's undefined behaviour, which
 // cc does not (a program would behave differently), so that is off.
 func crossCompiler(t target) []string {
@@ -109,9 +112,16 @@ func crossCompiler(t target) []string {
 			return []string{gcc}
 		}
 	}
+	mingw := t.gnuCPU() + "-w64-mingw32-"
+	if t.os == "windows" && onPath(mingw+"clang") {
+		return []string{mingw + "clang"}
+	}
 	if onPath("zig") {
-		triple := map[string]string{"linux": "-linux-gnu", "darwin": "-macos"}[t.os]
+		triple := map[string]string{"linux": "-linux-gnu", "darwin": "-macos", "windows": "-windows-gnu"}[t.os]
 		return []string{"zig", "cc", "-target", t.gnuCPU() + triple, "-fno-sanitize=undefined"}
+	}
+	if t.os == "windows" && onPath(mingw+"gcc") {
+		return []string{mingw + "gcc"}
 	}
 	return nil
 }
@@ -125,6 +135,9 @@ func installHint(t target) string {
 	if t.os == "linux" {
 		return fmt.Sprintf("install zig (ziglang.org) or %s-linux-gnu-gcc (Debian/Ubuntu: apt install gcc-%s-linux-gnu)",
 			t.gnuCPU(), strings.ReplaceAll(t.gnuCPU(), "_", "-"))
+	}
+	if t.os == "windows" {
+		return "install zig (ziglang.org) or llvm-mingw"
 	}
 	return "install zig (ziglang.org)"
 }

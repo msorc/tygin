@@ -32,9 +32,9 @@ func (g *gen) procSupport() string {
 		return ""
 	}
 	if g.threads {
-		return procC + sigC
+		return "\n#ifndef _WIN32" + procC + sigC + "#endif\n"
 	}
-	return procC
+	return "\n#ifndef _WIN32" + procC + "#endif\n"
 }
 
 // argvC is a NULL-terminated char ** made from an array of strs or texts.

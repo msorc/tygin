@@ -63,8 +63,11 @@ package cgen
 const runtimeC = `
 /* ---- tygin green-thread runtime (TYGIN_RUNTIME) ---- */
 #include <pthread.h>
+#ifndef _WIN32
 #include <ucontext.h>
 #include <sys/mman.h>
+#include <poll.h>
+#endif
 #include <string.h>
 #include <stdatomic.h>
 #include <unistd.h>
@@ -72,9 +75,12 @@ const runtimeC = `
 #include <sched.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <poll.h>
 #include <limits.h>
-#ifndef TLRT_POLL_FALLBACK
+#ifdef _WIN32
+#undef TLRT_POLL_FALLBACK` + winPoll + `#ifndef PIPE_BUF
+#define PIPE_BUF 4096
+#endif
+#elif !defined(TLRT_POLL_FALLBACK)
 #if defined(__APPLE__)
 #include <sys/types.h>
 #include <sys/event.h>
@@ -377,7 +383,7 @@ static int tlrt_resume(tlrt_worker *w, tlrt_task *t) {
 	}
 	if (done) {
 		TLRT_FIBER(__tsan_destroy_fiber(t->fiber));
-		munmap(t->stack, t->stack_size);
+		tl_stack_free(&t->ctx, t->stack, t->stack_size);
 		free(t);
 		if (atomic_fetch_sub(&tlrt_counts, TLRT_LIVE) >> 32 == 1) {
 			pthread_mutex_lock(&tlrt_idle_mu);
@@ -488,7 +494,11 @@ static struct {
 	tlrt_fdwait *fds;
 	int started, stop;
 	pthread_t th;
+#ifdef _WIN32
+	HANDLE wake; /* interrupts the poller's wait */
+#else
 	int pipe[2]; /* a byte on it interrupts the poller's wait */
+#endif
 #ifdef TLRT_EPOLL
 	int ep;
 #elif defined(TLRT_KQUEUE)
@@ -535,8 +545,12 @@ static void tlrt_heap_remove(tlrt_timer *t) {
 }
 
 static void tlrt_poke(void) { /* with mu held */
+#ifdef _WIN32
+	SetEvent(tlrt_io.wake);
+#else
 	char b = 1;
 	if (write(tlrt_io.pipe[1], &b, 1) < 0) { /* full: a wakeup is pending anyway */ }
+#endif
 }
 
 static void tlrt_heap_add(tlrt_timer *t) {
@@ -624,7 +638,7 @@ static int tlrt_kq_add(int fd, short events) {
 
 static void *tlrt_poller(void *arg) {
 	(void)arg;
-#if !defined(TLRT_EPOLL) && !defined(TLRT_KQUEUE)
+#if !defined(TLRT_EPOLL) && !defined(TLRT_KQUEUE) && !defined(_WIN32)
 	struct pollfd *pfd = NULL;
 	long cap = 0;
 #endif
@@ -645,7 +659,11 @@ static void *tlrt_poller(void *arg) {
 			int64_t ms = (tlrt_io.heap[0]->at - now + 999999) / 1000000;
 			timeout = ms > 1000000 ? 1000000 : (int)ms;
 		}
-#ifdef TLRT_EPOLL
+#ifdef _WIN32 /* the thread that reads stdin wakes its waiters itself */
+		int64_t ns = timeout < 0 ? -1 : tlrt_io.heap[0]->at - now;
+		tlrt_lock_give(&tlrt_io.mu);
+		tl_win_wait(tlrt_io.wake, ns);
+#elif defined(TLRT_EPOLL)
 		tlrt_lock_give(&tlrt_io.mu);
 		struct epoll_event ev[64];
 		int k = epoll_wait(tlrt_io.ep, ev, 64, timeout);
@@ -736,7 +754,7 @@ static void *tlrt_poller(void *arg) {
 		tlrt_lock_give(&tlrt_io.mu);
 #endif
 	}
-#if !defined(TLRT_EPOLL) && !defined(TLRT_KQUEUE)
+#if !defined(TLRT_EPOLL) && !defined(TLRT_KQUEUE) && !defined(_WIN32)
 	free(pfd);
 #endif
 	return NULL;
@@ -745,11 +763,16 @@ static void *tlrt_poller(void *arg) {
 static void tlrt_io_start(void) { /* with mu held */
 	if (tlrt_io.started) return;
 	tlrt_io.started = 1;
+#ifdef _WIN32
+	tlrt_io.wake = CreateEventW(NULL, FALSE, FALSE, NULL);
+	if (!tlrt_io.wake) tl_oom();
+#else
 	if (pipe(tlrt_io.pipe) != 0) tl_oom();
 	for (int i = 0; i < 2; i++) {
 		fcntl(tlrt_io.pipe[i], F_SETFL, fcntl(tlrt_io.pipe[i], F_GETFL) | O_NONBLOCK);
 		fcntl(tlrt_io.pipe[i], F_SETFD, FD_CLOEXEC);
 	}
+#endif
 #ifdef TLRT_EPOLL
 	tlrt_io.ep = epoll_create1(EPOLL_CLOEXEC);
 	if (tlrt_io.ep < 0) tl_oom();
@@ -774,7 +797,13 @@ static void tlrt_wait_fd_unlock(int fd, short events, tlrt_lock *held) {
 	tlrt_lock_take(&tlrt_io.mu);
 	tlrt_io_start();
 	/* register: runtime_test.go puts its check here */
-#ifdef TLRT_KQUEUE
+#ifdef _WIN32
+	if (fd != 0 || atomic_load(&tlrt_typed.st) != 1) { /* the bytes have come since */
+		tlrt_lock_give(&tlrt_io.mu);
+		if (held) tlrt_lock_give(held);
+		return;
+	}
+#elif defined(TLRT_KQUEUE)
 	int how = tlrt_kq_add(fd, events);
 	if (!how) {
 		tlrt_lock_give(&tlrt_io.mu);
@@ -812,6 +841,9 @@ static void tlrt_wait_fd(int fd, short events) {
 	tlrt_wait_fd_unlock(fd, events, NULL);
 }
 
+#ifdef _WIN32
+static int __attribute__((unused)) tlrt_wait_fd_until(int fd, short events, int64_t at) { return 0; } /* for conns */
+#else
 /* tlrt_wait_fd with a deadline: also wakes at at (CLOCK_MONOTONIC, ns).
    Returns 1 if the deadline passed, else 0 (fd ready, or woken early:
    the caller checks again). The fd and the timer share one fired word,
@@ -871,7 +903,9 @@ static int tlrt_wait_fd_until(int fd, short events, int64_t at) {
 	tlrt_lock_give(&tlrt_io.mu);
 	return timed_out;
 }
+#endif
 
+#ifdef _WIN32` + winRead + `#else
 /* Whether fd is ready for events now (or has an error to report). */
 static int tlrt_ready(int fd, short events) {
 	struct pollfd p = { fd, events, 0 };
@@ -889,6 +923,7 @@ static int tlrt_ready(int fd, short events) {
 #endif
 	return r != 0;
 }
+#endif
 
 /* ---- stdout ---- */
 
@@ -919,7 +954,7 @@ static struct {
 /* Writes all of p to fd from a task: while fd has no room, the task
    parks on the poller instead of blocking its worker. A pipe that polls
    writable takes a write of PIPE_BUF bytes without blocking. */
-static void tlrt_write_all(int fd, const char *p, long n) {
+static void tlrt_write_all(int fd, const char *p, int64_t n) {
 	while (n > 0) {
 		if (!tlrt_ready(fd, POLLOUT)) {
 			tlrt_wait_fd(fd, POLLOUT);
@@ -955,9 +990,9 @@ static void tlrt_out_flush(void) {
 
 /* Prints n bytes of p, and a newline if nl, as one piece (if it fits a
    buffer), so that lines of different tasks do not mix. */
-static void tlrt_out_put(const char *p, long n, int nl) {
+static void tlrt_out_put(const char *p, int64_t n, int nl) {
 	while (n > 0 || nl) {
-		long k = n < TLRT_OUTCAP - 1 ? n : TLRT_OUTCAP - 1;
+		long k = n < TLRT_OUTCAP - 1 ? (long)n : TLRT_OUTCAP - 1;
 		int last = k == n && nl;
 		tlrt_lock_take(&tlrt_out.mu);
 		if (tlrt_out.len + k + last > TLRT_OUTCAP) {
@@ -998,10 +1033,13 @@ static void tlrt_out_final(void) {
 		while (n > 0) {
 			ssize_t r = write(1, p, (size_t)n);
 			if (r > 0) p += r, n -= r;
+#ifndef _WIN32
 			else if (r < 0 && errno == EAGAIN) {
 				struct pollfd q = { 1, POLLOUT, 0 };
 				poll(&q, 1, -1);
-			} else if (r < 0 && errno != EINTR) break;
+			}
+#endif
+			else if (r < 0 && errno != EINTR) break;
 		}
 		tlrt_out.len = 0;
 	}
@@ -1009,8 +1047,8 @@ static void tlrt_out_final(void) {
 	fflush(stdout);
 }
 
-static tl_unit tl_print_str(const char *s) { tlrt_out_put(s, (long)strlen(s), 0); return 0; }
-static tl_unit tl_println_str(const char *s) { tlrt_out_put(s, (long)strlen(s), 1); return 0; }
+static tl_unit tl_print_str(const char *s) { tlrt_out_put(s, (int64_t)strlen(s), 0); return 0; }
+static tl_unit tl_println_str(const char *s) { tlrt_out_put(s, (int64_t)strlen(s), 1); return 0; }
 static tl_unit tl_print_bool(bool x) { return tl_print_str(x ? "true" : "false"); }
 static tl_unit tl_println_bool(bool x) { return tl_println_str(x ? "true" : "false"); }
 static tl_unit tl_print_int(int64_t x) {
@@ -1054,7 +1092,7 @@ typedef struct { tlrt_waiter *head, *tail; } tlrt_wq;
 typedef struct {
 	tlrt_lock mu;
 	size_t esz;
-	long cap, head, len;
+	int64_t cap, head, len;
 	unsigned char *buf;
 	tlrt_wq recvq, sendq; /* live waiters on recvq: the buffer is empty; on sendq: full */
 	tlrt_wq closeq[2];    /* waiting closed(rx) arms, waiting closed(tx) arms */
@@ -1278,7 +1316,7 @@ static void tlrt_chan_close(tlrt_chan *c, int sender) {
 	tlrt_lock_give(&c->mu);
 	if (gone) {
 		if (c->drop)
-			for (long i = 0; i < c->len; i++) c->drop(c->buf + c->esz * (size_t)((c->head + i) % c->cap));
+			for (int64_t i = 0; i < c->len; i++) c->drop(c->buf + c->esz * (size_t)((c->head + i) % c->cap));
 		free(c->buf);
 		free(c);
 	}
@@ -1322,7 +1360,11 @@ static int tlrt_in_fill(void) {
 	memmove(b, b + tlrt_in.start, (size_t)(tlrt_in.end - tlrt_in.start));
 	tlrt_in.end -= tlrt_in.start, tlrt_in.start = 0;
 	if (!tlrt_ready(0, POLLIN)) return 0;
+#ifdef _WIN32
+	ssize_t r = tlrt_typed_read(b + tlrt_in.end, sizeof tlrt_in.buf - (size_t)tlrt_in.end);
+#else
 	ssize_t r = read(0, b + tlrt_in.end, sizeof tlrt_in.buf - (size_t)tlrt_in.end);
+#endif
 	if (r > 0) tlrt_in.end += (int)r;
 	else if (r == 0 || (errno != EINTR && errno != EAGAIN)) tlrt_in.eof = 1;
 	return 1;
@@ -1378,7 +1420,11 @@ static int64_t tl_read_byte(void) {
 /* ---- startup and shutdown ---- */
 
 static void tlrt_run(void (*entry)(void *)) {
+#ifdef _WIN32
+	long n = tl_win_cpus();
+#else
 	long n = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
 	const char *env = getenv("TYGIN_WORKERS");
 	if (env && atoi(env) > 0) n = atoi(env);
 	if (n < 1) n = 1;
@@ -1425,6 +1471,9 @@ static tl_unit tl_println_int(int64_t x) { printf("%" PRId64 "\n", x); return 0;
 static tl_unit tl_println_bool(bool x) { puts(x ? "true" : "false"); return 0; }
 static tl_unit tl_println_str(const char *s) { fputs(s, stdout); putchar('\n'); return 0; }
 static tl_unit tl_newline(void) { putchar('\n'); return 0; }
+#ifdef _WIN32` + winInput + `#define TL_GETC() tl_win_getc()
+#else
+#define TL_GETC() getc_unlocked(stdin)
 static int64_t tl_read_int(void) {
 	int64_t x;
 	if (scanf("%" SCNd64, &x) != 1) { fputs("tygin: expected an integer on stdin\n", stderr); exit(1); }
@@ -1434,9 +1483,15 @@ static int64_t tl_read_byte(void) {
 	int c = getchar();
 	return c == EOF ? -1 : c;
 }
+#endif
 static tl_unit tl_sleep_ms(int64_t ms) {
 	struct timespec ts = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000 };
+#ifdef _WIN32
+	(void)ts;
+	if (ms > 0) tl_win_wait(NULL, ms < INT64_MAX / 1000000 ? ms * 1000000 : -1);
+#else
 	while (nanosleep(&ts, &ts) != 0) {}
+#endif
 	return 0;
 }
 `

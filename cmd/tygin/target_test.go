@@ -14,8 +14,8 @@ func TestParseTarget(t *testing.T) {
 			t.Errorf("parseTarget(%q) = %v, %v", want, got, err)
 		}
 	}
-	for _, s := range []string{"windows/amd64", "linux-arm64", "arm64", ""} {
-		if _, err := parseTarget(s); err == nil || !strings.Contains(err.Error(), "linux/amd64, linux/arm64, darwin/arm64") {
+	for _, s := range []string{"windows/arm64", "linux-arm64", "arm64", ""} {
+		if _, err := parseTarget(s); err == nil || !strings.Contains(err.Error(), "linux/amd64, linux/arm64, darwin/arm64, windows/amd64") {
 			t.Errorf("parseTarget(%q): error %v, want one that lists the targets", s, err)
 		}
 	}
@@ -28,7 +28,8 @@ func TestTargetOf(t *testing.T) {
 		"#define __APPLE__ 1\n#define __aarch64__ 1\n":  {"darwin", "arm64"},
 		"#define __APPLE__ 1\n#define __x86_64__ 1\n":   {},
 		"#define __linux__x 1\n#define __aarch64__ 1\n": {},
-		"#define _WIN32 1\n#define __x86_64__ 1\n":      {},
+		"#define _WIN32 1\n#define __x86_64__ 1\n":      {}, // Microsoft's libraries
+		"#define __MINGW32__ 1\n#define __x86_64__ 1\n": {"windows", "amd64"},
 		"": {},
 	} {
 		if got := targetOf(macros); got != want {
@@ -85,6 +86,19 @@ func TestCompilerFor(t *testing.T) {
 	expect(arm, "mycc", "-x", "y")
 	refuse(mac, `the C compiler "mycc -x y" builds for `+arm.String()+", not for "+mac.String())
 	refuse(hostTarget, "not for "+hostTarget.String())
+	win := target{"windows", "amd64"}
+	t.Setenv("CC", "")
+	fakeCompiler(t, dir, "x86_64-w64-mingw32-gcc", win)
+	fakeCompiler(t, dir, "zig", win)
+	expect(win, "zig", "cc", "-target", "x86_64-windows-gnu", "-fno-sanitize=undefined")
+	fakeCompiler(t, dir, "x86_64-w64-mingw32-clang", win)
+	expect(win, "x86_64-w64-mingw32-clang")
+	if err := os.WriteFile(filepath.Join(dir, "clang-cl"), []byte("#!/bin/sh\necho '#define _MSC_VER 1944'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CC", "clang-cl")
+	refuse(win, `the C compiler "clang-cl" uses Microsoft's headers and libraries`)
+	t.Setenv("CC", "mycc -x y")
 	fakeCompiler(t, dir, "my cc", arm) // the name of a program, with a space
 	t.Setenv("CC", "my cc")
 	expect(arm, "my cc")

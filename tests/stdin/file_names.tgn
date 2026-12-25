@@ -1,0 +1,92 @@
+// Names outside ASCII, a name longer than Windows takes without a prefix,
+// and a file that is removed while it is open.
+
+fn write_to(path: &text, what: &text) -> bool {
+  match open_new(path) {
+    OpenFailed(code) => {
+      println(f"cannot open ({code})");
+      false
+    }
+    Opened(f) => {
+      let ok = write_text(f, what);
+      close_file(f) && ok
+    }
+  }
+}
+
+fn list(dir: &text) {
+  match list_dir(dir) {
+    ListFailed(code) => println(f"cannot list ({code})"),
+    Listed(names) => show(names),
+  }
+}
+
+fn show(names: entries) {
+  match names {
+    NoEntry => println("."),
+    Entry(name, rest) => {
+      if len(name) < 40 {
+        print(name);
+      } else {
+        print(f"{len(name)} bytes");
+      }
+      print(" ");
+      free(name);
+      show(rest);
+    }
+  }
+}
+
+// n times the letter x.
+fn long_name(n: nat) -> text {
+  var t = text_of("");
+  for i in 0..n {
+    t = append_byte(t, 120);
+  }
+  t
+}
+
+fn first_line(f: &file) {
+  match read_line_from(f) {
+    Eof => println("nothing"),
+    Line(t) => {
+      println(t);
+      free(t);
+    }
+  }
+}
+
+fn main() {
+  let dir = f"/tmp/tygin_имена_{process_id()}";
+  defer free(dir);
+  println(make_dir(dir));
+  let a = f"{dir}/grüße 日本 😀.txt";
+  defer free(a);
+  println(write_to(a, "Привет\n"));
+  println(write_to(a, "again\n"));
+  println(file_exists(a));
+  let part = long_name(150);
+  let deep = f"{dir}/{part}";
+  println(make_dir(deep));
+  defer free(deep);
+  let b = f"{deep}/{part}";
+  free(part);
+  defer free(b);
+  println(write_to(b, "long\n"));
+  println(file_exists(b));
+  list(dir);
+  list(a);
+  match open_read(a) {
+    OpenFailed(code) => println(f"cannot open ({code})"),
+    Opened(f) => {
+      println(remove_file(a));
+      println(file_exists(a));
+      first_line(f);
+      close_file(f);
+    }
+  }
+  println(remove_file(b));
+  println(remove_dir(deep));
+  println(remove_dir(dir));
+  println(file_exists(dir));
+}

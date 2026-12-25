@@ -751,13 +751,22 @@ See [Concurrency](language/concurrency.md),
   created, so a child started by another thread at that instant may
   inherit one.
 - Platforms: Linux, and macOS on Apple Silicon (tested on macOS 26).
-  Intel Macs are untested, Windows is unsupported, and Linux needs glibc
-  (musl has no `makecontext`).
+  Intel Macs are untested, and Linux needs glibc (musl has no
+  `makecontext`).
   [Cross builds](tooling.md#building-for-another-platform) for Linux on
   arm64 are tested under qemu; those for macOS are only known to link. TLS
   and SQLite need the target's own libraries. On macOS `errno`
   codes are its own, and libm may round a result such as
   `atan2f(0, -1)` the other way.
+- Windows: only [programs](tooling.md#programs-for-windows) that `tygin`
+  builds on Linux or macOS, for x86-64, with a compiler that has the
+  mingw-w64 libraries; `tygin` itself does not run there. They have no
+  sockets, TLS, `std/sqlite`, child processes, signals, or permission bits
+  and owners of files (`tygin build` refuses those). A write to a
+  pipe that is full holds up its worker thread, so with `TYGIN_WORKERS=1` all
+  tasks. A program that writes to a pipe whose reader is gone runs on.
+  Named pipes read in a task block too. `std/tz` finds no time zones unless
+  `TZDIR` names a directory with them, and `std/path` splits at `/` only.
 - Signals: only SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1 and SIGUSR2
   can be watched, only in programs with tasks, 16 buffered per
   receiver (more are dropped); a signal ignored when the program

@@ -40,12 +40,12 @@ func (g *gen) textSupport() string {
 	pre := ""
 	if g.proc {
 		// The hooks in textC for processes and their pipes (process.go).
-		pre = "\n#define TL_PROC 1\n"
+		pre = "\n#ifndef _WIN32\n#define TL_PROC 1\n#endif\n"
 	}
 	if g.tls {
 		// The hooks in textC and netC that send a TLS conn's I/O through
 		// OpenSSL (tls.go), whose code follows netC.
-		pre += "\n#define TL_TLS 1\n"
+		pre += "\n#ifndef _WIN32\n#define TL_TLS 1\n#endif\n"
 	}
 	return pre + g.textIO()
 }
@@ -53,17 +53,20 @@ func (g *gen) textSupport() string {
 // textIO is textSupport's code without the TLS switch.
 func (g *gen) textIO() string {
 	if g.threads {
-		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n#define TL_WAIT_FD_UNTIL(fd, ev, at) tlrt_wait_fd_until(fd, ev, at)\n#define TL_MONO_NS() tlrt_now()\n" + textC + textTasks + g.binSupport() + g.netSupport() + g.tlsSupport() + g.procSupport()
+		return "\n#ifdef _WIN32\n#define TL_OPEN_NONBLOCK 0\n#else\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#endif\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n#define TL_WAIT_FD_UNTIL(fd, ev, at) tlrt_wait_fd_until(fd, ev, at)\n#define TL_MONO_NS() tlrt_now()\n" + textC + textTasks + g.binSupport() + g.netSupport() + g.tlsSupport() + g.procSupport()
 	}
-	return "\n#include <poll.h>\n#define TL_OPEN_NONBLOCK 0\n#define TL_WAIT_FD(fd, ev) tl_wait_plain(fd, ev)\n" +
+	return "\n#define TL_OPEN_NONBLOCK 0\n" +
+		"#ifdef _WIN32 /* a read or write waits by itself */\n#define TL_WAIT_FD(fd, ev) ((void)0)\n#define TL_WAIT_FD_UNTIL(fd, ev, at) 0\n#else\n" +
+		"#include <poll.h>\n#define TL_WAIT_FD(fd, ev) tl_wait_plain(fd, ev)\n" +
 		"static void tl_wait_plain(int fd, short ev) { struct pollfd p = { fd, ev, 0 }; poll(&p, 1, -1); }\n" +
-		"static int64_t tl_mono_ns(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec; }\n" +
-		"#define TL_MONO_NS() tl_mono_ns()\n" +
+		"static int64_t tl_mono_ns(void);\n" +
 		"/* poll(2) with the time left; 1 once the deadline has passed. */\n" +
 		"static int tl_wait_plain_until(int fd, short ev, int64_t at) {\n" +
 		"\tint64_t now = tl_mono_ns();\n\tif (now >= at) return 1;\n\tint64_t ms = (at - now + 999999) / 1000000;\n" +
 		"\tstruct pollfd p = { fd, ev, 0 };\n\treturn poll(&p, 1, ms > 1000000000 ? 1000000000 : (int)ms) == 0;\n}\n" +
-		"#define TL_WAIT_FD_UNTIL(fd, ev, at) tl_wait_plain_until(fd, ev, at)\n" + textC + textPlain + g.binSupport() + g.netSupport() + g.tlsSupport() + g.procSupport()
+		"#define TL_WAIT_FD_UNTIL(fd, ev, at) tl_wait_plain_until(fd, ev, at)\n#endif\n" +
+		"static int64_t tl_mono_ns(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec; }\n" +
+		"#define TL_MONO_NS() tl_mono_ns()\n" + textC + textPlain + g.binSupport() + g.netSupport() + g.tlsSupport() + g.procSupport()
 }
 
 // variant builds a value of a built-in enum (line, opened, maybe_int)
@@ -201,7 +204,7 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 	case "arg":
 		return fmt.Sprintf("tl_text_of(tl_argv[%s])", args[0])
 	case "get_env":
-		return fmt.Sprintf("({ const char *v_%d = getenv(%s); v_%d ? %s : %s; })", n, g.cstr(e.Args[0], args[0]), n,
+		return fmt.Sprintf("({ const char *v_%d = tl_getenv(%s); v_%d ? %s : %s; })", n, g.cstr(e.Args[0], args[0]), n,
 			g.variant("env", "Set", fmt.Sprintf("tl_text_of(v_%d)", n)), g.variant("env", "Unset"))
 	}
 	panic("cgen: unknown text built-in " + e.Name)
@@ -301,8 +304,11 @@ const textC = `
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef _WIN32` + winFiles + `#else
 #include <poll.h>
 #include <sys/socket.h>
+#define tl_getenv getenv
+#endif
 
 /* A text owns len bytes and a 0 after them. Its buffer holds at least
    tl_text_cap(len) bytes, so appending grows it in place, doubling. */
@@ -574,7 +580,10 @@ static bool tl_write_raw(tl_file *f, const void *p, int64_t n) {
 #endif
 	const char *s = p;
 	while (n > 0) {
-		ssize_t r = f->kind == TL_CONN ? send(f->fd, s, (size_t)n, MSG_NOSIGNAL | (f->wat ? MSG_DONTWAIT : 0)) :
+		ssize_t r =
+#ifndef _WIN32
+			f->kind == TL_CONN ? send(f->fd, s, (size_t)n, MSG_NOSIGNAL | (f->wat ? MSG_DONTWAIT : 0)) :
+#endif
 #ifdef TL_PROC
 			f->kind == TL_PIPE ? tl_pipe_write(f->fd, s, (size_t)n) :
 #endif
@@ -643,7 +652,7 @@ static bool tl_read_line(tl_text *out) {
 	tl_text t = tl_text_new(0);
 	bool any = false;
 	int c;
-	while ((c = getc_unlocked(stdin)) != EOF) {
+	while ((c = TL_GETC()) != EOF) {
 		any = true;
 		if (c == '\n') break;
 		t = tl_append_byte(t, c);
@@ -662,8 +671,8 @@ static bool tl_read_line(tl_text *out) {
 // input) has arrived, so tasks reading lines at once get whole lines;
 // only a line longer than the buffer is taken in parts.
 const textTasks = `
-static tl_unit tl_print_text(tl_text t) { tlrt_out_put((const char *)t.data, (long)t.len, 0); return 0; }
-static tl_unit tl_println_text(tl_text t) { tlrt_out_put((const char *)t.data, (long)t.len, 1); return 0; }
+static tl_unit tl_print_text(tl_text t) { tlrt_out_put((const char *)t.data, t.len, 0); return 0; }
+static tl_unit tl_println_text(tl_text t) { tlrt_out_put((const char *)t.data, t.len, 1); return 0; }
 static bool tl_read_line(tl_text *out) {
 	tl_text t = tl_text_new(0);
 	bool any = false;

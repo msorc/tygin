@@ -592,7 +592,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`, `todo`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
 | `tygin version`, `-v`, `--version` | tygin's version (built from a checkout: that of the commit's tag, or one with the commit in it), the solver's version and the version tested |
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
-| `tygin build FILE.tgn [-o OUT] [-target T]` | verify and build a binary; `-target linux/amd64`, `linux/arm64` or `darwin/arm64` builds for [another platform](tooling.md#building-for-another-platform) |
+| `tygin build FILE.tgn [-o OUT] [-target T]` | verify and build a binary; `-target linux/amd64`, `linux/arm64`, `darwin/arm64` or `windows/amd64` builds for [another platform](tooling.md#building-for-another-platform) |
 | `tygin emit-c FILE.tgn` | print the generated C |
 | `tygin emit-derive FILE.tgn` | print the impls that the file's `derive` lines stand for, as Tygin source ([JSON](language/json.md#records-and-enums)) |
 | `tygin test [-json] [FILE...] [-run RE] [-v] [-timeout D]` | run the `test fn`s of the files, or of the package, each in its own process |

@@ -68,6 +68,9 @@ func (g *gen) stdSupport() string {
 
 const stdC = `
 #include <stdatomic.h>
+#ifdef _WIN32` + winInfo + `#define tl_file_perms(...) ENOSYS
+#define chmod(...) (-1)
+#else
 #include <sys/stat.h>
 /* stat(2): 0 and size, kind (0 regular, 1 directory, 2 other), mtime in
    Unix seconds; or the errno. */
@@ -88,6 +91,7 @@ static int tl_file_perms(const char *path, int64_t *mode, int64_t *uid, int64_t 
 	*gid = (int64_t)st.st_gid;
 	return 0;
 }
+#endif
 static int64_t tl_now_ms(void) {
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -102,11 +106,16 @@ static _Atomic uint64_t tl_rng_state;
 static atomic_int tl_rng_seeded; /* 0 no, 2 being seeded, 1 yes */
 static uint64_t tl_rng_os_seed(void) {
 	uint64_t s = 0;
+#ifdef _WIN32
+	unsigned a = 0, b = 0;
+	if (rand_s(&a) == 0 && rand_s(&b) == 0) s = (uint64_t)a << 32 | b;
+#else
 	FILE *f = fopen("/dev/urandom", "rb");
 	if (f) {
 		if (fread(&s, sizeof s, 1, f) != 1) s = 0;
 		fclose(f);
 	}
+#endif
 	if (!s) {
 		struct timespec ts;
 		clock_gettime(CLOCK_REALTIME, &ts);

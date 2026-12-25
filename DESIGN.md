@@ -3356,6 +3356,21 @@ be known by then: arm64 Linux runs with pages of 4K, 16K or 64K, so stack
 guards there are 64K. `zig cc` is told not to trap undefined behaviour,
 which it does in `-O0` builds only and the other compilers do not.
 
+**Windows** is not a second runtime: under `_WIN32` a layer
+(`cgen/windows.go`) gives the few Unix calls that the runtime makes. Fibers
+stand behind the names of `ucontext`, and Windows reserves, commits and
+guards their stacks. The runtime converts names, arguments and what a
+console types or shows between UTF-8 and UTF-16; a manifest in the `.exe`
+would do that with less code, but is lost when someone compiles the C of
+`emit-c`. Bytes are never translated, so output is the same everywhere. A
+read of a pipe or a console can only block there, so with tasks a thread of
+its own reads stdin, but only once a task asks for more than has come. It
+takes the mingw-w64 headers and libraries, which have pthreads; those of
+Microsoft would need a runtime without. What is missing (`winMissing`) is an
+error of `tygin build` at the call and not a failure at run time that a user
+meets first. It counts only if `main` can reach it, since a module such as
+`std/http` brings along functions that open sockets.
+
 **Evaluation order.** Tygin evaluates arguments and operands left to
 right, as the checker reads them; C leaves the order of a call's
 arguments and of most operators' operands unspecified (gcc evaluated

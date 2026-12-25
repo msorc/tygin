@@ -254,7 +254,11 @@ static void tl_par_size(void) {
 		for (n = 0; r > 0; r--) n += __builtin_popcount(mask[r - 1]);
 	}
 #endif
+#ifdef _WIN32
+	if (n <= 0) n = tl_win_cpus();
+#else
 	if (n <= 0) n = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
 	if (n > 1024) n = 1024;
 	tl_par_helpers = n > 1 ? (int)n - 1 : 0;
 }
@@ -302,9 +306,13 @@ static void tl_par_work(tl_par_job *j) {
 }
 static void *tl_par_helper(void *stack) {
 	tl_helper_stack = stack;
+#ifdef _WIN32
+	tl_win_guard();
+#else
 	char *alt = tl_stack_alloc(65536 + TL_GUARD); /* to report a stack overflow on */
 	stack_t ss = { .ss_sp = alt + TL_GUARD, .ss_size = 65536 };
 	if (alt) sigaltstack(&ss, NULL);
+#endif
 	tl_par_inside = true;
 	uint64_t seen = 0;
 	for (;;) {
@@ -319,6 +327,17 @@ static void *tl_par_helper(void *stack) {
 	}
 	return NULL;
 }
+#ifdef _WIN32
+static DWORD WINAPI tl_par_enter(void *f) {
+	((void *(*)(void *))f)(NULL);
+	return 0;
+}
+static bool tl_par_thread(void *(*f)(void *)) {
+	HANDLE h = CreateThread(NULL, tl_stack_size("TYGIN_STACK", TL_MAIN_STACK), tl_par_enter, (void *)f, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+	if (h) CloseHandle(h);
+	return h != NULL;
+}
+#else
 static bool tl_par_thread(void *(*f)(void *)) {
 	size_t size = (tl_stack_size("TYGIN_STACK", TL_MAIN_STACK) + 65535) & ~(size_t)65535;
 	char *stack = tl_stack_alloc(size);
@@ -339,6 +358,7 @@ static bool tl_par_thread(void *(*f)(void *)) {
 	if (!ok) munmap(stack, size);
 	return ok;
 }
+#endif
 static void *tl_par_starter(void *stack) {
 	for (int i = 1; i < tl_par_helpers && tl_par_thread(tl_par_helper); i++) {}
 	return tl_par_helper(stack);

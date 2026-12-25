@@ -9,7 +9,7 @@ or clang).
 | `tygin init [DIR]` | start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and this skill; files that exist are kept. `tygin init -skill` updates only the skill |
 | `tygin doc [MODULE] [NAME]`, `tygin doc -search WORDS` | signatures, contracts and comments of std, of your own file (`tygin doc lib/x.tgn`) or of a package |
 | `tygin check [-json] [FILE...]` | prove; without a file, the package of `tygin.pkg`. `-j N` parallel, `-stability 5` finds slow and brittle proofs |
-| `tygin run FILE [-- ARGS]`, `tygin build FILE [-o OUT]` | compile with `cc -O2`; `-g` builds for gdb/lldb with breakpoints on `.tgn` lines. `--cflags`, `--ldflags`. `build -target linux/arm64` (`linux/amd64`, `darwin/arm64`) builds for another platform with `$CC`, a cross gcc or `zig` |
+| `tygin run FILE [-- ARGS]`, `tygin build FILE [-o OUT]` | compile with `cc -O2`; `-g` builds for gdb/lldb with breakpoints on `.tgn` lines. `--cflags`, `--ldflags`. `build -target linux/arm64` (`linux/amd64`, `darwin/arm64`, `windows/amd64`) builds for another platform with `$CC`, a cross compiler or `zig`; for Windows, sockets, TLS, child processes, signals and `chmod` are errors |
 | `tygin test [FILE...] [-run RE] [-v] [-json]` | verify, then run each `test fn` in its own process |
 | `tygin bench FILE [-run RE] [-time 1s]` | time each `bench fn` |
 | `tygin audit FILE...` | what the program relies on beyond proofs |

@@ -39,7 +39,7 @@ func (g *gen) tlsSupport() string {
 	if !g.tls {
 		return ""
 	}
-	return tlsC
+	return "\n#ifndef _WIN32" + tlsC + "#endif\n"
 }
 
 const tlsC = `

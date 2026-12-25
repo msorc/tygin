@@ -58,8 +58,10 @@ func (g *gen) binCall(e *syntax.CallE, args []string) string {
 
 const binC = `
 /* ---- binary files ---- */
+#ifndef _WIN32
 #include <sys/stat.h>
 #include <sys/file.h>
+#endif
 /* flock(2) on f: shared or exclusive. A blocking flock would hold up the
    worker, so with tasks the lock is tried without blocking and the task
    sleeps between tries (1 ms, doubling up to 50 ms), letting the worker
@@ -148,9 +150,16 @@ static int64_t tl_file_pos(tl_file *f) {
 }
 /* The size of a regular file, bytes still in f's buffer included, or -1. */
 static int64_t tl_file_size(tl_file *f) {
+#ifdef _WIN32
+	LARGE_INTEGER li;
+	if (GetFileType(tl_win_handle(f->fd)) != FILE_TYPE_DISK || !GetFileSizeEx(tl_win_handle(f->fd), &li)) return -1;
+	int64_t size = li.QuadPart;
+#else
 	struct stat st;
 	if (fstat(f->fd, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+	int64_t size = (int64_t)st.st_size;
+#endif
 	int64_t end = f->wlen > 0 ? tl_file_pos(f) : 0;
-	return end > (int64_t)st.st_size ? end : (int64_t)st.st_size;
+	return end > size ? end : size;
 }
 `

@@ -63,3 +63,58 @@ jobs:
         run: go build -o tygin ./cmd/tygin
       - name: tests/cross.sh
         run: tests/cross.sh
+  windows-build:
+    name: windows/amd64 from ubuntu-24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TARGET: windows/amd64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install the pinned z3, zig and llvm-mingw
+        run: |
+          scripts/get-z3.sh "$RUNNER_TEMP/z3"
+          echo "$RUNNER_TEMP/z3" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install ziglang==0.17.1
+          curl -sSfL -o "$RUNNER_TEMP/mingw.tar.xz" https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz
+          echo "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be  $RUNNER_TEMP/mingw.tar.xz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/mingw"
+          tar xf "$RUNNER_TEMP/mingw.tar.xz" -C "$RUNNER_TEMP/mingw" --strip-components=1
+      - name: Build
+        run: go build -o tygin ./cmd/tygin
+      - name: Build the programs with zig
+        run: CC="$RUNNER_TEMP/zig/bin/python -m ziglang cc -target x86_64-windows-gnu" tests/cross.sh build "$RUNNER_TEMP/exe/zig"
+      - name: Build the programs with llvm-mingw
+        run: CC="$RUNNER_TEMP/mingw/bin/x86_64-w64-mingw32-clang" tests/cross.sh build "$RUNNER_TEMP/exe/llvm-mingw"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-programs
+          path: ${{ runner.temp }}/exe/**/*.exe
+          retention-days: 3
+  windows-run:
+    name: windows/amd64 on windows-2025
+    needs: windows-build
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      TARGET: windows/amd64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check files out as they are
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-programs
+          path: exe
+      - name: Run those of zig
+        run: tests/cross.sh run exe/zig
+      - name: Run those of llvm-mingw
+        run: tests/cross.sh run exe/llvm-mingw

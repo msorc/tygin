@@ -13,8 +13,10 @@ package cgen
 // (default 64M), used by the green-thread runtime.
 const stackC = `
 /* ---- stacks (TYGIN_STACK, TYGIN_TASK_STACK) ---- */
+#ifndef _WIN32
 #include <sys/mman.h>
 #include <ucontext.h>
+#endif
 
 /* Under AddressSanitizer, tell ASan about each switch to another stack.
    Its fast unwinder walks only frames inside the stack it knows, so
@@ -74,12 +76,18 @@ static size_t tl_stack_size(const char *name, size_t def) {
 	return (size_t)v;
 }
 
+#ifdef _WIN32` + winStack + `#else
 /* Reserved, not committed; NULL if the address space is not there. */
 static char *tl_stack_alloc(size_t size) {
 	char *p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 	if (p == MAP_FAILED) return NULL;
 	mprotect(p, TL_GUARD, PROT_NONE); /* guard page: overflow faults instead of corrupting */
 	return p;
+}
+
+static void __attribute__((unused)) tl_stack_free(ucontext_t *c, char *stack, size_t size) {
+	(void)c;
+	munmap(stack, size);
 }
 
 /* Gives c the stack for makecontext. That of macOS zeroes all it is
@@ -93,6 +101,7 @@ static void tl_ctx_stack(ucontext_t *c, char *stack, size_t size) {
 	c->uc_stack.ss_sp = stack;
 	c->uc_stack.ss_size = size;
 }
+#endif
 `
 
 // mainPlain is C main for a program without tasks: it switches to a
@@ -103,6 +112,7 @@ static void tl_ctx_stack(ucontext_t *c, char *stack, size_t size) {
 // its own small signal stack. Under ASan both switches are announced
 // (TL_ASAN_DO), so leaks of blocks allocated on the big stack are reported.
 const mainPlain = `
+#ifdef _WIN32` + winMain + `#else
 #include <signal.h>
 #include <unistd.h>
 static ucontext_t tl_main_ctx, tl_back_ctx;
@@ -150,4 +160,5 @@ int main(int argc, char **argv) {
 	TL_ASAN_DO(__sanitizer_finish_switch_fiber(tl_back_fake, NULL, NULL));
 	return 0;
 }
+#endif
 `

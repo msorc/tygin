@@ -38,6 +38,7 @@ go test ./...                 # Go tests (skip without z3); also go test -race .
 go vet ./...
 tests/stress/run.sh [RUNS]    # TSan/ASan runtime stress; run after cgen/runtime.go changes
 tests/cross.sh                # cross-builds for linux/arm64, run under qemu; after cgen changes
+TARGET=windows/amd64 tests/cross.sh   # the same for Windows, under wine (WINEPREFIX=DIR keeps its files)
 make fuzz                     # random programs against the checker; run after checker changes
 evals/run.sh                  # how well an agent writes Tygin; costs money (evals/README.md)
 make bench-check              # check time of every example/app/std file

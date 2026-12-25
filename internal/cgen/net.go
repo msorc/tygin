@@ -169,6 +169,7 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 const netC = `
 /* ---- sockets and directories (TYGIN_NET) ---- */
 #include <time.h>
+#ifdef _WIN32` + winNone + `#else
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -381,6 +382,7 @@ static int64_t tl_local_port(tl_file *f) {
 	if (s.ss_family == AF_INET6) return ntohs(((struct sockaddr_in6 *)&s)->sin6_port);
 	return 0;
 }
+#endif
 /* Up to max bytes (at least 1) of what has arrived: bytes buffered by
    read_line_from first. 1 with out set; 0 once the peer has closed (or
    on an error); 2 if the deadline at (TL_MONO_NS, ns; INT64_MAX: none)
@@ -388,10 +390,10 @@ static int64_t tl_local_port(tl_file *f) {
    cannot block even where the socket is blocking. */
 static int tl_read_text_until(tl_file *f, int64_t max, int64_t at, tl_text *out) {
 	if (f->start < f->end) {
-		long k = f->end - f->start;
-		if (k > max) k = (long)max;
+		int64_t k = f->end - f->start;
+		if (k > max) k = max;
 		*out = tl_text_bytes(f->buf + f->start, k);
-		f->start += k;
+		f->start += (long)k;
 		return 1;
 	}
 	if (f->eof) return 0;
@@ -478,6 +480,7 @@ static bool tl_wait_readable(tl_file *f, int64_t ms) {
 		if (TL_WAIT_FD_UNTIL(f->fd, POLLIN, at)) return false;
 	}
 }
+#ifndef _WIN32
 /* A UDP socket bound to host:port (port 0: any free one). */
 static int tl_bind_udp(const char *host, int64_t port, tl_file **out) {
 	struct addrinfo *res;
@@ -555,8 +558,10 @@ static int tl_recv_from(tl_file *f, int64_t max, tl_text *out, tl_text *host, in
 		return e;
 	}
 }
+#endif
 static int tl_name_cmp(const void *a, const void *b) { return (int)tl_text_cmp(*(const tl_text *)a, *(const tl_text *)b); }
 /* The names in directory path but . and .., sorted bytewise. */
+#ifdef _WIN32` + winList + `#else
 static int tl_list_dir(const char *path, tl_text **out, int64_t *n) {
 	DIR *d = opendir(path);
 	if (!d) return errno ? errno : EIO;
@@ -578,4 +583,5 @@ static int tl_list_dir(const char *path, tl_text **out, int64_t *n) {
 	*n = k;
 	return 0;
 }
+#endif
 `
