@@ -1503,9 +1503,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		if e.Op == "/" {
 			t = TruncDiv(l, r)
 		}
-		// INT64_MIN / -1 is the only quotient out of range (and C makes
-		// INT64_MIN % -1 undefined too).
-		fs.noOverflow(e.Pos, e.Op, &e.RTOverflow, TruncDiv(l, r), l, r)
+		fs.divNoOverflow(e.Pos, e.Op, &e.RTOverflow, l, r)
 		return TyInt{Idx: t}
 	case "<", "<=", ">", ">=":
 		return TyBool{static.Bin(e.Op, l, r)}

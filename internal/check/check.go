@@ -724,6 +724,20 @@ func inInt64(t static.Term) static.Term {
 // there) sets *flag instead, and the C code tests the operation
 // (gradual.go: proveOverflow).
 func (fs *fstate) noOverflow(pos diag.Pos, op string, flag *bool, result static.Term, operands ...static.Term) {
+	fs.overflowGoal(pos, op, flag, inInt64(result), result, operands...)
+}
+
+// divNoOverflow is noOverflow for l / r and l % r. The range of a quotient
+// is hard for the solver when r is unknown, but MinInt64 / -1 is the only
+// one that does not fit (and C makes MinInt64 % -1 undefined too).
+func (fs *fstate) divNoOverflow(pos diag.Pos, op string, flag *bool, l, r static.Term) {
+	fs.overflowGoal(pos, op, flag, static.Or(static.Bin("distinct", l, static.Int(minInt64)), static.Bin("distinct", r, static.Int(-1))),
+		TruncDiv(l, r), l, r)
+}
+
+// overflowGoal is noOverflow with a goal that says for these operands that
+// result fits.
+func (fs *fstate) overflowGoal(pos diag.Pos, op string, flag *bool, goal, result static.Term, operands ...static.Term) {
 	if fs.ghost || fs.erased > 0 {
 		return
 	}
@@ -743,12 +757,12 @@ func (fs *fstate) noOverflow(pos diag.Pos, op string, flag *bool, result static.
 	msg := fmt.Sprintf("this '%s' may overflow int64", op)
 	if mode == overflowWarn {
 		fs.warning = true
-		fs.prove(inInt64(result), pos, msg,
+		fs.prove(goal, pos, msg,
 			"every runtime result should fit in [-2^63, 2^63 - 1]; this is a warning only because of 'overflow warn' (or --warn-overflow)",
 			fix)
 		fs.warning = false
 	} else {
-		fs.proveOverflow(inInt64(result), pos, msg, flag,
+		fs.proveOverflow(goal, pos, msg, flag,
 			"every runtime result must fit in [-2^63, 2^63 - 1]",
 			fix)
 	}
