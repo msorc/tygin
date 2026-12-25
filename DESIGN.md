@@ -3366,10 +3366,14 @@ would do that with less code, but is lost when someone compiles the C of
 read of a pipe or a console can only block there, so with tasks a thread of
 its own reads stdin, but only once a task asks for more than has come. It
 takes the mingw-w64 headers and libraries, which have pthreads; those of
-Microsoft would need a runtime without. What is missing (`winMissing`) is an
-error of `tygin build` at the call and not a failure at run time that a user
-meets first. It counts only if `main` can reach it, since a module such as
-`std/http` brings along functions that open sockets.
+Microsoft would need a runtime without. A program ends with
+`TerminateProcess` after its output is written and its `atexit` handlers
+have run (`tl_exit`): the thread library of llvm-mingw frees its
+thread-local slot in `exit` and aborts if a thread that still runs needs it.
+What is missing (`winMissing`) is an error of `tygin build` at the call and
+not a failure at run time that a user meets first. It counts only if `main`
+can reach it, since a module such as `std/http` brings along functions that
+open sockets.
 
 **Evaluation order.** Tygin evaluates arguments and operands left to
 right, as the checker reads them; C leaves the order of a call's

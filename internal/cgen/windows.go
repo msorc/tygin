@@ -159,6 +159,31 @@ const winBase = `#ifdef _WIN32
 #endif
 `
 
+// winExit gives tl_exit, which every exit of a program goes through. On
+// Windows other threads (workers, helpers of parallel loops) run on while
+// exit cleans up, and winpthreads, in the version of llvm-mingw, frees its
+// thread-local slot there: a thread that calls a pthread function after
+// that aborts the program. So the process ends before that cleanup, which
+// is the last of the atexit handlers.
+const winExit = `
+#ifdef _WIN32
+#include <stdio.h>
+#include <stdlib.h>
+static int tl_win_code = -1; /* the status of tl_exit; -1: C code called exit itself */
+static void tl_win_end(void) {
+	if (tl_win_code < 0) return;
+	fflush(NULL);
+	TerminateProcess(GetCurrentProcess(), (UINT)tl_win_code);
+}
+static _Noreturn void tl_exit(int code) {
+	tl_win_code = code & 255; /* as on Unix */
+	exit(tl_win_code);
+}
+#else
+#define tl_exit exit
+#endif
+`
+
 // winHelp follows the headers of the prelude and tl_stop.
 const winHelp = `
 #ifdef _WIN32
@@ -358,6 +383,7 @@ WINBASEAPI wchar_t **WINAPI CommandLineToArgvW(const wchar_t *line, int *n);
 /* The start of C main: bytes go through stdin, stdout and stderr as they
    are, a console shows them as UTF-8, and arguments are UTF-8. */
 static void tl_win_start(void) {
+	atexit(tl_win_end); /* first, so it runs after every handler of the program */
 	for (int fd = 0; fd < 3; fd++) _setmode(fd, _O_BINARY);
 	if ((tl_win_console(1) || tl_win_console(2)) && (tl_win_codepage = GetConsoleOutputCP()) != CP_UTF8) {
 		SetConsoleOutputCP(CP_UTF8);
@@ -381,7 +407,7 @@ int main(void) {
 	tl_main_ctx.uc_link = &tl_back_ctx;
 	makecontext(&tl_main_ctx, tl_main_entry, 0);
 	swapcontext(&tl_back_ctx, &tl_main_ctx);
-	return 0;
+	tl_exit(0);
 }
 `
 
@@ -410,7 +436,7 @@ static int64_t tl_read_int(void) {
 	for (; c >= '0' && c <= '9'; c = tl_win_getc())
 		if (n < 63) tok[n++] = (char)c;
 	tl_win_back = c;
-	if (n == digits) { fflush(stdout); fputs("tygin: expected an integer on stdin\n", stderr); exit(1); }
+	if (n == digits) { fflush(stdout); fputs("tygin: expected an integer on stdin\n", stderr); tl_exit(1); }
 	tok[n] = 0;
 	return strtoll(tok, NULL, 10);
 }

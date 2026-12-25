@@ -18,12 +18,12 @@
 # and those that use what 'tygin build' says the target does not have.
 set -u
 cd "$(dirname "$0")/.."
-export TARGET="${TARGET:-linux/arm64}" TYGIN_BIN="${TYGIN_BIN:-./tygin}" MODE="${1:-all}" EXE="" RUN=""
+export TARGET="${TARGET:-linux/arm64}" TYGIN_BIN="${TYGIN_BIN:-./tygin}" MODE="${1:-all}" EXE="" RUN="" CFLAGS=""
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 case $TARGET in
 linux/arm64) cpu=aarch64 ;;
 linux/amd64) cpu=x86_64 ;;
-windows/amd64) cpu=""; EXE=.exe ;;
+windows/amd64) cpu=""; EXE=.exe; CFLAGS="-O2 -include $PWD/tests/cross_exit.h" ;;
 *) echo "tests/cross.sh: cannot run programs for $TARGET"; exit 2 ;;
 esac
 if [ "$MODE" = all ]; then
@@ -54,7 +54,7 @@ cat >"$tmp/one.sh" <<'ONE'
 f=$1; base=${f%.tgn}; b=$DIR/$(echo "$base" | tr / _)
 if [ "$MODE" != run ]; then
   flags=$(sed -n '1,2s|^// flags: ||p' "$f")
-  if ! "$TYGIN_BIN" build "$f" -target "$TARGET" -o "$b$EXE" --no-color $flags >"$b.log" 2>&1; then
+  if ! "$TYGIN_BIN" build "$f" -target "$TARGET" -o "$b$EXE" --no-color ${CFLAGS:+-cflags "$CFLAGS"} $flags >"$b.log" 2>&1; then
     if grep -q "programs for Windows have no\|needs OpenSSL's\|needs SQLite's" "$b.log"; then echo "skip $f"
     else echo "FAIL (build): $f"; sed 's/^/  /' "$b.log"; fi
     exit

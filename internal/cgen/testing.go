@@ -29,7 +29,7 @@ func (g *gen) testMain(prog *syntax.Program) string {
 			fmt.Fprintf(&b, "\tif (!strcmp(want, %s)) { tl_test_name = %s; %s(); return 0; }\n", cstring(d.Name), cstring(d.Name), runs[d])
 		}
 	}
-	b.WriteString("\tfprintf(stderr, \"tygin: no test named '%s'\\n\", want);\n\texit(2);\n}\n")
+	b.WriteString("\tfprintf(stderr, \"tygin: no test named '%s'\\n\", want);\n\ttl_exit(2);\n}\n")
 	return b.String()
 }
 
@@ -140,7 +140,7 @@ static _Noreturn void tl_expect_stop(const char *at, const char *detail) {
 	fflush(stdout);
 	if (*tl_test_name) fprintf(stderr, "test '%s' failed at %s: %s\n", tl_test_name, at, detail);
 	else fprintf(stderr, "expectation failed at %s: %s\n", at, detail);
-	exit(1);
+	tl_exit(1);
 }
 `
 

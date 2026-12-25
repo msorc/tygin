@@ -197,7 +197,7 @@ static _Noreturn void tlrt_fatal(int code, const char *msg) {
 	tlrt_out_final();
 	fputs(msg, stderr);
 	TL_ASAN_DO(_exit(code);)
-	exit(code);
+	tl_exit(code);
 }
 
 /* A task may resume on another thread, so thread-locals are read through
@@ -1476,7 +1476,7 @@ static tl_unit tl_newline(void) { putchar('\n'); return 0; }
 #define TL_GETC() getc_unlocked(stdin)
 static int64_t tl_read_int(void) {
 	int64_t x;
-	if (scanf("%" SCNd64, &x) != 1) { fputs("tygin: expected an integer on stdin\n", stderr); exit(1); }
+	if (scanf("%" SCNd64, &x) != 1) { fputs("tygin: expected an integer on stdin\n", stderr); tl_exit(1); }
 	return x;
 }
 static int64_t tl_read_byte(void) {

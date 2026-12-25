@@ -62,7 +62,7 @@ static void __attribute__((unused)) tl_fn_drop(tl_fn f) {
    { len, data } prefix. */
 typedef struct { int64_t len; int64_t *data; int64_t cap; } tl_arr_int;
 typedef struct { int64_t len; bool *data; int64_t cap; } tl_arr_bool;
-` + dynSupport + `
+` + dynSupport + winExit + `
 /* Stops the program with a message. Several threads may want to at once
    (tasks, parallel loops): only the first does, and exit runs once. With
    the task runtime (TL_TASKS) that is tlrt_fatal, which every other stop
@@ -80,7 +80,7 @@ static _Noreturn void tl_stop(int code, const char *msg) {
 	}
 	fflush(stdout);
 	fputs(msg, stderr);
-	exit(code);
+	tl_exit(code);
 }
 #endif
 static TL_COLD void tl_oom(void) { tl_stop(2, "tygin: out of memory\n"); }
@@ -914,7 +914,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
-	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; " + entry + "(); }\n#ifdef _WIN32\nint main(void) { tl_win_start(); tlrt_run(tlrt_main_task); return 0; }\n#else\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n#endif\n")
+	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; " + entry + "(); }\n#ifdef _WIN32\nint main(void) { tl_win_start(); tlrt_run(tlrt_main_task); tl_exit(0); }\n#else\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n#endif\n")
 	body := g.b.String()
 	return g.winError() + "#define TL_TASKS 1\n" + prelude + stackC + runtimeC + g.parSupport() + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 		body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]

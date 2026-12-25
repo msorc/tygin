@@ -28,7 +28,7 @@ func (g *gen) benchMain(prog *syntax.Program) string {
 			fmt.Fprintf(&b, "\tif (!strcmp(want, %s)) { tl_bench_run(%s, %s, budget_ms); return 0; }\n", cstring(d.Name), cstring(d.Name), runs[d])
 		}
 	}
-	b.WriteString("\tfprintf(stderr, \"tygin: no benchmark named '%s'\\n\", want);\n\texit(2);\n}\n")
+	b.WriteString("\tfprintf(stderr, \"tygin: no benchmark named '%s'\\n\", want);\n\ttl_exit(2);\n}\n")
 	return b.String()
 }
 
