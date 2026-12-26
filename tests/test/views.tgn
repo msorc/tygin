@@ -44,7 +44,8 @@ test fn c_strings() {
 
 test fn paths() {
   let p = text_of("x/dev/nullx");
-  match open_write(p[1..10]) {
+  let q = text_of("xNULx");  // its name on Windows
+  match if file_exists(p[1..10]) { open_write(p[1..10]) } else { open_write(q[1..4]) } {
     Opened(f) => {
       expect(write_text(f, p[0..1]));
       let _ = close_file(f);
@@ -53,6 +54,7 @@ test fn paths() {
   }
   expect(!file_exists(p[1..11]));
   free(p);
+  free(q);
 }
 
 test fn places() {

@@ -56,7 +56,7 @@ func TestQueriesDeterministic(t *testing.T) {
 	}
 	for _, path := range files {
 		a, b := hashes(path), hashes(path)
-		if len(a) == 0 && path != "../../std/errors.tgn" { // std/errors has nothing to prove
+		if len(a) == 0 && filepath.ToSlash(path) != "../../std/errors.tgn" { // std/errors has nothing to prove
 			t.Errorf("%s: no queries seen", path)
 		}
 		if len(a) != len(b) {

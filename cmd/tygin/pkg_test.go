@@ -56,7 +56,7 @@ func TestPackageLineDirectives(t *testing.T) {
 	defer func() { lineFix = nil }()
 	c := generate(res.Prog, main, true)
 	disk := filepath.Join(pkg.ModDir(cache, "example.com/u/lib", "v1.0.0"), "ints.tgn")
-	if !strings.Contains(c, "\""+disk+"\"\n") {
+	if !strings.Contains(c, "\""+strings.ReplaceAll(disk, `\`, `\\`)+"\"\n") { // a C string
 		t.Errorf("no #line to %s in:\n%s", disk, c[:min(len(c), 400)])
 	}
 }

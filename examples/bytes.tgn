@@ -510,10 +510,14 @@ test fn full_disk() {
   }
 }
 
+// The file that swallows everything; Windows has its own name for it.
+fn null_device() -> str =
+  if file_exists("/dev/null") { "/dev/null" } else { "NUL" }
+
 // What open_write gave cannot be read, and the other way around.
 test fn wrong_direction() {
   let b = arr_new[T = u8](10, 0);
-  match open_write("/dev/null") {
+  match open_write(null_device()) {
     OpenFailed(_) => expect(false),
     Opened(f) => {
       let (k, code) = read_full(f, b, 0, 10);
@@ -521,7 +525,7 @@ test fn wrong_direction() {
       close_file(f);
     }
   }
-  match open_read("/dev/null") {
+  match open_read(null_device()) {
     OpenFailed(_) => expect(false),
     Opened(f) => {
       let (k, code) = read_full(f, b, 0, 10);

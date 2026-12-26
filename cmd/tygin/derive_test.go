@@ -36,7 +36,7 @@ func buildTgn(t *testing.T, file, cflags string) string {
 		printErrors(&b, res, errs, false)
 		t.Fatal(b.String())
 	}
-	bin := filepath.Join(t.TempDir(), "prog")
+	bin := filepath.Join(t.TempDir(), hostTarget.exe("prog"))
 	if err := compileC(generate(res.Prog, file, false), bin, cflags, res.Prog.Links, ""); err != nil {
 		t.Fatal(err)
 	}

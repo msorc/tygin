@@ -891,7 +891,8 @@ libraries does not work.
   program writes. `read_line` leaves the `\r` of a file with `\r\n`; a line
   typed at a console has none. Ctrl-Z on a line of its own ends the input.
 - **Paths** may use `/` or `\`, and be longer than 260 characters. `/tmp` is
-  the directory `\tmp` of the current drive.
+  the directory `\tmp` of the current drive. There is no `/dev/null`: the file
+  that swallows everything is `NUL`.
 - **Files** can be removed while they are open. Error codes are those of Linux
   for the common cases (2 not found, 13 no access, 17 exists). A directory
   cannot be opened (21), where on Linux the first read fails.
