@@ -23,10 +23,7 @@ func TestDebugLines(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	cc, err := exec.LookPath("cc")
-	if err != nil {
-		t.Skip("no C compiler")
-	}
+	cc := cCompiler(t)
 	for _, name := range []string{"loops", "lists", "threads", "text"} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join("..", "..", "examples", name+".tgn")
@@ -62,7 +59,7 @@ func TestDebugLines(t *testing.T) {
 			dir := t.TempDir()
 			cfile := filepath.Join(dir, "p.c")
 			os.WriteFile(cfile, []byte(csrc), 0o644)
-			out, err := exec.Command(cc, "-std=gnu11", "-w", "-g", "-O0", "-pthread", "-c", "-o", filepath.Join(dir, "p.o"), cfile).CombinedOutput()
+			out, err := exec.Command(cc[0], append(cc[1:len(cc):len(cc)], "-std=gnu11", "-w", "-g", "-O0", "-pthread", "-c", "-o", filepath.Join(dir, "p.o"), cfile)...).CombinedOutput()
 			if err != nil {
 				t.Fatalf("C compile failed: %v\n%s", err, out)
 			}

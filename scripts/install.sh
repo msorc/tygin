@@ -65,8 +65,10 @@ got=$(sha "$tmp/$name")
 echo "checksum ok: $name"
 
 mkdir -p "$prefix"
-if [ $ext = zip ]; then unzip -qjo "$tmp/$name" -d "$prefix" # one directory, without its name
-else tar -xzf "$tmp/$name" -C "$prefix" --strip-components=1; fi
+tar=tar
+# Git's bash has no unzip, but the tar of Windows reads zip files.
+[ $os != windows ] || tar=${SYSTEMROOT:-C:/Windows}/System32/tar.exe
+"$tar" -xf "$tmp/$name" -C "$prefix" --strip-components=1
 echo "installed to $prefix"
 "$prefix/tygin" version 2>&1 | sed -n 1p || true
 if ! err=$("$prefix/z3" --version 2>&1 >/dev/null); then

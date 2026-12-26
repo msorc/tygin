@@ -26,12 +26,14 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/tygin-z3.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
 curl -fsSL -o "$tmp/$zip" "$url"
 if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tmp/$zip" | cut -d' ' -f1); else got=$(shasum -a 256 "$tmp/$zip" | cut -d' ' -f1); fi
 [ "$got" = "$want" ] || { echo "get-z3.sh: checksum mismatch for $zip: got $got, want $want" >&2; exit 1; }
-unzip -q "$tmp/$zip" "$bin" -d "$tmp"
 mkdir -p "$dir"
 case $zip in
   *win_amd64*) # with the libraries of Microsoft's C++ compiler that it needs
-    cp "$tmp/$bin" "$dir/z3.exe"
-    unzip -qjo "$tmp/$zip" z3/lib/msvcp140.dll z3/lib/vcruntime140.dll z3/lib/vcruntime140_1.dll -d "$dir" ;;
-  *) cp "$tmp/$bin" "$dir/z3"; chmod 755 "$dir/z3" ;;
+    # Git's bash has no unzip, but the tar of Windows reads zip files.
+    set -- "$bin" z3/lib/msvcp140.dll z3/lib/vcruntime140.dll z3/lib/vcruntime140_1.dll
+    "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -xf "$tmp/$zip" -C "$tmp" "$@"
+    for f; do cp "$tmp/$f" "$dir/"; done ;;
+  *) unzip -q "$tmp/$zip" "$bin" -d "$tmp"
+     cp "$tmp/$bin" "$dir/z3"; chmod 755 "$dir/z3" ;;
 esac
 echo "z3 $ver in $dir"

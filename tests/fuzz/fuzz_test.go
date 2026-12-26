@@ -2,6 +2,7 @@ package main
 
 import (
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,9 @@ import (
 // generator, the compiler and the oracle still fit together. Looking for
 // holes is the long run's work (main.go).
 func TestFixedSeeds(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the driver is for Unix")
+	}
 	for _, tool := range []string{"z3", "cc"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip("needs ", tool)

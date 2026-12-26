@@ -31,6 +31,9 @@ lacks() {
 have=""; missing=""; skipped=0
 # On Windows (Git's bash sets OS) a program may use what Windows lacks: the
 # compiler refuses it, and it is skipped. 'refused' tells so after a failure.
+if [ "${OS:-}" = Windows_NT ] && here=$(pwd -W 2>/dev/null); then
+  mkdir -p "${here%%:*}:/tmp" # the programs' /tmp is on this drive
+fi
 unsupported=0
 refused() {
   [ "${OS:-}" = Windows_NT ] && grep -q "programs for Windows have no" "$ERRF" || return 1

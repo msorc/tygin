@@ -31,6 +31,18 @@ const cNames = `auto case char const default do double goto inline int long
 // keywords and built-in names) in the places TestCNames tries.
 var tyginOnly = map[string]bool{"int": true, "len": true, "exit": true, "return": true}
 
+// cCompiler gives the words of $CC, or cc.
+func cCompiler(t *testing.T) []string {
+	cc := strings.Fields(os.Getenv("CC"))
+	if len(cc) == 0 {
+		cc = []string{"cc"}
+	}
+	if _, err := exec.LookPath(cc[0]); err != nil {
+		t.Skip("no C compiler")
+	}
+	return cc
+}
+
 // Every user name that reaches C may be any C name: record fields,
 // payloads, variants, types, functions, methods, parameters, locals,
 // pattern variables, tuple parts, closure captures and extern structs'
@@ -41,10 +53,7 @@ func TestCNames(t *testing.T) {
 		t.Skip(err)
 	}
 	defer solver.Close()
-	cc, err := exec.LookPath("cc")
-	if err != nil {
-		t.Skip("no C compiler")
-	}
+	cc := cCompiler(t)
 	const prog = `overflow off
 extern struct xs_@ { pub @: i32, pub other: float }
 extern type xt_@ drop "free"
@@ -128,7 +137,7 @@ fn main() { println(use_@(@(5))); }
 		if err := os.WriteFile(cfile, []byte(cgen.Generate(res.Prog)), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := exec.Command(cc, "-std=gnu11", "-w", "-fsyntax-only", cfile).CombinedOutput(); err != nil {
+		if out, err := exec.Command(cc[0], append(cc[1:len(cc):len(cc)], "-std=gnu11", "-w", "-c", "-o", filepath.Join(dir, "p.o"), cfile)...).CombinedOutput(); err != nil {
 			bad = append(bad, name)
 			t.Logf("%s: %.600s", name, out)
 		}

@@ -47,6 +47,9 @@ jobs:
     name: windows-2025, ${{ matrix.what }}
     runs-on: windows-2025
     timeout-minutes: 60
+    env:
+      CGO_ENABLED: 0
+      CC: zig cc -target x86_64-windows-gnu -fno-sanitize=undefined
     strategy:
       fail-fast: false
       matrix:
@@ -70,12 +73,14 @@ jobs:
           cygpath -w "$tmp/z3" >> "$GITHUB_PATH"
           cygpath -w "$tmp/zig/ziglang" >> "$GITHUB_PATH"
       - name: Build
-        run: go build -o tygin.exe ./cmd/tygin && ./tygin.exe version && ./tygin.exe run examples/hello.tgn
+        run: |
+          go build -o tygin.exe ./cmd/tygin && ./tygin.exe version
+          CC= ./tygin.exe run examples/hello.tgn # finds zig itself
       - name: go vet
         run: go vet ./...
       - name: go test
         if: matrix.what == 'go test'
-        run: CC="zig cc -target x86_64-windows-gnu -fno-sanitize=undefined" go test -timeout 40m ./...
+        run: go test -timeout 40m ./...
       - name: tests/run.sh, in four parts at once
         if: matrix.what == 'tests/run.sh'
         run: |

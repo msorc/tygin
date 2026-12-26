@@ -2,17 +2,27 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestMain(m *testing.M) {
+	if runtime.GOOS == "windows" {
+		fmt.Println("skipped: the evals run on Unix only")
+		return
+	}
+	os.Exit(m.Run())
+}
 
 func allTasks(t *testing.T) []*task {
 	t.Helper()

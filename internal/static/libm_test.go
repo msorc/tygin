@@ -73,16 +73,16 @@ func TestLibmRangeSound(t *testing.T) {
 		t.Skip(err)
 	}
 	defer s.Close()
-	cc := os.Getenv("CC")
-	if cc == "" {
-		cc = "cc"
+	cc := strings.Fields(os.Getenv("CC"))
+	if len(cc) == 0 {
+		cc = []string{"cc"}
 	}
 	dir := t.TempDir()
-	src, bin := filepath.Join(dir, "m.c"), filepath.Join(dir, "m")
+	src, bin := filepath.Join(dir, "m.c"), filepath.Join(dir, "m.exe")
 	if err := os.WriteFile(src, []byte(libmProg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command(cc, "-std=gnu11", "-O2", "-fno-builtin", src, "-o", bin, "-lm").CombinedOutput(); err != nil {
+	if out, err := exec.Command(cc[0], append(cc[1:], "-std=gnu11", "-O2", "-fno-builtin", src, "-o", bin, "-lm")...).CombinedOutput(); err != nil {
 		t.Skipf("cc: %v\n%s", err, out)
 	}
 	out, err := exec.Command(bin).Output()
