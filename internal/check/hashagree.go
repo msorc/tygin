@@ -22,7 +22,8 @@ import (
 //     input, clocks, random numbers, files, sockets or channels), no
 //     extern fn and no function value, and has no 'select'. Tygin has
 //     no global state, so such a function gives equal results for
-//     equal arguments.
+//     equal arguments. (hash_seed() is one value until the program ends,
+//     as arg(i) is, so two calls of hash cannot see different ones.)
 //  2. the key type holds no float: for every other type Eq accepts,
 //     == is equality of the values themselves (ints, bools, simple
 //     enums by tag, texts by bytes, records and enums field by field),
@@ -42,6 +43,7 @@ var pureBuiltins = map[string]bool{
 	"text_to_bytes": true, "bytes_to_text": true, "bytes_to_ints": true, "ints_to_bytes": true,
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true, "parse_u64": true, "u64_to_text": true,
 	"arg_count": true, "arg": true, "get_env": true, "process_id": true, syntax.FmtName: true,
+	"hash_seed": true, // one value until the program ends
 }
 
 func init() {

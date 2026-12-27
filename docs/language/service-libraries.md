@@ -318,7 +318,8 @@ signature.
 - These modules build their texts byte by byte, at about 50 to 150 MB/s:
   fine for headers, tokens and tables.
 - No base32, no SHA-1, SHA-512 or MD5, no password hashing (use a C
-  library for Argon2 or bcrypt), no random tokens: `random_int` is not for
+  library for Argon2 or bcrypt). Random tokens are made with the built-in
+  [`random_bytes`](floats.md#time-and-randomness); `random_int` is not for
   secrets.
 - URLs are not resolved or normalized (`..`, default ports, international
   names).

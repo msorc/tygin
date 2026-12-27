@@ -111,36 +111,37 @@ static tl_arr_bool tl_arr_new_bool(int64_t n, bool v) {
 ` + winHelp
 
 type gen struct {
-	b       strings.Builder
-	types   strings.Builder // enum, record and tuple typedefs
-	tuples  map[string]bool
-	enums   map[string]bool
-	boxed   map[string]bool // linear enums: values are pointers to heap nodes
-	recs    map[string]*syntax.TypeDecl
-	narrow  map[string]bool // payload fields stored in a fixed width: "enum/variant/field" (fixed.go)
-	counter int
-	env     *env
-	threads bool            // the program uses the green-thread runtime
-	spawns  strings.Builder // argument structs and trampolines of spawn sites
-	nspawn  int
-	loops   []*loopLabels // enclosing loops, innermost last
-	text    bool          // the program uses texts or files (text.go)
-	net     bool          // the program uses sockets or directories (net.go)
-	proc    bool          // the program starts processes or watches signals (process.go)
-	bin     bool          // the program reads or writes bytes, or seeks (binio.go)
-	tls     bool          // ... and TLS (tls.go: OpenSSL, -lssl -lcrypto)
-	float   bool          // the program converts or prints floats (float.go)
-	f32     bool          // ... and f32s
-	std     bool          // the program uses clocks or random numbers
-	libm    bool          // ... and calls a math built-in
-	edecls  map[string]*syntax.EnumDecl
-	handles map[string]bool // extern types (ffi.go)
-	debug   bool            // emit #line directives that point at the Tygin source
-	root    string          // the root file's path, for positions with Pos.File == ""
-	paths   map[string]string
-	keeps   []string // the copies cstr makes in the built-in call being written
-	checks  bool     // the program has runtime checks (gradual.go)
-	i128    bool     // the program has i128 values (i128.go)
+	b        strings.Builder
+	types    strings.Builder // enum, record and tuple typedefs
+	tuples   map[string]bool
+	enums    map[string]bool
+	boxed    map[string]bool // linear enums: values are pointers to heap nodes
+	recs     map[string]*syntax.TypeDecl
+	narrow   map[string]bool // payload fields stored in a fixed width: "enum/variant/field" (fixed.go)
+	counter  int
+	env      *env
+	threads  bool            // the program uses the green-thread runtime
+	spawns   strings.Builder // argument structs and trampolines of spawn sites
+	nspawn   int
+	loops    []*loopLabels // enclosing loops, innermost last
+	text     bool          // the program uses texts or files (text.go)
+	net      bool          // the program uses sockets or directories (net.go)
+	proc     bool          // the program starts processes or watches signals (process.go)
+	bin      bool          // the program reads or writes bytes, or seeks (binio.go)
+	tls      bool          // ... and TLS (tls.go: OpenSSL, -lssl -lcrypto)
+	float    bool          // the program converts or prints floats (float.go)
+	f32      bool          // ... and f32s
+	std      bool          // the program uses clocks or random numbers
+	randText bool          // ... and random_bytes
+	libm     bool          // ... and calls a math built-in
+	edecls   map[string]*syntax.EnumDecl
+	handles  map[string]bool // extern types (ffi.go)
+	debug    bool            // emit #line directives that point at the Tygin source
+	root     string          // the root file's path, for positions with Pos.File == ""
+	paths    map[string]string
+	keeps    []string // the copies cstr makes in the built-in call being written
+	checks   bool     // the program has runtime checks (gradual.go)
+	i128     bool     // the program has i128 values (i128.go)
 	// Function values (closure.go): the functions used as values, by
 	// name and C name; the thunks that call them through a tl_fn; and
 	// the C functions of closures, innermost first.

@@ -119,6 +119,6 @@ test fn generic_impls() {
   expect_eq(weight(s), 7);
   expect_eq(mean(s), 3);
   free(s);
-  expect_eq(hash(Some(5)), 5);
+  expect_eq(hash(Some(5)), hash(5));
   expect_eq(hash(None[T = bool]), 7919);
 }

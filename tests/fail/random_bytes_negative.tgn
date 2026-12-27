@@ -1,0 +1,6 @@
+// expect: random_bytes needs a length that is not negative
+fn token(n: int) -> text = random_bytes(n)
+
+fn main() {
+  free(token(16));
+}

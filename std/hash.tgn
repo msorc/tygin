@@ -5,7 +5,8 @@
 // argument: no input, clocks, random numbers, files, sockets,
 // channels, extern fns or function values) and the type must hold no
 // float (0.0 == -0.0). Impls for int, u64, i128, bool, text and option[T] are here; write your own
-// for an enum or a record:
+// for an enum or a record (hash(r.id) of a number that comes from outside,
+// not r.id itself: see the impl for int):
 //
 //   impl Hash for Color {
 //     fn hash(c: &Color) -> int = match c { Red => 1, Green => 2, Blue => 3 }
@@ -17,55 +18,35 @@
 // about it (not even what the impl computes), so a proof may rely only
 // on equal keys hashing alike; std/hashmap.tgn states its probe
 // sequences with it.
+//
+// Hashes differ from one run of a program to the next (hash_seed), so do not
+// store or print them. The order of a hash map's entries does not depend on
+// them.
 
 pub trait Hash {
   fn hash(x: &Self) -> int
 }
 
+// Numbers are mixed with hash_seed(), so that keys with a pattern (ids with
+// a kind in their low bits, multiples of 1024) spread over a table, and so
+// that who does not know the seed cannot easily find ones that meet. This
+// is much cheaper than what texts get, and not as strong.
 impl Hash for int {
-  fn hash(x: int) -> int = x
+  fn hash(x: int) -> (r: int) ensures 0 <= r && r < 0x1_0000_0000_0000 =
+    to_int(hash_mix(hash_seed(), wrap_u64(x)) >> 16)
 }
 
-// A u64 keeps its low 63 bits (an int holds them all).
 impl Hash for u64 {
-  fn hash(x: u64) -> int = to_int(x & 0x7fff_ffff_ffff_ffff)
+  fn hash(x: u64) -> (r: int) ensures 0 <= r && r < 0x1_0000_0000_0000 =
+    to_int(hash_mix(hash_seed(), x) >> 16)
 }
 
-// An i128 is cut into two ints, both below 2^63 in size, and their bits
-// are mixed.
+// An i128 is cut into two ints, both below 2^63 in size.
 impl Hash for i128 {
-  fn hash(x: i128) -> int =
-    to_int(x % 0x7fff_ffff_ffff_ffff) ^ to_int(x / 4294967296 / 4294967296)
-}
-
-impl Hash for bool {
-  fn hash(b: bool) -> int = if b { 1 } else { 0 }
-}
-
-// Texts hash their bytes, eight at a time; the result is kept to 48 bits.
-// Equal texts hash alike. A record holding texts can hash them in its own
-// impl: hash(r.name) + r.id % 1000, say (the range below keeps such sums
-// in int64).
-//
-// The C compiler turns the eight reads of hash_word8 into one. Texts
-// whose length is no multiple of 8 end with a word that overlaps the one
-// before. The length goes in multiplied: plain, its bits would cancel
-// those of the first byte, and "1234" could hash like some "12345".
-impl Hash for text {
-  fn hash(t: &text) -> (r: int) ensures 0 <= r && r < 0x1_0000_0000_0000 {
-    let n = len(t);
-    var h = wrap_u64(to_u64(n) * 0x9e37_79b9_7f4a_7c15);
-    if n >= 8 {
-      for i in 0..n - 8 step 8 {
-        h = hash_mix(h, hash_word8(t, i));
-      }
-      h = hash_mix(h, hash_word8(t, n - 8));
-    } else if n >= 4 {
-      h = hash_mix(h, hash_word4(t, 0) | wrap_u64(hash_word4(t, n - 4) << 32));
-    } else if n > 0 {
-      h = hash_mix(h, to_u64(t[0]) | (to_u64(t[n / 2]) << 8) | (to_u64(t[n - 1]) << 16));
-    }
-    to_int(h >> 16)
+  fn hash(x: i128) -> (r: int) ensures 0 <= r && r < 0x1_0000_0000_0000 {
+    let low = wrap_u64(to_int(x % 0x7fff_ffff_ffff_ffff));
+    let high = wrap_u64(to_int(x / 4294967296 / 4294967296));
+    to_int(hash_mix(hash_mix(hash_seed(), low), high) >> 16)
   }
 }
 
@@ -74,6 +55,76 @@ fn hash_mix(h: u64, w: u64) -> u64 {
   let a = wrap_u64((h ^ w) * 0xbf58_476d_1ce4_e5b9);
   let b = wrap_u64((a ^ (a >> 32)) * 0x94d0_49bb_1331_11eb);
   b ^ (b >> 29)
+}
+
+impl Hash for bool {
+  fn hash(b: bool) -> int = if b { 1 } else { 0 }
+}
+
+// Equal texts hash alike, and the result is kept to 48 bits. A record
+// holding texts can hash them in its own impl: hash(r.name) + r.id % 1000,
+// say (the range below keeps such sums in int64).
+//
+// This is SipHash-1-3 (Aumasson and Bernstein), as in the maps of Rust and
+// Python: who does not know the key cannot choose texts that hash alike.
+// The key is made of hash_seed(), so a text has another hash in the next run
+// of the program. Two things differ from the paper: the length goes in
+// first, and the last eight bytes may overlap those before.
+//
+// One loop takes the words of the text and then the three rounds of the
+// end. Its state is four vars and not a tuple passed around: gcc keeps
+// those in registers, and a tuple in memory, at twice the time.
+impl Hash for text {
+  fn hash(t: &text) -> (r: int) ensures 0 <= r && r < 0x1_0000_0000_0000 {
+    let n = len(t);
+    let k0 = hash_seed();
+    let k1 = wrap_u64(k0 * 0x9e37_79b9_7f4a_7c15);
+    var a = k0 ^ 0x736f_6d65_7073_6575 ^ to_u64(n);
+    var b = k1 ^ 0x646f_7261_6e64_6f6d;
+    var c = k0 ^ 0x6c79_6765_6e65_7261;
+    var d = k1 ^ 0x7465_6462_7974_6573;
+    let words = if n <= 8 { 1 } else { (n - 1) / 8 + 1 };
+    for i in 0..words + 3 {
+      let w = if i >= words {
+        to_u64(0)
+      } else if n < 8 {
+        hash_short(t)
+      } else {
+        hash_word8(t, if 8 * i <= n - 8 { 8 * i } else { n - 8 })
+      };
+      if i == words {
+        c = c ^ 255;
+      }
+      d = d ^ w;
+      a = wrap_u64(a + b);
+      b = wrap_u64(b << 13) | (b >> 51);
+      b = b ^ a;
+      a = wrap_u64(a << 32) | (a >> 32);
+      c = wrap_u64(c + d);
+      d = wrap_u64(d << 16) | (d >> 48);
+      d = d ^ c;
+      a = wrap_u64(a + d);
+      d = wrap_u64(d << 21) | (d >> 43);
+      d = d ^ a;
+      c = wrap_u64(c + b);
+      b = wrap_u64(b << 17) | (b >> 47);
+      b = b ^ c;
+      c = wrap_u64(c << 32) | (c >> 32);
+      a = a ^ w;
+    }
+    to_int((a ^ b ^ c ^ d) >> 16)
+  }
+}
+
+// The bytes of a text of less than eight, as one number.
+fn hash_short(t: &text(n)) -> u64
+  requires n < 8
+= if n >= 4 {
+  hash_word4(t, 0) | wrap_u64(hash_word4(t, n - 4) << 32)
+} else if n > 0 {
+  to_u64(t[0]) | (to_u64(t[n / 2]) << 8) | (to_u64(t[n - 1]) << 16)
+} else {
+  0
 }
 
 // The four bytes at i as a number (std/bytes has these with a contract;

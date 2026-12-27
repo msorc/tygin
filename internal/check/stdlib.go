@@ -10,9 +10,12 @@ import (
 // Clocks and randomness. Time and random values are read at run time
 // and known only through their stated bounds: now_ms() >= 0, now_ns() >= 0, and
 // random_int(lo, hi) is in [lo, hi) (proved lo < hi at each call).
+// random_bytes(n) is a text(n) of the system's secure random bytes, and
+// hash_seed() a u64 that is drawn once and stays the same until the
+// program ends, so a Hash impl may use it (hashagree.go).
 
 var stdBuiltins = map[string]bool{
-	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true,
+	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "random_bytes": true, "hash_seed": true,
 	"abort": true, "todo": true, "exit": true, // stop.go
 	"file_info": true, "file_exists": true, "file_perms": true, "chmod": true,
 }
@@ -81,6 +84,18 @@ func (fs *fstate) stdBuiltin(e *syntax.CallE) Ty {
 		fs.assume(static.FBin("<=", static.Float(0, ""), r.Idx, nil))
 		fs.assume(static.FBin("<", r.Idx, static.Float(1, ""), nil))
 		return r
+	case "random_bytes":
+		fs.arity(e, 1)
+		n := fs.intArg(e.Args[0])
+		fs.builtinCheck(e, static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos,
+			"random_bytes needs a length that is not negative", ctBin("<=", ctInt(0), ctArg(0, "val")), "random_bytes needs a length that is not negative",
+			"the length is "+n.String())
+		return fs.newText(n, nil)
+	case "hash_seed":
+		fs.arity(e, 0)
+		v := fs.fresh("hash_seed()", static.SInt)
+		fs.assume(u64Range(v))
+		return TyU64{v}
 	case "abort", "todo", "exit":
 		return fs.stop(e) // stop.go
 	case "seed_random":

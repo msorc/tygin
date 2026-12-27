@@ -614,7 +614,8 @@ it:
 | `tygin: stack overflow (set TYGIN_STACK to a larger size, e.g. TYGIN_STACK=4G)` | killed by SIGSEGV (SIGBUS on macOS) | Recursion deeper than `main`'s stack |
 | `tygin: out of memory` | 2 | `malloc` failed |
 | `tygin: out of memory: array too large` | 2 | An array, text or buffer size does not fit in the address space (the byte count overflows); never a short buffer |
-| `tygin: aborted: <message>` | 4 | The program called `abort("<message>")` |
+| `tygin: aborted at FILE:L:C: <message>` | 4 | The program called `abort("<message>")` |
+| `tygin: the system gives no random bytes` | 2 | `getrandom` or its like failed, for `random_bytes` or a seed |
 | `tygin: todo at FILE:L:C: <why>` | 4 | The program reached `todo("<why>")`: this code is not written yet |
 | nothing | `0..255` | The program called `exit(code)` |
 | `tygin: expected an integer on stdin` | 1 | `read_int` met something else |

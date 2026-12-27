@@ -1037,3 +1037,22 @@ point into the generated C, not at a Tygin line. Passing `--cflags`
 replaces the default `-g -O0`. Local names in the debugger are the
 generated C names (`v_a_1`, `m_3`; a record field `x` is `f_x`), and a
 statement is one C line, so `step` moves statement by statement.
+
+## Profiling
+
+A binary built with `-g` and `--cflags "-O2 -g"` is as fast as an ordinary
+one and has the line numbers that a profiler needs. On Linux, with `perf`:
+
+```sh
+tygin build -g --cflags "-O2 -g" app.tgn -o app
+perf record -g ./app
+perf report --no-children
+```
+
+The functions have their C names: `tf_parse` is `fn parse`,
+`ti_hashmap_find_4229c935` an instance of the generic `hashmap_find`,
+`tm_hash_120d02c0` an impl of the trait method `hash`; names with `tl_` are
+support code. `addr2line -f -i -e app ADDRESS` gives the Tygin line of an
+address. Other tools that read DWARF (`valgrind --tool=callgrind`,
+Instruments on macOS) should work in the same way, but are not tested.
+Small functions are inlined into their callers and do not show up.

@@ -55,6 +55,15 @@ fn signed(secret: &text(n), body: &text(m), header: &text(k)) -> bool {
   }
 }
 
+// A session token of 128 bits that nobody can guess: random_bytes takes
+// them from the system's secure generator (random_int is not for secrets).
+fn session_token() -> text(32) {
+  let raw = random_bytes(16);
+  let r = hex_encode(raw);
+  free(raw);
+  r
+}
+
 fn main() {
   println(digits(sha256("abc")));
   let path = f"/tmp/tygin_hashing_{process_id()}";
@@ -172,4 +181,12 @@ bench fn sha256_1_mib() {
   black_box(d[0]);
   free(d);
   free(part);
+}
+
+test fn tokens_differ() {
+  let a = session_token();
+  let b = session_token();
+  expect(!text_eq(a, b));
+  free(a);
+  free(b);
 }

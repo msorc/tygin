@@ -29,6 +29,7 @@ var parallelBuiltins = map[string]bool{
 	"text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true, "parse_u64": true, "u64_to_text": true,
 	"text_to_bytes": true, "bytes_to_text": true, "bytes_to_ints": true, "ints_to_bytes": true,
 	"to_i128": true, syntax.FmtName: true,
+	"hash_seed": true, // the same in every iteration
 }
 
 func parallelBuiltin(name string) bool {
@@ -44,7 +45,7 @@ func builtinEffect(name string) string {
 		return "reads the input"
 	case "now_ms", "now_ns", "wall_time_s":
 		return "reads a clock"
-	case "random_int", "random_float", "seed_random":
+	case "random_int", "random_float", "random_bytes", "seed_random":
 		return "uses the program's random numbers"
 	case "channel", "send", "recv", "clone", "close", "watch_signals":
 		return "uses a channel"

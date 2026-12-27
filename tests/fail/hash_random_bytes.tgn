@@ -1,0 +1,18 @@
+// expect: this Hash impl may not be deterministic: it calls 'random_bytes'
+// hash_seed() is the random number that a hash may use: it stays the same.
+import "std/hash"
+
+enum Color { Red, Green, Blue }
+
+impl Hash for Color {
+  fn hash(c: &Color) -> int {
+    let t = random_bytes(1);
+    let r = len(t) + to_int(hash_seed() >> 60);
+    free(t);
+    r
+  }
+}
+
+fn main() {
+  println(hash(Red));
+}

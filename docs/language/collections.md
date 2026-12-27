@@ -732,6 +732,28 @@ error: this Hash impl may not be deterministic: it calls 'now_ms', whose result 
   = reached from the impl at line 12 through mix -> salt
 ```
 
+### Keys from outside
+
+A server that puts names or ids from requests into a hash map must not let
+the sender choose keys that all land in one slot: each insert would then walk
+past all the others. The hashes of `std/hash` depend on `hash_seed()`, a
+random number that is drawn once per run of the program:
+
+- texts hash with SipHash-1-3, made for this: who does not know the seed
+  cannot choose texts that meet;
+- `int`, `u64` and `i128` go through a cheaper mixer. Any regular pattern
+  (packed ids, multiples of 1024) spreads evenly, but it is not a
+  cryptographic hash.
+
+So a hash is another number in the next run: do not store or print one. The
+order of a map's entries does not depend on it.
+
+In your own `impl Hash`, start from the hash of the parts, `hash(r.name)` or
+`hash(r.id)`, and not from the number itself: with `= r.id`, keys that are
+multiples of a large power of two share a slot. `hash_seed()` itself is allowed there,
+being the same at every call. For an enum of a few variants a constant for
+each is fine.
+
 ### What a hash map proves
 
 For **int keys** (and `nat`, `u8` .. `i32`, `u64`, `i128`), **bool keys** and
@@ -803,8 +825,7 @@ passed every place its key could be. The hash there is `hash[Self =
 K](x)`, the hash as a static function: every `impl Hash` is
 deterministic (above), so for int, bool and simple-enum keys each call
 of the impl gives `hash[Self = T](x)`, an uninterpreted function of `x`
-that specifications may name too. Nothing else is known about it (not
-even that `hash` of an int is the int), so no proof depends on what an
+that specifications may name too. Nothing else is known about it, so no proof depends on what an
 impl computes. The table part of the invariant is one uninterpreted
 predicate, `hashmap_table_ok`, defined by an axiom that only the
 library calls: the work on the table (finding a free slot, rebuilding,

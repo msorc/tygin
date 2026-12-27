@@ -102,6 +102,8 @@ Built-ins:
 | `float_bits(x)`, `float_from_bits(b)`, `f32_bits(x)`, `f32_from_bits(b)` | the bits of a float as a `u64` / of an f32 as a `u32`, and back (binary files); known: the range, and that from_bits of the bits gives the float back |
 | `abort(msg)`, `todo(why)`, `exit(code)` | stop the program (exit 4 with a message; `exit` with `0 <= code && code <= 255`, proved); the code after it is unreachable to the checker, and owned values alive there are no leak; each fits where any value is expected: `if ok { x } else { exit(2) }`, `fn f(..) -> arr(int, n) { todo("f") }`; with no type from the context write `let x: int = todo("x");` |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | needs `lo < hi`, result in `[lo, hi)`; float in `[0, 1)`; seed for repeatable runs |
+| `random_bytes(n)` | owned `text(n)` of secure random bytes: tokens and keys (`hex_encode` or `base64_url_encode` them); never use `random_int` for secrets |
+| `hash_seed()` | a `u64` that is the same all through a run: the only random number an `impl Hash` may use |
 | `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |
 | `read_byte()` | `-1..255`, `-1` at end of input |
 | `read_line()`, `read_line_from(f)` | `Eof` or `Line(t)` (owned text) |

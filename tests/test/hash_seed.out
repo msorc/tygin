@@ -1,0 +1,6 @@
+ok patterns_spread
+ok wide_numbers_differ_in_every_bit
+ok a_map_of_packed_ids
+ok the_seed_stays
+ok random_bytes_are_new_each_time
+5 passed

@@ -1,0 +1,77 @@
+// The hashes of numbers (std/hash) spread keys with a pattern over a table,
+// hash_seed() stays the same in a run, and random_bytes gives as many bytes
+// as asked for, each time others.
+import "std/hash"
+import "std/hashmap"
+
+// The most keys of 0, step, 2 * step, .. that share one of 8192 slots, of 4096.
+fn crowd(step: int) -> int
+  requires 1 <= step && step <= 0x8_0000_0000_0000
+{
+  let slots = arr_new[T = u32](8192, 0);
+  var most = 0;
+  for i in 0..4096 {
+    let s = hash_slot(hash(i * step), 8192);
+    let k = wrap_u32(slots[s] + 1);
+    slots[s] = k;
+    if k > most {
+      most = k;
+    }
+  }
+  free(slots);
+  most
+}
+
+test fn patterns_spread() {
+  expect(crowd(1) < 16);
+  expect(crowd(1024) < 16);
+  expect(crowd(1_048_576) < 16);
+  expect(crowd(0x8_0000_0000_0000) < 16);
+}
+
+test fn wide_numbers_differ_in_every_bit() {
+  var x: u64 = 1;
+  for i in 0..64 {
+    expect(hash(x) != hash(to_u64(0)));
+    x = wrap_u64(x << 1);
+  }
+}
+
+test fn a_map_of_packed_ids() {
+  var m = hashmap_empty[K = int, V = int]();
+  for i in 0..20_000 {
+    m = hashmap_insert(m, i * 1_048_576, i);
+  }
+  expect_eq(hashmap_size(m), 20_000);
+  expect_eq(hashmap_get_or(m, 1_048_576 * 777, 0), 777);
+  free(m);
+}
+
+test fn the_seed_stays() {
+  let s = hash_seed();
+  expect(s != 0);
+  for i in 0..100 {
+    expect(hash_seed() == s);
+  }
+}
+
+test fn random_bytes_are_new_each_time() {
+  for n in 0..20 {
+    let a = random_bytes(n);
+    let b = random_bytes(n);
+    assert len(a) == n;
+    expect(n < 16 || !text_eq(a, b));
+    free(a);
+    free(b);
+  }
+  let big = random_bytes(100_000);
+  let seen = arr_new(256, false);
+  for i in 0..len(big) {
+    seen[big[i]] = true;
+  }
+  for b in 0..256 {
+    expect(seen[b]);
+  }
+  free(seen);
+  free(big);
+}

@@ -12,13 +12,13 @@ FAIL in_condition (exit status 4)
 FAIL whole_condition (exit status 4)
     tygin: todo at tests/test/stop_try.tgn:43:9: always
 FAIL before_try (exit status 4)
-    tygin: aborted: then a ?
+    tygin: aborted at tests/test/stop_try.tgn:52:7: then a ?
 FAIL beside_hoisted (exit status 4)
     tygin: todo at tests/test/stop_try.tgn:63:48: hoisted
 FAIL with_defer (exit status 4)
-    tygin: aborted: one
+    tygin: aborted at tests/test/stop_try.tgn:87:5: one
 FAIL with_errdefer (exit status 4)
     tygin: todo at tests/test/stop_try.tgn:98:14: move
 FAIL after_free (exit status 4)
-    tygin: aborted: five
+    tygin: aborted at tests/test/stop_try.tgn:72:5: five
 1 passed, 11 failed

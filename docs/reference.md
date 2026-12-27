@@ -302,10 +302,12 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `sleep_ms(ms)` | wait (`ms >= 0` proved; parks only the task) |
 | `now_ms()`, `now_ns()`, `wall_time_s()` | monotonic milliseconds and nanoseconds (`>= 0`), Unix seconds |
 | `float_bits(x)`, `float_from_bits(b)`, `f32_bits(x)`, `f32_from_bits(b)` | the bits that store a float (a `u64`) or an f32 (a `u32`), and back ([Floats](language/floats.md#the-bits-of-a-float)) |
-| `abort(msg)` | stop the program: prints `tygin: aborted: msg`, exit status 4; what follows is unreachable (the checker assumes false, owned values are no leak); fits where a value of any type is expected, as the next two |
+| `abort(msg)` | stop the program: prints `tygin: aborted at FILE:L:C: msg`, exit status 4; what follows is unreachable (the checker assumes false, owned values are no leak); fits where a value of any type is expected, as the next two |
 | `todo(why)` | code not written yet: prints `tygin: todo at FILE:L:C: why`, exit status 4; `tygin check` counts them, `tygin audit` lists them |
 | `exit(code)` | end the program with status `code` (`0 <= code && code <= 255` proved), after writing its output |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | uniform in `[lo, hi)` (`lo < hi` proved), in `[0, 1)`; fix the seed |
+| `random_bytes(n)` | `text(n)` from the system's secure generator (`0 <= n` proved): tokens, keys; `seed_random` does not touch it |
+| `hash_seed()` | `u64`, drawn once per run of the program and never 0: the key of the hashes in `std/hash` |
 
 Pages: [Basics](language/basics.md#built-ins) ([abort, todo, exit](language/basics.md#ending-the-program-abort-todo-exit)), [Texts and files](language/text-and-files.md#arguments-and-environment), [Floats](language/floats.md#time-and-randomness).
 

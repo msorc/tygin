@@ -48,6 +48,8 @@ exit(code: int)
 random_int(lo: int, hi: int) -> int
 random_float() -> float
 seed_random(s: int)
+random_bytes(n: int) -> text(n)
+hash_seed() -> u64
 text_of(s: str) -> text
 concat(a: &text(n), b: &text(m)) -> text(n + m)
 append_text(a: text(n), b: &text(m)) -> text(n + m)

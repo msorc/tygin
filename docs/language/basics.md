@@ -266,6 +266,8 @@ fn f(x: int) -> int {
 | `parse_float(t)`, `float_to_text(x)` | Float parsing (`IsFloat(v)` / `NotFloat`) and formatting ([Floats](floats.md), [Texts](text-and-files.md)) |
 | `now_ms()`, `now_ns()`, `wall_time_s()` | Monotonic milliseconds and nanoseconds (`>= 0`), Unix seconds |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | Uniform random numbers; `random_int` needs `lo < hi` and returns a value in `[lo, hi)` ([Floats](floats.md#time-and-randomness)) |
+| `random_bytes(n)` | A `text(n)` of secure random bytes, for tokens and keys ([Floats](floats.md#time-and-randomness)) |
+| `hash_seed()` | A random `u64` that stays the same until the program ends, for an `impl Hash` ([Collections](collections.md#keys-from-outside)) |
 | `abort(msg)`, `todo(why)`, `exit(code)` | End the program ([below](#ending-the-program-abort-todo-exit)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `text_to_bytes(t)`, `bytes_to_text(a)`, `bytes_to_ints(a)`, `ints_to_bytes(a)` | copies between `text(n)`, `arr(u8, n)` and `arr(int, n)` with equal contents; `ints_to_bytes` proves every element is in `0..255` ([Texts](text-and-files.md#converting-bytes)) |
@@ -279,7 +281,7 @@ fn f(x: int) -> int {
 
 | Call | Prints on stderr | Exit status |
 |---|---|---|
-| `abort(msg)` | `tygin: aborted: msg` | 4 |
+| `abort(msg)` | `tygin: aborted at FILE:L:C: msg` | 4 |
 | `todo(why)` | `tygin: todo at FILE:L:C: why` | 4 |
 | `exit(code)` | nothing | `code`, proved to be in `0..255` |
 

@@ -1216,12 +1216,23 @@ promises nothing about the value, so no proof depends on what an impl
 computes.
 
 The hash of a text reads eight bytes at a time, as `t[i] | t[i+1] << 8
-| ..`, which gcc and clang turn into one load, and mixes each word with
-two multiplications. Byte-wise FNV-1a, which it replaced, took three
+| ..`, which gcc and clang turn into one load. Byte-wise FNV-1a took three
 times as long from 32 bytes on, and kept to 48 bits it left texts that
 differ only in the top bits of their bytes in one cluster of the table.
-It has no seed: keys chosen by an attacker can be made to collide, as
-they could before.
+
+The hashes are keyed with `hash_seed()`, a number drawn once per process, so
+keys from a request cannot be chosen to collide. That keeps the rule above:
+within a run it is a constant, like `arg(i)`, so `hash` is still a function
+of its argument, and the solver never knew its values. A seed in each map
+would need the hash to take it as an argument, in the trait and in the map's
+invariant. Texts use SipHash-1-3, which costs a map with text keys 10 to 20%
+over the unkeyed mixer before it. Its state is four `var`s in one loop:
+passed around as a tuple, gcc kept it in memory, and it took twice as long.
+Numbers use two multiplications. They had no hash at all (`hash(x) = x`), and
+30,000 keys that are multiples of 2^20 took a second to insert; now it is 1.4
+ms. The price is locality: a map of a million ints 0, 1, 2, .. used to be
+walked in the order of its table, and lookups in it now miss the cache (three times as
+long). At a thousand entries there is no loss.
 
 The hash map keeps its entries dense, like Python's dict: `keys:
 arr(K, n)` and `vals: arr(V, n)` hold exactly the entries, so keys and

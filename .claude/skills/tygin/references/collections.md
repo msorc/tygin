@@ -107,7 +107,9 @@ checked fn main() {
   The checker proves every impl hashes equal keys alike: `hash` may
   compute only from its argument (no input, clocks, random numbers,
   files, channels, extern fns or function values) and the key type may
-  hold no float. For an enum key, write the impl:
+  hold no float. Hash a record by its parts, `hash(r.name)` or `hash(r.id)`, never
+  the bare `r.id` (patterns pile up in one slot). Hashes differ between runs
+  (`hash_seed()`): do not store them. For an enum key, write the impl:
 
 ```tygin
 import "std/hash"

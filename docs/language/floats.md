@@ -597,11 +597,37 @@ and reads floats in files.
 | `random_int(lo, hi)` | Uniform int in `[lo, hi)`. Needs `lo < hi` (proved at the call); the result is known to satisfy `lo <= r < hi`, so `a[random_int(0, n)]` is a safe index when `n > 0` |
 | `random_float()` | Uniform float in `[0, 1)` (known: `0.0 <= r && r < 1.0`) |
 | `seed_random(s)` | Fixes the generator's state, so a sequence repeats |
+| `random_bytes(n)` | An owned `text(n)` of bytes from the system's secure generator, for tokens and keys. Needs `n >= 0` (proved at the call) |
 
 The generator is seeded from the operating system on first use, and is
 safe to call from any task (one atomic state shared by all; with a
 seed and several tasks the interleaving, so the split of numbers between
-tasks, is not fixed). It is not suitable for cryptography. These work with and without
+tasks, is not fixed). It is not suitable for secrets: who sees a few
+numbers can compute the next ones.
+
+`random_bytes` is. Every byte comes from `getrandom` (Linux), `arc4random_buf`
+(macOS) or `rand_s` (Windows), `seed_random` has no effect on it, and a
+program that gets no bytes stops with status 2 and never goes on with weak
+ones. A session token of 128 bits:
+
+```tygin
+import "std/hex"
+
+fn token() -> text(32) {
+  let raw = random_bytes(16);
+  let r = hex_encode(raw);
+  free(raw);
+  r
+}
+
+fn main() {
+  let t = token();
+  println(len(t));  // 32
+  free(t);
+}
+```
+
+All of these work with and without
 tasks. Clock values are unknown to the solver apart from `now_ms() >= 0` and
 `now_ns() >= 0`.
 

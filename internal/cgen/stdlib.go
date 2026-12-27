@@ -8,10 +8,11 @@ import (
 
 // Clocks and randomness. The random state is one atomic 64-bit counter
 // hashed by splitmix64, so tasks on any worker can draw from it; it is
-// seeded from the OS on first use, or by seed_random.
+// seeded from the OS on first use, or by seed_random. random_bytes takes
+// every byte from the OS and has nothing to do with that counter.
 
 var stdBuiltins = map[string]bool{
-	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true,
+	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "random_bytes": true, "hash_seed": true,
 	"abort": true, "todo": true, "exit": true,
 	"file_info": true, "file_exists": true, "file_perms": true, "chmod": true,
 }
@@ -28,6 +29,9 @@ func (g *gen) stdCall(e *syntax.CallE, args []string) string {
 		return "tl_now_ns()"
 	case "wall_time_s":
 		return "((int64_t)time(NULL))"
+	case "random_bytes":
+		g.text, g.randText = true, true
+		return fmt.Sprintf("tl_random_bytes(%s)", args[0])
 	}
 	switch e.Name {
 	case "file_info":
@@ -63,15 +67,31 @@ func (g *gen) stdSupport() string {
 	if !g.std {
 		return ""
 	}
+	if g.randText {
+		return stdC + randTextC
+	}
 	return stdC
 }
+
+// randTextC needs the texts' support code.
+const randTextC = `
+static tl_text tl_random_bytes(int64_t n) {
+	tl_text t = tl_text_new(n);
+	tl_os_random(t.data, (size_t)n);
+	return t;
+}
+`
 
 const stdC = `
 #include <stdatomic.h>
 #ifdef _WIN32` + winInfo + `#define tl_file_perms(...) ENOSYS
 #define chmod(...) (-1)
 #else
+#include <errno.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/random.h>
+#endif
 /* stat(2): 0 and size, kind (0 regular, 1 directory, 2 other), mtime in
    Unix seconds; or the errno. */
 static int tl_file_info(const char *path, int64_t *size, int64_t *kind, int64_t *mtime) {
@@ -104,24 +124,41 @@ static int64_t tl_now_ns(void) { /* 2^63 ns are 292 years */
 }
 static _Atomic uint64_t tl_rng_state;
 static atomic_int tl_rng_seeded; /* 0 no, 2 being seeded, 1 yes */
-static uint64_t tl_rng_os_seed(void) {
-	uint64_t s = 0;
-#ifdef _WIN32
-	unsigned a = 0, b = 0;
-	if (rand_s(&a) == 0 && rand_s(&b) == 0) s = (uint64_t)a << 32 | b;
+/* n bytes from the system's secure generator. A program that gets none
+   stops: it may be about to make a key of them. */
+static void tl_os_random(void *p, size_t n) {
+	uint8_t *b = p;
+#if defined _WIN32
+	while (n) {
+		unsigned x;
+		if (rand_s(&x) != 0) tl_stop(2, "tygin: the system gives no random bytes\n");
+		size_t k = n < sizeof x ? n : sizeof x;
+		__builtin_memcpy(b, &x, k);
+		b += k; n -= k;
+	}
+#elif defined __APPLE__
+	arc4random_buf(b, n);
 #else
-	FILE *f = fopen("/dev/urandom", "rb");
-	if (f) {
-		if (fread(&s, sizeof s, 1, f) != 1) s = 0;
-		fclose(f);
+	while (n) {
+		ssize_t k = getrandom(b, n, 0);
+		if (k < 0 && errno == EINTR) continue;
+		if (k <= 0) tl_stop(2, "tygin: the system gives no random bytes\n");
+		b += k; n -= (size_t)k;
 	}
 #endif
-	if (!s) {
-		struct timespec ts;
-		clock_gettime(CLOCK_REALTIME, &ts);
-		s = (uint64_t)ts.tv_nsec * 0x9e3779b97f4a7c15ULL ^ (uint64_t)ts.tv_sec;
-	}
+}
+static uint64_t tl_rng_os_seed(void) {
+	uint64_t s;
+	tl_os_random(&s, sizeof s);
 	return s;
+}
+/* One number for the life of the program, never 0 (0: not drawn yet). */
+static uint64_t tl_hash_seed(void) {
+	static _Atomic uint64_t seed;
+	uint64_t s = atomic_load_explicit(&seed, memory_order_relaxed), none = 0;
+	if (__builtin_expect(s != 0, 1)) return s;
+	s = tl_rng_os_seed() | 1;
+	return atomic_compare_exchange_strong(&seed, &none, s) ? s : none;
 }
 static tl_unit tl_seed_random(int64_t s) {
 	atomic_store(&tl_rng_state, (uint64_t)s);

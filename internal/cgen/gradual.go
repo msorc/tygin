@@ -40,9 +40,9 @@ static _Noreturn TL_COLD void tl_check_div(const char *at) {
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: division by zero\n", at);
 	tl_check_stop(msg);
 }
-static _Noreturn TL_COLD void tl_abort(const char *why) {
-	char msg[512];
-	snprintf(msg, sizeof msg, "tygin: aborted: %s\n", why);
+static _Noreturn TL_COLD void tl_abort(const char *at, const char *why) {
+	char msg[1024];
+	snprintf(msg, sizeof msg, "tygin: aborted at %s: %s\n", at, why);
 	tl_check_stop(msg);
 }
 static _Noreturn TL_COLD void tl_todo(const char *at, const char *why) {
@@ -149,7 +149,7 @@ func (g *gen) stopCall(e *syntax.CallE, args []string) string {
 		stop = fmt.Sprintf("tl_todo(%s, %s)", g.at(e.Pos), g.cstr(e.Args[0], args[0]))
 	default:
 		g.checks = true
-		stop = fmt.Sprintf("tl_abort(%s)", g.cstr(e.Args[0], args[0]))
+		stop = fmt.Sprintf("tl_abort(%s, %s)", g.at(e.Pos), g.cstr(e.Args[0], args[0]))
 	}
 	if e.RT == nil || e.RT.Kind == syntax.RUnit {
 		return "({ " + stop + "; (tl_unit)0; })"

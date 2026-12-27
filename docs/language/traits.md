@@ -684,7 +684,7 @@ trait Hash {
 For int, bool and simple-enum types the hash is also a function in
 specifications: `hash[Self = T](x)` is the hash of `x`, and every call
 of the impl gives exactly that value. The solver knows nothing else
-about it (not that `hash` of an int is the int, nor which slot it
+about it (not which slot it
 picks), so a proof may rely only on equal keys hashing alike; the hash
 map's invariant states its probe sequences with it. A specification
 must name the type (`hash(x)` alone is an error there), and other key
@@ -710,7 +710,8 @@ checker proves it for every impl of this trait: `hash` must be
 deterministic (it, and everything it calls, computes only from its
 arguments: no input, clocks, random numbers, files, sockets, channels,
 `extern fn`s or function values) and the key type must hold no float
-(`0.0 == -0.0`); see [Collections](collections.md#hashmap-hash-maps):
+(`0.0 == -0.0`); see [Collections](collections.md#hashmap-hash-maps), also for
+[keys that come from outside](collections.md#keys-from-outside):
 
 ```tygin
 import "std/hash"
