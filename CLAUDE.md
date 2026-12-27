@@ -31,6 +31,7 @@ go build -o tygin ./cmd/tygin
 ./tygin test|bench FILE.tgn [-run RE] [-v]
 ./tygin emit-derive FILE.tgn  # the impls that `derive` items stand for
 ./tygin audit FILE...         # what the files rely on beyond proofs
+./tygin mutate [FILE...]      # small changes that no contract or test notices
 ./tygin doc [MODULE] [NAME]   # std and package APIs (-search WORDS)
 ./tygin init [DIR] | lsp | pkg get|tidy|verify | version
 tests/run.sh                  # the main suite: must stay at 0 failures (SHARD=1/4: one of four parts)

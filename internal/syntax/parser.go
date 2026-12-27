@@ -1004,9 +1004,13 @@ body:
 		return d
 	}
 	if p.is("{") {
+		d.BodyPos = p.peek().Pos
 		d.Body = p.block()
+		d.BodyEnd = p.toks[p.i-1].Pos
 	} else if p.accept("=") {
+		d.BodyPos = p.peek().Pos
 		d.Body = p.expr()
+		d.BodyEnd = p.toks[p.i-1].Pos
 		p.lay.EqBody[d] = true
 		p.accept(";")
 	} else {
@@ -1728,7 +1732,7 @@ func (p *parser) binary(minPrec int) Expr {
 			next = prec // right-associative: a ==> b ==> c is a ==> (b ==> c)
 		}
 		right := p.binary(next)
-		left = &BinE{Node: Node{Pos: left.Info().Pos}, Op: t.Text, L: left, R: right}
+		left = &BinE{Node: Node{Pos: left.Info().Pos}, Op: t.Text, OpPos: t.Pos, L: left, R: right}
 		if prec == 3 {
 			if nt := p.peek(); nt.Kind == Punct && Precedence[nt.Text] == 3 {
 				p.fail(nt, "comparisons do not chain; write 'a < b && b < c'")
@@ -2361,7 +2365,7 @@ func (p *parser) compoundAssign(place Expr) Stmt {
 	}
 	rhs := p.expr()
 	p.expect(";")
-	bin := &BinE{Node: Node{Pos: place.Info().Pos}, Op: op.Text, L: CloneExpr(place), R: rhs}
+	bin := &BinE{Node: Node{Pos: place.Info().Pos}, Op: op.Text, OpPos: op.Pos, L: CloneExpr(place), R: rhs}
 	switch pl := place.(type) {
 	case *VarE:
 		return &AssignS{Pos: pl.Pos, Name: pl.Name, Val: bin, Op: op.Text}

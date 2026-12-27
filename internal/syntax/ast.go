@@ -132,8 +132,11 @@ type (
 	}
 	BinE struct {
 		Node
-		Op   string
-		L, R Expr
+		Op string
+		// OpPos is where the operator stands (zero in code that the
+		// compiler makes).
+		OpPos diag.Pos
+		L, R  Expr
 		// RTCheck is set by the checker on a '/' or '%' in a checked or
 		// trusted fn whose divisor could not be proved nonzero: the C
 		// code tests it at run time (gradual verification).
@@ -906,6 +909,9 @@ type FnDecl struct {
 	Ensures      []Expr
 	Decreases    []Expr // a tuple of measures, compared lexicographically
 	Body         Expr   // nil for axioms and extern fns
+	// BodyPos and BodyEnd are where the first and the last token of the
+	// body start.
+	BodyPos, BodyEnd diag.Pos
 	// Extern marks 'extern fn': a C function with no body, called as
 	// CSym (the name as written when no '= "symbol"' is given; it is
 	// not renamed by qualified imports).

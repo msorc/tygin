@@ -78,6 +78,7 @@ this compiler has it. Files that exist are kept
 | `tygin test [FILE...] [-run PATTERN] [-v]` | Verify, then run each `test fn` of the files (or the package) in its own process; prints `ok`/`FAIL` per test and exits 1 if any failed ([Testing](tooling.md#testing)) |
 | `tygin bench FILE.tgn [-run PATTERN] [-time 1s]` | Verify, then time each `bench fn` of the file in its own process; prints name, iterations and ns/op ([Benchmarks](tooling.md#benchmarks)) |
 | `tygin audit FILE...` | Verify, then list what the program relies on beyond proofs: runtime checks, trusted code, axioms, C contracts ([Audit](tooling.md#audit)) |
+| `tygin mutate FILE...` | List small changes to the code that neither a contract nor a test notices ([What contracts leave open](tooling.md#what-contracts-leave-open)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
 | `tygin pkg get\|tidy\|verify` | Versioned packages: fetching tagged versions into the module cache, the lock file `tygin.lock` ([Packages](packages.md)) |
 

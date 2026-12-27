@@ -3533,6 +3533,22 @@ not something a user can act on. There is no percentage of verified
 functions: it would reward trivial ones and says nothing about how
 strong the contracts are.
 
+`tygin mutate` is about that. An agent that cannot prove what was asked can
+prove less, and the check is as green. No rule can tell that a contract is
+too weak, but a change to the body that it does not notice is a question
+that a reader can answer. A change is an edit of the source text, and
+the changed program is loaded and checked as a whole. An entry
+into the checker for one body would save the 50 ms that this takes (all other
+proofs come from the cache), and would have to know about generics, `derive`,
+`?` and copies of default methods. Tests count, because the answer to a
+line may be a test as well as a clause; what only a run-time check in a `checked fn`
+would find counts as noticed too, since the proof was lost. A changed body
+that is a constant or a parameter is tried first, and ends the search in
+that function: `None` for a search says more than ten lines about its loop. Changes that say the
+same as another (`x < 6` beside `x <= 5`) are not made. It fails nothing
+by default: some changes are as right as the code, and a gate would
+be met with clauses that repeat the body.
+
 `tygin check -json` prints JSON lines, not one document: a tool can show
 the first error while the rest is checked, and an output cut short still
 parses line by line; the summary comes last, so a missing one means the

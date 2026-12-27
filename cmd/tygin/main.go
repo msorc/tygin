@@ -39,6 +39,8 @@ usage:
                                    each in its own process
   tygin audit  [-deny KINDS] [-json] [-baseline FILE] FILE...  list by source line what
                                    the files rely on beyond proofs
+  tygin mutate [-run PATTERN] [-proofs] [-deny] [-json] [FILE...]  change the functions in
+                                   small ways and list what no contract or test notices
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
   tygin doc    [MODULE] [NAME]     std and package APIs: signatures, contracts, docs
@@ -83,6 +85,8 @@ func main() {
 			os.Exit(runFmt(os.Args[2:]))
 		case "audit":
 			os.Exit(runAudit(os.Args[2:], os.Stdout, os.Stderr)) // audit.go
+		case "mutate":
+			os.Exit(runMutate(os.Args[2:], os.Stdout, os.Stderr)) // mutate.go
 		case "init":
 			os.Exit(runInit(os.Args[2:], os.Stdout, os.Stderr)) // init.go
 		case "emit-derive":

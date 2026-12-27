@@ -490,6 +490,11 @@ See [Gradual verification](language/gradual.md).
   invariants and `assert`s dropped in an instance are not listed, only
   contracts and record invariants. A baseline compares the text of an
   entry, so renaming a variable in it makes it new.
+- `tygin mutate` ([Tooling](tooling.md#what-contracts-leave-open)) finds
+  what its small changes find: a list that is empty does not prove
+  that a contract says everything. A change that breaks only a loop
+  invariant counts as noticed, even if the `ensures` alone would allow it.
+  There is no baseline of lines you have accepted.
 
 ## Standard library
 

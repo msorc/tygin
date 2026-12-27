@@ -966,6 +966,76 @@ checked, for any type that has them. That a contract says what you meant
 is yours to judge, and so are the compiler and the solver (DESIGN.md,
 "Principles").
 
+## What contracts leave open
+
+A proof says that a body meets its contract, not that the contract says
+enough. This verifies, and the audit has no entries:
+
+```tygin
+pub fn withdraw(balance: int, amount: int) -> (r: int)
+  requires 0 <= amount && amount <= balance
+  ensures 0 <= r && r <= balance
+{
+  balance
+}
+```
+
+`tygin mutate FILE...` (without a file: of the package) changes the functions
+in small ways, one at a time, and lists the changes after which the program
+still verifies and its tests still pass. Here is the same function with the
+right body, `balance - amount`:
+
+```text
+$ tygin mutate src/account.tgn
+src/account.tgn:1:5: withdraw: nothing notices '0', 'balance' or 'amount' as the whole body
+3 of 4 changes to 1 function unnoticed
+```
+
+`ensures r == balance - amount` leaves none. For each line, make the contract
+say it, write a `test fn` that fails with the change, or decide that it does not
+matter: `lo + (hi - lo) / 3` is a slower binary search and a right one. So the
+list is a question and not an error, and the exit status is 0 unless
+you give `-deny`.
+
+What it changes:
+
+- the whole body, into `0`, `-1`, `false`, `true`, `None`, an empty text or a
+  parameter of the result's type. Where one of these passes, nothing else is
+  tried in that function: the contract hardly says a thing;
+- `<` and `<=`, `>` and `>=`, `==` and `!=`, `+` and `-`, `&&` and `||`;
+- an int literal, plus one; `true` and `false`;
+- an assignment, or a call made for its effect, left out.
+
+It leaves contracts, invariants, `assert`s and proofs alone, and tests, `main`,
+functions that only tests call, and `trusted fn`s, whose contracts nobody
+proves. In a `checked fn`, a change that needs one more test at run time is
+noticed. A change is also noticed when only a loop invariant fails, or
+the solver runs out of time. Generic functions are checked as the files given use them;
+those that nothing uses are named at the end.
+
+A function without an `ensures` gets one line, since every change says the
+same. A `pub` one is listed even if tests notice all changes: its callers
+can rely on nothing. A result type with an index, as `int(n)`, counts as
+an `ensures`.
+
+| Flag | |
+|---|---|
+| `-run PATTERN` | only functions whose name (`point.show` for a method) matches |
+| `-proofs` | contracts only: tests do not count, and are not run |
+| `-deny` | exit 1 if there is anything in the list |
+| `-json` | an object with `entries` (`kind`: `change` or `no-ensures`, `file`, `line`, `col`, `function`, and for a change `what`: `line`, `statement` or `body`, `old`, `new`) and the counts |
+| `-j N` | N changes at once |
+
+The tests are those of the files you name, so name the test file too: `tygin
+mutate src/account.tgn src/account_test.tgn`. They run with the changed code, many
+at once, each for at most ten times as long as it takes without a change (and at least two
+seconds). A test that writes to a fixed path or port can disturb itself, and
+then seems to notice everything: let it take a free port and a path of its own, or use `-proofs`.
+
+A change takes about 50 ms where proofs decide, and a C build more where only
+tests can. `std/json` (437 changes) takes 15 seconds on 32 cores,
+`apps/stockroom` with its tests 46.
+
 ## Proof stability
 
 A proof that goes through only by the luck of the solver's search may

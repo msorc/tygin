@@ -372,7 +372,7 @@ func (c *cloner) expr(e Expr) Expr {
 		}
 		return &VarE{Node: node(e.Node), Name: e.Name}
 	case *BinE:
-		return &BinE{Node: node(e.Node), Op: e.Op, L: c.expr(e.L), R: c.expr(e.R), Known: e.Known}
+		return &BinE{Node: node(e.Node), Op: e.Op, OpPos: e.OpPos, L: c.expr(e.L), R: c.expr(e.R), Known: e.Known}
 	case *UnE:
 		return &UnE{Node: node(e.Node), Op: e.Op, X: c.expr(e.X)}
 	case *CallE:

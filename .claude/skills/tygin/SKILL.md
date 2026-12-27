@@ -36,6 +36,8 @@ with the checker: its notes usually name the fix.
 5. `tygin run prog.tgn < input.txt`; `tygin run prog.tgn -- a b` passes
    arguments. `tygin fmt prog.tgn` formats in place.
 6. `tygin audit prog.tgn` lists what the program relies on beyond proofs.
+7. `tygin mutate prog.tgn` (with the test files, if there are any) makes small
+   changes to the code and lists those that no contract or test notices.
 
 Done means:
 
@@ -44,6 +46,8 @@ Done means:
   nothing. Do not weaken a contract, or add a `requires` the task does not
   allow, to make an error go away.
 - `tygin check`, `tygin test` and `tygin fmt -check` pass.
+- `tygin mutate` was run on what you wrote. For each line it prints, say it in
+  the `ensures`, write a test, or tell the user that the contract leaves it open.
 - `tygin audit` is clean, or the final report says what it lists and why.
 - **Never silence errors with `overflow off`**: bound the arithmetic, or let a
   `checked fn` test it.

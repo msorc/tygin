@@ -13,6 +13,7 @@ or clang).
 | `tygin test [FILE...] [-run RE] [-v] [-json]` | verify, then run each `test fn` in its own process |
 | `tygin bench FILE [-run RE] [-time 1s]` | time each `bench fn` |
 | `tygin audit FILE...` | what the program relies on beyond proofs |
+| `tygin mutate [-run RE] [-proofs] [-json] [FILE...]` | small changes to the code that no contract or test notices |
 | `tygin fmt [-check] FILE...` | format in place; `-check` lists files that would change |
 | `tygin emit-c FILE` | the generated C |
 | `tygin emit-derive FILE` | the impls that `derive Json` lines stand for |
@@ -89,3 +90,20 @@ bench fn halves() {
 `-deny runtime,trusted` exits 1 on those kinds; `-baseline FILE` (an earlier
 `-json` output) on new entries. Run it when you are done and tell the user what
 is left.
+
+## What contracts leave open: tygin mutate
+
+`check` is green for a contract that says too little. `tygin mutate f.tgn f_test.tgn`
+lists changes that still verify and pass the tests:
+
+```text
+f.tgn:1:5: withdraw: nothing notices '0', 'balance' or 'amount' as the whole body
+f.tgn:20:9: search: nothing notices 'if v != key {' for 'if v == key {'
+f.tgn:31:5: total: pub, but has no 'ensures', and nothing notices that 's += x;' is left out
+```
+
+Answer each with a stronger `ensures` (`r == balance - amount`; `r == -1 ==>
+(forall k :: 0 <= k && k < n ==> a[k] != key)`), else with a `test fn`, else tell the user. A change that is as right as
+the code (another way to split the range) needs nothing. `-run RE` tries one
+function again; `-proofs` ignores tests. Tests that use a fixed port or
+path disturb each other here.

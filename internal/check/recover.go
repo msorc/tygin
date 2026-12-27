@@ -67,6 +67,9 @@ func (fs *fstate) report(e *diag.Error) bool {
 			n++
 		}
 	}
+	if fs.c.info != nil && fs.c.info.first {
+		panic(tooMany{}) // mutation.go: the first one settles it
+	}
 	if n >= MaxErrors {
 		e.Note("stopped checking '%s' after %d errors", fs.sig.Decl.Name, MaxErrors)
 		panic(tooMany{})

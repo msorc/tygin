@@ -49,8 +49,7 @@ type AuditEntry struct {
 func CheckAudit(prog *syntax.Program, solver *static.Solver, std func(file string) bool) (errs, warns []*diag.Error, entries []AuditEntry) {
 	info := &Info{at: map[diag.Pos][]*Entry{}}
 	info.audit = func(c *checker, declared []*syntax.FnDecl) {
-		a := &auditor{c: c, std: std, fns: map[string]*syntax.FnDecl{}, reached: map[*syntax.FnDecl]bool{}, compiled: map[diag.Pos]bool{},
-			clauses: map[diag.Pos]string{}, seen: map[AuditEntry]bool{}}
+		a := newAuditor(c, std)
 		a.run(declared)
 		entries = a.out
 	}
@@ -72,6 +71,11 @@ type auditor struct {
 	clauses map[diag.Pos]string
 	seen    map[AuditEntry]bool // without their notes
 	out     []AuditEntry
+}
+
+func newAuditor(c *checker, std func(string) bool) *auditor {
+	return &auditor{c: c, std: std, fns: map[string]*syntax.FnDecl{}, reached: map[*syntax.FnDecl]bool{}, compiled: map[diag.Pos]bool{},
+		clauses: map[diag.Pos]string{}, seen: map[AuditEntry]bool{}}
 }
 
 func (a *auditor) add(e AuditEntry) {

@@ -31,6 +31,8 @@ type Info struct {
 	// audit, when set, is called once the bodies have been checked
 	// without errors, with the declarations before instances (audit.go).
 	audit func(c *checker, declared []*syntax.FnDecl)
+	// first ends the check of a declaration at its first error.
+	first bool
 }
 
 // Entry describes a local at one position.
