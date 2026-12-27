@@ -2068,6 +2068,11 @@ plain `fn` called by the task of each connection, and an `own fn` whose state
 one task owns. Connections go to that task through a channel, as records,
 since an endpoint to answer on cannot be sent; another task then writes the
 response. It costs a spawn for each request, which leaves about a third of the throughput.
+The client's `http_session` keeps one connection and not a pool, since a pool
+for several tasks would be a task of its own that hands connections over
+channels, which cannot carry a `conn`. It tests a kept connection for
+something to read before it uses it: that is its end, or bytes that would be
+taken for the next answer. A `POST` is never sent twice by itself.
 `write_text_within` and `connect_tcp_within` are built-ins because no library
 could bound those waits: a client that never reads would hold its task, and
 a shutdown, for ever.

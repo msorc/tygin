@@ -57,7 +57,10 @@ fn main() {
 ## A client
 
 `http_get(url)`, or `http_send(http_request_new("POST",
-url).http_with_json(v), http_client_new())`. `url_resolve(base, u)`
+url).http_with_json(v), http_client_new())`. For several requests to one server:
+`let s = http_session_new(http_client_new()); defer free(s);`, then
+`http_session_send(s, r)?` for each, which keeps the connection open (one session
+per task). `url_resolve(base, u)`
 (`std/url`) resolves a relative link or a redirect.
 
 ## A whole service

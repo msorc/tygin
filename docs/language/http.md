@@ -224,7 +224,49 @@ it), `redirects` (10), `limits` (a body of 10 MiB) and `ca` (a PEM file to
 trust instead of the system's store). Redirects are followed as browsers do:
 303, and 301 or 302 after a POST, go on as a GET; 307 and 308 send the
 request again. `Authorization` and `Cookie` stay behind when a redirect leads
-to another scheme, host or port. Each request has a connection of its own.
+to another scheme, host or port.
+
+### Several requests to one server
+
+`http_get` and `http_send` open a connection for each request. A session
+keeps it for the next one, which saves the connection and the TLS handshake:
+
+```tygin
+import "std/http"
+import "std/http_client"
+
+// The statuses of two pages.
+fn both(base: &text) -> result[(int, int), http_failure] {
+  let s = http_session_new(http_client_new());
+  defer free(s);
+  let a = http_session_send(s, http_request_new("GET", f"{base}/orders/1"))?;
+  defer free(a);
+  let b = http_session_send(s, http_request_new("GET", f"{base}/orders/2"))?;
+  defer free(b);
+  Ok((a.status, b.status))
+}
+
+fn main() {
+  match both("ftp://example.org") {
+    Ok(p) => println(f"{p.0} {p.1}"),
+    Err(e) => {
+      let why = http_failure_text(e);
+      println(why);  // not an http or https URL
+      free(why);
+    }
+  }
+}
+```
+
+- The session holds one connection, to one scheme, host and port. A request to
+  another server closes it and opens the next.
+- If the server has closed it in the meantime, the session connects again.
+- A server may close the connection at the moment a request goes out. A GET, HEAD, PUT,
+  DELETE or OPTIONS is then sent again, once. A POST is not: the server may
+  have carried it out, so you get the `Err` and decide.
+- `r.close = true` ends the connection after that request.
+- A session is for one task. Give each task its own, or send the requests to
+  a task that owns it.
 
 ## Without a network
 

@@ -654,8 +654,8 @@ See [Collections](language/collections.md),
 - **HTTP** (`std/http`, `std/http_server`, `std/http_client`;
   [HTTP](language/http.md)): HTTP/1.1 only, no HTTP/2, WebSocket,
   compression, multipart forms, cookies or range requests. That the parser
-  follows RFC 9112 is tested, not proved. The client opens a connection for
-  each request and knows no proxies. Request bodies are read whole before
+  follows RFC 9112 is tested, not proved. The client knows no proxies, and
+  a session keeps one connection, for one task (no pool for several tasks). Request bodies are read whole before
   the handler runs. A handler does not learn the address of the client
   (there is no built-in for it), and a failed run-time check or an `abort`
   in one stops the program. State lives in one task, so its handler runs for

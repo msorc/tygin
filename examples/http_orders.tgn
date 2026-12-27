@@ -174,20 +174,23 @@ fn arg_port() -> (p: int)
 fn demo(port: int) {
   let at = f"http://127.0.0.1:{port}/orders";
   defer free(at);
-  ask("POST", f"{at}", "{\"item\": \"pen\", \"count\": 3}");
-  ask("POST", f"{at}", "{\"item\": \"ink\", \"count\": 0}");
-  ask("POST", f"{at}", "{\"item\": ");
-  ask("GET", f"{at}/1", "");
-  ask("GET", f"{at}/2", "");
-  ask("PUT", f"{at}/1", "");
-  ask("DELETE", f"{at}/1", "");
-  ask("GET", f"{at}", "");
+  let c = http_session_new(http_client_new());
+  ask(c, "POST", f"{at}", "{\"item\": \"pen\", \"count\": 3}");
+  ask(c, "POST", f"{at}", "{\"item\": \"ink\", \"count\": 0}");
+  ask(c, "POST", f"{at}", "{\"item\": ");
+  ask(c, "GET", f"{at}/1", "");
+  ask(c, "GET", f"{at}/2", "");
+  ask(c, "PUT", f"{at}/1", "");
+  ask(c, "DELETE", f"{at}/1", "");
+  ask(c, "GET", f"{at}", "");
+  free(c);
 }
 
-fn ask(method: str, url: text, body: str) {
+// Sends one request over the connection that the session keeps.
+fn ask(c: &http_session, method: str, url: text, body: str) {
   let r = http_request_new(method, url)
     .http_with_body("application/json", text_of(body));
-  match http_send(r, http_client_new()) {
+  match http_session_send(c, r) {
     Ok(a) => {
       println(f"{method} {a.status} {a.body}");
       free(a);

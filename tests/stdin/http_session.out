@@ -1,0 +1,11 @@
+GET /a: connection 1, request 1
+POST /b: connection 1, request 2
+GET /last: connection 1, request 3
+GET /bye: connection 2, request 1
+POST /c: connection 3, request 1
+GET /drop: connection 4, request 1
+POST /d: connection 4, request 2
+POST /never: bad answer: the connection ended
+GET /e: connection 5, request 1
+GET /never: bad answer: the connection ended
+GET /stop: connection 7, request 1

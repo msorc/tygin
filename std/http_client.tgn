@@ -15,10 +15,18 @@
 // look-up of the host name excepted, which the system bounds.
 //
 // For https the certificate is verified against the trust store of the
-// system, or a file of your own (o.ca). Connections are not kept for the
-// next request.
+// system, or a file of your own (o.ca).
+//
+// Several requests to one server are faster over one connection. A session
+// keeps it open from one to the next, and connects again when it must:
+//
+//   let s = http_session_new(http_client_new());
+//   let a = http_session_send(s, http_request_new("GET", f"{base}/orders/1"))?;
+//   let b = http_session_send(s, http_request_new("GET", f"{base}/orders/2"))?;
+//   free(s);
 import "std/http"
 import "std/http_wire"
+import "std/text"
 import "std/url"
 
 // The options of a client. The times are in milliseconds.
@@ -40,6 +48,58 @@ pub extern struct http_client {
 // of up to 10 MiB. Change a field of a var.
 pub fn http_client_new() -> http_client =
   http_client { connect_ms: 10000, total_ms: 30000, redirects: 10, limits: http_limits { line: 8192, head: 65536, count: 200, body: 10485760 }, ca: "" }
+
+// Requests that share a connection. A session is for one task: give each
+// task its own.
+pub type http_session {
+  options: http_client,
+  once: bool,  // for one request: nothing is kept
+  kept: arr(option[http_kept], 1),
+}
+
+// A connection that waits for the next request to its server,
+// "https://example.org:443".
+type http_kept {
+  server: text,
+  wire: http_wire,
+}
+
+impl http_session {
+  // http_session_new has no connection yet; free the session to close it.
+  pub fn http_session_new(o: http_client) -> http_session = session(o, false)
+
+  fn session(o: http_client, once: bool) -> http_session {
+    let none: option[http_kept] = None;
+    http_session { options: o, once: once, kept: arr_push(arr_empty[T = option[http_kept]](1), none) }
+  }
+}
+
+impl http_kept {
+  // The connection to this server, if there is one and it is still good.
+  // The session has none after this.
+  fn take_kept(s: &http_session, server: &text(n)) -> option[http_wire] =
+    match replace(s.kept, 0, None) {
+      None => None,
+      Some(k) => {
+        let http_kept { server: its, wire } = k;
+        let same = text_eq(its, server);
+        free(its);
+        if same && !http_wire_waiting(wire, 0) {
+          Some(wire)
+        } else {
+          // Another server's, or closed by this one: an idle connection has
+          // nothing to read but its end. Bytes that nobody asked for would
+          // be taken for the next answer.
+          free(wire);
+          None
+        }
+      }
+    }
+
+  fn keep(s: &http_session, server: text, w: http_wire) {
+    free(replace(s.kept, 0, Some(http_kept { server: server, wire: w })));
+  }
+}
 
 // Why there is no response.
 pub enum http_failure {
@@ -80,23 +140,40 @@ pub fn http_get(target: text) -> result[http_response, http_failure] =
 // as a GET without them for 303, and for a POST with 301 and 302 as
 // browsers do. Where one leads to another scheme, host or port, the
 // Authorization and Cookie headers stay behind.
-pub fn http_send(r: http_request, o: http_client) -> result[http_response, http_failure] =
-  send_all(r, None, o)
+pub fn http_send(r: http_request, o: http_client) -> result[http_response, http_failure] {
+  let s = session(o, true);
+  defer free(s);
+  send_all(s, r, None)
+}
+
+// http_session_send is http_send over the connection that the session kept,
+// if that is to the same scheme, host and port; else over a new one, which it
+// keeps unless the server says that it closes it.
+//
+// A server may close a kept connection just as the request goes out. Then a
+// GET, HEAD, PUT, DELETE or OPTIONS is sent again, once, over a new one. A POST
+// is not, as it may have been carried out: it is an HttpBadAnswer or HttpNotSent.
+pub fn http_session_send(s: &http_session, r: http_request) -> result[http_response, http_failure] =
+  send_all(s, r, None)
 
 // http_send_stream sends a body in pieces (chunks), for what is too large to
 // hold: next is called until it gives None. Such a body cannot be sent
 // twice, so a 307 or 308 is given as it is.
-pub fn http_send_stream(r: http_request, next: own fn() -> option[text], o: http_client) -> result[http_response, http_failure] =
-  send_all(r, Some(next), o)
+pub fn http_send_stream(r: http_request, next: own fn() -> option[text], o: http_client) -> result[http_response, http_failure] {
+  let s = session(o, true);
+  defer free(s);
+  send_all(s, r, Some(next))
+}
 
-fn send_all(r: http_request, next: option[own fn() -> option[text]], o: http_client) -> result[http_response, http_failure] {
+fn send_all(s: &http_session, r: http_request, next: option[own fn() -> option[text]]) -> result[http_response, http_failure] {
+  let o = s.options;
   var r = r;
   var next = next;
   let until = http_deadline(not_negative(o.total_ms));
   var hops = 0;
   var out: option[result[http_response, http_failure]] = None;
   while out == None {
-    match exchange(r, next, o, until) {
+    match exchange(s, r, next, until) {
       Err(e) => {
         free(out);
         out = Some(Err[T = http_response, E = http_failure](e));
@@ -142,27 +219,99 @@ fn left(until: int, ms: int) -> (r: int)
   if k < ms { k } else { not_negative(ms) }
 }
 
-// One request and its answer, over a connection of their own.
-fn exchange(r: &http_request, next: &option[own fn() -> option[text]], o: http_client, until: int) -> result[http_response, http_failure] =
+// One request and its answer.
+fn exchange(s: &http_session, r: &http_request, next: &option[own fn() -> option[text]], until: int) -> result[http_response, http_failure] =
   if r.refused {
     if no_path(r) { Err(HttpNoUrl) } else { Err(HttpRefused) }
   } else {
-    let c = connect(r.target, o, until)?;
-    r.close = true;
-    let sent = http_write_request(c, r, next, left(until, o.total_ms));
-    // A server may answer and close before it has read everything, as with
-    // a 413: the answer counts.
-    let (c, a) = http_read_response(c, o.limits, until, is_head(r));
-    free(c);
-    match a {
-      Ok(a) => Ok(a),
-      Err(f) => if f == HttpSlow || left(until, 1) == 0 {
-        Err(HttpTimeout)
-      } else if !sent && (f == HttpQuiet || f == HttpCut) {
-        Err(HttpNotSent)
+    let server = server_of(r.target);
+    defer free(server);
+    r.close = r.close || s.once;
+    match take_kept(s, server) {
+      None => over_new(s, server, r, next, until),
+      Some(w) => match over(s, server, w, r, next, until) {
+        Ok(a) => Ok(a),
+        Err(e) => if e.quiet && next == None && repeatable(r) {
+          free(e);
+          over_new(s, server, r, next, until)
+        } else {
+          Err(why_of(e))
+        },
+      }
+    }
+  }
+
+fn over_new(s: &http_session, server: &text(n), r: &http_request, next: &option[own fn() -> option[text]], until: int) -> result[http_response, http_failure] {
+  let w = connect(r.target, s.options, until)?;
+  match over(s, server, w, r, next, until) {
+    Ok(a) => Ok(a),
+    Err(e) => Err(why_of(e)),
+  }
+}
+
+// quiet: the server closed the connection and sent nothing. (HttpQuiet alone
+// may also be a time that passed.)
+type no_answer {
+  why: http_failure,
+  quiet: bool,
+}
+
+impl no_answer {
+  fn no_answer_new(why: http_failure, quiet: bool) -> no_answer =
+    no_answer { why: why, quiet: quiet }
+
+  fn why_of(e: no_answer) -> http_failure {
+    let no_answer { why, quiet: _ } = e;
+    why
+  }
+}
+
+// The exchange over w, which is kept or closed.
+fn over(s: &http_session, server: &text(n), w: http_wire, r: &http_request, next: &option[own fn() -> option[text]], until: int) -> result[http_response, no_answer] {
+  let sent = http_write_request(w, r, next, left(until, s.options.total_ms));
+  // A server may answer and close before it has read everything, as with
+  // a 413: the answer counts.
+  let (w, a) = http_read_response(w, s.options.limits, until, is_head(r));
+  match a {
+    Ok(a) => {
+      if sent && !a.close && !r.close {
+        keep(s, text_copy(server), w);
       } else {
-        Err(HttpBadAnswer(f))
-      },
+        free(w);
+      }
+      Ok(a)
+    }
+    Err(f) => {
+      free(w);
+      let late = f == HttpSlow || left(until, 1) == 0;
+      let quiet = f == HttpQuiet && !late;
+      let why = if late {
+        HttpTimeout
+      } else if !sent && (f == HttpQuiet || f == HttpCut) {
+        HttpNotSent
+      } else {
+        HttpBadAnswer(f)
+      };
+      Err(no_answer_new(why, quiet))
+    }
+  }
+}
+
+// Does sending it twice do the same as once (RFC 9110, 9.2.2)?
+fn repeatable(r: &http_request) -> bool =
+  text_eq(r.method, "GET") || is_head(r) || text_eq(r.method, "PUT")
+    || text_eq(r.method, "DELETE") || text_eq(r.method, "OPTIONS")
+
+// "https://example.org:443", or "" for what is no URL.
+fn server_of(target: &text(n)) -> text =
+  match url_parse(target) {
+    Err(_) => text_of(""),
+    Ok(u) => {
+      let host = text_lower_ascii(u.host);
+      let r = f"{u.scheme}://{host}:{port_of(u)}";
+      free(host);
+      free(u);
+      r
     }
   }
 

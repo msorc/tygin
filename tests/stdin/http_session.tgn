@@ -1,0 +1,104 @@
+// http_session keeps a connection open between requests. The server here says
+// in each answer which connection it came over and which request on it that
+// was, and ends connections in the ways that servers do.
+import "std/http"
+import "std/http_client"
+import "std/http_wire"
+
+// Answers on the connection number k until it ends. The result: did "/stop"
+// come, and has there been a "/drop"?
+fn converse(c: conn, k: int, dropped: bool) -> (bool, bool) {
+  var w = http_wire_conn(c);
+  var n: u32 = 0;
+  var stop = false;
+  var dropped = dropped;
+  var more = true;
+  while more {
+    more = false;
+    let (w2, r) = http_read_request(w, http_limits_new(), http_deadline(5000), 1000);
+    w = w2;
+    match r {
+      Err(f) => free(f),
+      Ok(r) => {
+        n = wrap_u32(n + 1);
+        let drop = text_eq(r.path, "/drop") && !dropped
+          || text_eq(r.path, "/never");
+        if drop {
+          dropped = true;  // closes without an answer
+        } else {
+          let a = http_text(200, f"{r.method} {r.path}: connection {k}, request {n}");
+          a.close = text_eq(r.path, "/last");
+          let sent = http_write_response(w, a, false, false, -1, 1000);
+          free(a);
+          stop = text_eq(r.path, "/stop");
+          // After "/bye" the server closes too, but does not say so.
+          more = sent && !stop && !text_eq(r.path, "/last")
+            && !text_eq(r.path, "/bye");
+        }
+        free(r);
+      }
+    }
+  }
+  free(w);
+  (stop, dropped)
+}
+
+fn server(l: listener) {
+  var stop = false;
+  var dropped = false;
+  for k in 1..100 {
+    if !stop {
+      match accept(l) {
+        AcceptFailed(code) => {
+          println(code);
+          stop = true;
+        }
+        Accepted(c) => {
+          let (s, d) = converse(c, k, dropped);
+          stop = s;
+          dropped = d;
+        }
+      }
+    }
+  }
+  close_listener(l);
+}
+
+fn ask(s: &http_session, port: int, method: str, path: str) {
+  match http_session_send(s, http_request_new(method, f"http://127.0.0.1:{port}{path}")) {
+    Ok(a) => {
+      println(a.body);
+      free(a);
+    }
+    Err(e) => {
+      let why = http_failure_text(e);
+      println(f"{method} {path}: {why}");
+      free(why);
+    }
+  }
+}
+
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      let port = local_port(l);
+      let t = spawn server(l);
+      let s = http_session_new(http_client_new());
+      ask(s, port, "GET", "/a");
+      ask(s, port, "POST", "/b");
+      ask(s, port, "GET", "/last");  // the server says that it closes
+      ask(s, port, "GET", "/bye");   // on a new one, which it closes silently
+      sleep_ms(50);
+      ask(s, port, "POST", "/c");    // seen before it was sent: a new one
+      ask(s, port, "GET", "/drop");  // closed instead of an answer: sent again
+      ask(s, port, "POST", "/d");
+      ask(s, port, "POST", "/never");  // never sent twice
+      ask(s, port, "GET", "/e");
+      ask(s, port, "GET", "/never");  // sent again once, and no more
+      ask(s, port, "GET", "/stop");
+      free(s);
+      join(t);
+    }
+  }
+}
