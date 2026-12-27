@@ -53,7 +53,7 @@ func CheckAudit(prog *syntax.Program, solver *static.Solver, std func(file strin
 		a.run(declared)
 		entries = a.out
 	}
-	errs, warns = diag.Split(checkProgram(prog, solver, info))
+	errs, warns = diag.Split(checkProgram(prog, solver, info, Options{}))
 	return errs, warns, entries
 }
 
@@ -294,7 +294,7 @@ func (a *auditor) runtime(d *syntax.FnDecl) {
 			if x.RTConv {
 				add(x.Pos, "range of "+auditText(x))
 			}
-			for _, rc := range x.ReqChecks {
+			for _, rc := range x.ReqChecks { // none is Proved: an audit is not a hardened build
 				msg := strings.Replace(rc.Msg, " does not hold:", ":", 1)
 				add(rc.Pos, strings.ReplaceAll(msg, "'"+x.Name+"'", "'"+bareMethod(x.Name)+"'"))
 			}

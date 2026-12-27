@@ -137,7 +137,7 @@ func (fs *fstate) records() bool { return fs.c.info != nil && fs.sig.Decl.Derive
 func CheckWithInfo(prog *syntax.Program, solver *static.Solver) ([]*diag.Error, *Info) {
 	info := &Info{at: map[diag.Pos][]*Entry{}}
 	var errs []*diag.Error
-	errs, info.Warnings = diag.Split(checkProgram(prog, solver, info))
+	errs, info.Warnings = diag.Split(checkProgram(prog, solver, info, Options{}))
 	return errs, info
 }
 

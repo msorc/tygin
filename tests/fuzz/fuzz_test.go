@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -39,6 +41,55 @@ func TestFixedSeeds(t *testing.T) {
 	}
 	if s.claims == 0 {
 		t.Errorf("no state was observed\n%s", out.String())
+	}
+}
+
+// TestHardenedOracle builds a program whose proof rests on a false
+// contract, as a hole in the checker would make one: the index is past
+// the view but inside the array, so only the hardened build sees it.
+func TestHardenedOracle(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the driver is for Unix")
+	}
+	for _, tool := range []string{"z3", "cc"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs ", tool)
+		}
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "tygin")
+	if out, err := exec.Command("go", "build", "-o", bin, "github.com/msorc/tygin/cmd/tygin").CombinedOutput(); err != nil {
+		t.Fatalf("building tygin: %v\n%s", err, out)
+	}
+	file := filepath.Join(dir, "lie.tgn")
+	src := `extern fn lie(x: int) -> (r: int)
+  requires x >= 0
+  ensures r == 0
+  = "labs"
+
+fn at(a: &arr(int, n), i: int) -> int
+  requires 0 <= i && i < n
+{
+  a[i]
+}
+
+fn main() {
+  let a = arr_new(8, 1);
+  println(at(a[0..2], lie(5)));
+  free(a);
+}
+`
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	te := &tester{tygin: bin, dir: dir, limit: 5 * time.Minute}
+	_, stderr, code, bad := te.build(file, filepath.Join(dir, "plain"))
+	if bad != nil || code != 0 {
+		t.Errorf("the plain build: exit %d, %v\n%s", code, bad, stderr)
+	}
+	_, stderr, code, bad = te.build(file, filepath.Join(dir, "hard"), "--hardened")
+	if bad != nil || !provedTestFailed(stderr, code) {
+		t.Errorf("the hardened build does not stop at the index: exit %d, %v\n%s", code, bad, stderr)
 	}
 }
 

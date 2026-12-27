@@ -27,6 +27,7 @@ go build -o tygin ./cmd/tygin
 ./tygin check FILE.tgn        # verify (-j N parallel; -stability N: brittle/slow proofs)
 ./tygin run FILE.tgn [-- ARGS]  # cc -O2 and run; -g: #line directives, cc -g -O0
 ./tygin emit-c FILE.tgn       # inspect generated C
+                              # --hardened (build, run, test, bench, emit-c): also test proved bounds at run time
 ./tygin fmt [-check] FILE...
 ./tygin test|bench FILE.tgn [-run RE] [-v]
 ./tygin emit-derive FILE.tgn  # the impls that `derive` items stand for
@@ -35,6 +36,7 @@ go build -o tygin ./cmd/tygin
 ./tygin doc [MODULE] [NAME]   # std and package APIs (-search WORDS)
 ./tygin init [DIR] | lsp | pkg get|tidy|verify | version
 tests/run.sh                  # the main suite: must stay at 0 failures (SHARD=1/4: one of four parts)
+HARDENED=1 tests/run.sh       # its programs that run, built with --hardened; after cgen/gradual changes
 go test ./...                 # Go tests (skip without z3); also go test -race ./...
 go vet ./...
 tests/stress/run.sh [RUNS]    # TSan/ASan runtime stress; run after cgen/runtime.go changes
@@ -50,7 +52,7 @@ make site                     # web site from docs/, DESIGN.md, ROADMAP.md into 
 `fmt`-clean, and pass `tygin test`/`bench` if they have test/bench fns
 (`// args:` header gives arguments); `tests/fail/*.tgn` fail with their
 first line `// expect: <substring>`; `tests/warn/` (overflow warnings);
-`tests/test/X.tgn` (→ `X.out`, `X.code`); `tests/stdin/X.tgn` (`X.in` →
+`tests/test/X.tgn` (→ `X.out`, `X.code`); `tests/stdin/X.tgn` (some also with `--hardened`; `X.in` →
 `X.out`, `X.code`, `X.err`; `X.darwin.out` replaces `X.out` on macOS, `X.windows.out` on Windows); `tests/pkg/X/` projects; and every
 ```` ```tygin ```` block containing `fn main` in README.md, `docs/` and
 the skill (use fragments without `fn main` for snippets).

@@ -141,6 +141,9 @@ type (
 		// trusted fn whose divisor could not be proved nonzero: the C
 		// code tests it at run time (gradual verification).
 		RTCheck bool
+		// RTProved is set by the checker with --hardened on a '/' or '%'
+		// whose divisor it did prove nonzero: tested all the same.
+		RTProved bool
 		// RTOverflow is set by the checker on a runtime '+', '-', '*',
 		// '<<', '/' or '%' (of ints, u64 or i128 values) in a checked or
 		// trusted fn whose result could not be proved in range: the C
@@ -204,6 +207,8 @@ type (
 		// checked or trusted fn whose index could not be proved in
 		// bounds: the C code tests it at run time.
 		RTCheck bool
+		// RTProved: as BinE.RTProved, for the index of a replace.
+		RTProved bool
 		// RTConv is set by the checker on a conversion to_u8(x), ...,
 		// to_u64(x) or to_int(x) in a checked or trusted fn whose
 		// argument could not be proved to fit: the C code tests it.
@@ -250,6 +255,8 @@ type (
 		// trusted fn that could not be proved in bounds: the C code
 		// tests it at run time (gradual verification).
 		RTCheck bool
+		// RTProved: as BinE.RTProved, for this index.
+		RTProved bool
 	}
 	// UpdE is the static array update a[i := v]: the contents of a with
 	// element i replaced by v. It is erased (specifications and lemma
@@ -269,6 +276,8 @@ type (
 		// RTCheck is set by the checker on a view whose bounds a checked or
 		// trusted fn tests at run time.
 		RTCheck bool
+		// RTProved: as BinE.RTProved, for these bounds.
+		RTProved bool
 	}
 	IfE struct {
 		Node
@@ -332,6 +341,8 @@ type (
 		// trusted fn whose missing arms could not be proved unreachable:
 		// the C switch stops the program in its default case.
 		RTCheck bool
+		// RTProved: as BinE.RTProved, for missing arms.
+		RTProved bool
 		// Try is set for a match the checker made from 'e?' (try.go).
 		Try *TryInfo
 	}
@@ -456,8 +467,9 @@ type (
 	AssignIdxS struct {
 		Pos           diag.Pos
 		Arr, Idx, Val Expr
-		// RTCheck: as IndexE.RTCheck, for a write a[i] = v.
-		RTCheck bool
+		// RTCheck, RTProved: as in IndexE, for a write a[i] = v.
+		RTCheck  bool
+		RTProved bool
 		// Op is "+" for 'a[i] += v' (Val is then 'a[i] + v'); else "".
 		Op string
 	}
@@ -1192,6 +1204,8 @@ type ReqCheck struct {
 	Cond *CheckTerm
 	Pos  diag.Pos
 	Msg  string // what failed, for the runtime message
+	// Proved: as BinE.RTProved, the checker did prove it (--hardened).
+	Proved bool
 }
 
 // CheckTerm is a condition over a call's arguments that the C code

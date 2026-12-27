@@ -55,6 +55,24 @@ func (fs *fstate) proveCheck(goal static.Term, pos diag.Pos, msg string, flag *b
 	return true
 }
 
+// proveGuard is proveCheck for a goal that keeps the C code within its
+// memory: an index, a view, a divisor, the arms of a match. With
+// --hardened the C code tests such a goal although it is proved (*proved),
+// in every fn: that catches a hole in the checker or a false contract
+// taken on trust. The proof is required all the same, and nothing else in
+// the checker may depend on *proved.
+func (fs *fstate) proveGuard(goal static.Term, pos diag.Pos, msg string, flag, proved *bool, notes ...string) bool {
+	if fs.hardens() {
+		*proved = true
+	}
+	return fs.proveCheck(goal, pos, msg, flag, notes...)
+}
+
+// hardens tells whether the code being checked runs in a hardened build.
+func (fs *fstate) hardens() bool {
+	return fs.c.hardened && !fs.ghost && fs.erased == 0
+}
+
 // proveOverflow proves that a runtime operation does not overflow (the
 // caller has decided overflow is an error at pos). In a checked or
 // trusted fn a failed proof marks the operation instead (*flag): the C

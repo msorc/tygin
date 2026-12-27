@@ -119,7 +119,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	}
 	_, gone := fs.consumed[root]
 	i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
-	fs.boundsCheck(e.Args[1].Info().Pos, arr, i, a, &e.RTCheck)
+	fs.boundsCheck(e.Args[1].Info().Pos, arr, i, a, &e.RTCheck, &e.RTProved)
 	fs.inRegion(own, i, e.Args[1].Info().Pos)
 	vt := fs.inferExpect(e.Args[2], fs.wantElem(a.Elem))
 	if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2], e.Args[2].Info().Pos, "the value") {

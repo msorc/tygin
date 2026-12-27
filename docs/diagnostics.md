@@ -374,6 +374,7 @@ error: 'buf' would leak if this '?' returns early
 | `a 'checked' line must come at the top of the file` | Move the line up to the imports, or write `checked fn` on one line |
 | `this file already has a 'checked' line` | Keep one |
 | `tygin: runtime check failed at prog.tgn:7:15: index 3 is out of bounds for length 3` (or `this '+' overflows int64`, `precondition of 'f' does not hold: i < n (i = 5, n = 3)`, `to_u8(...): 300 does not fit in u8`, `value 256 does not fit in u8`, ...; at run time, status 4) | A `checked fn` reached a check it could not prove; prove it, or test with `if` |
+| `tygin: the checker had proved this. Either a contract taken on trust is false ...` (after the line above, in a [hardened build](tooling.md#hardened-builds)) | Look at the contracts that `tygin audit` lists, those of `extern fn`s first; if they are true, the checker has a bug: report it with the program |
 
 A `trusted fn`'s callers still prove its `requires`, so `precondition of
 'get' may not hold` can point into trusted code too.

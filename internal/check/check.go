@@ -18,6 +18,7 @@ import (
 type checker struct {
 	// overflowFiles: each file's 'overflow' header line (read-only).
 	overflowFiles map[string]string
+	hardened      bool // Options.Hardened
 	solver        *static.Solver
 	sigs          map[string]*Sig
 	recs          *table[*RecDef]  // records, including instances of generic ones
@@ -184,15 +185,28 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 // hold, vacuous.go). Warnings do not make a
 // program wrong.
 func CheckWarn(prog *syntax.Program, solver *static.Solver) (errs, warns []*diag.Error) {
-	return diag.Split(checkProgram(prog, solver, nil))
+	return CheckWith(prog, solver, Options{})
 }
 
-func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*diag.Error {
+// Options change how a program is checked.
+type Options struct {
+	// Hardened (the --hardened flag) marks what guards memory for a test
+	// at run time although it is proved (gradual.go: proveGuard). It
+	// changes the C code only, never which programs are accepted.
+	Hardened bool
+}
+
+// CheckWith is CheckWarn with options.
+func CheckWith(prog *syntax.Program, solver *static.Solver, o Options) (errs, warns []*diag.Error) {
+	return diag.Split(checkProgram(prog, solver, nil, o))
+}
+
+func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info, o Options) []*diag.Error {
 	ovf := prog.OverflowFiles
 	if ovf == nil && prog.Overflow != "" {
 		ovf = map[string]string{"": prog.Overflow} // a single parsed file, not loaded
 	}
-	c := &checker{overflowFiles: ovf, solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
+	c := &checker{hardened: o.Hardened, overflowFiles: ovf, solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
 		enums: newTable[*EnumDef](), genEnums: map[string]*syntax.EnumDecl{}, genRecs: map[string]*syntax.TypeDecl{},
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
 		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{},

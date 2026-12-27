@@ -46,7 +46,8 @@ What is checked and what is trusted:
 - **`ensures` is assumed**, like an [axiom](proofs.md)'s: nothing checks
   that the C code keeps it. A wrong `ensures` makes the checker believe
   something false, so keep contracts to what the C code really
-  guarantees.
+  guarantees. A [hardened build](../tooling.md#hardened-builds) stops the
+  program where such a contract would make it read or write out of bounds.
 - An extern fn is **trusted to terminate**. It never joins a recursive
   group (it calls no Tygin code), so it needs no `decreases` (and may
   not have one).

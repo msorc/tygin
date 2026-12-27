@@ -207,7 +207,7 @@ func (fs *fstate) i128Binary(e *syntax.BinE, lt, rt Ty) Ty {
 	case "+", "-", "*":
 		return TyI128{fs.i128Result(e.Pos, e.Op, &e.RTOverflow, static.Bin(e.Op, l, r), l, r)}
 	case "/", "%":
-		fs.proveCheck(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck)
+		fs.proveGuard(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck, &e.RTProved)
 		q := static.TruncDiv(l, r)
 		// -2^127 / -1 is the only quotient out of range (and C makes
 		// -2^127 % -1 undefined too).

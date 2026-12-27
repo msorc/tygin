@@ -1,0 +1,46 @@
+FAIL an_index (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:21:13: index 7 is out of bounds for length 3
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_write (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:27:5: index 7 is out of bounds for length 3
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_field_of_an_element (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:33:5: index 3 is out of bounds for length 3
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_replace (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:39:22: index 3 is out of bounds for length 3
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_slice (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:45:11: the bounds of slice(t, i, j) are out of range: 0 <= i <= j <= len(t) is false
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_view (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:57:17: 2..1 is not a range of an array of length 3
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_byte_of_a_text (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:62:26: the byte index is out of bounds
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_byte_to_store (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:66:43: the byte is outside 0..255
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL an_argument (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:72:15: the argument index is out of range (0..arg_count() - 1)
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_length (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:77:19: the array length is negative
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_divisor (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:82:17: division by zero
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL a_remainder_of_u64 (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:86:25: division by zero
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL an_arm (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:91:11: no arm of this 'match' covers 'Blue'
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+FAIL in_a_checked_fn (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:98:5: index 3 is out of bounds for length 3
+FAIL proved_in_a_checked_fn (exit status 4)
+    tygin: runtime check failed at tests/test/hardened.tgn:104:5: index 3 is out of bounds for length 3
+    tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+ok a_true_contract
+1 passed, 15 failed

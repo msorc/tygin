@@ -111,37 +111,38 @@ static tl_arr_bool tl_arr_new_bool(int64_t n, bool v) {
 ` + winHelp
 
 type gen struct {
-	b        strings.Builder
-	types    strings.Builder // enum, record and tuple typedefs
-	tuples   map[string]bool
-	enums    map[string]bool
-	boxed    map[string]bool // linear enums: values are pointers to heap nodes
-	recs     map[string]*syntax.TypeDecl
-	narrow   map[string]bool // payload fields stored in a fixed width: "enum/variant/field" (fixed.go)
-	counter  int
-	env      *env
-	threads  bool            // the program uses the green-thread runtime
-	spawns   strings.Builder // argument structs and trampolines of spawn sites
-	nspawn   int
-	loops    []*loopLabels // enclosing loops, innermost last
-	text     bool          // the program uses texts or files (text.go)
-	net      bool          // the program uses sockets or directories (net.go)
-	proc     bool          // the program starts processes or watches signals (process.go)
-	bin      bool          // the program reads or writes bytes, or seeks (binio.go)
-	tls      bool          // ... and TLS (tls.go: OpenSSL, -lssl -lcrypto)
-	float    bool          // the program converts or prints floats (float.go)
-	f32      bool          // ... and f32s
-	std      bool          // the program uses clocks or random numbers
-	randText bool          // ... and random_bytes
-	libm     bool          // ... and calls a math built-in
-	edecls   map[string]*syntax.EnumDecl
-	handles  map[string]bool // extern types (ffi.go)
-	debug    bool            // emit #line directives that point at the Tygin source
-	root     string          // the root file's path, for positions with Pos.File == ""
-	paths    map[string]string
-	keeps    []string // the copies cstr makes in the built-in call being written
-	checks   bool     // the program has runtime checks (gradual.go)
-	i128     bool     // the program has i128 values (i128.go)
+	b            strings.Builder
+	types        strings.Builder // enum, record and tuple typedefs
+	tuples       map[string]bool
+	enums        map[string]bool
+	boxed        map[string]bool // linear enums: values are pointers to heap nodes
+	recs         map[string]*syntax.TypeDecl
+	narrow       map[string]bool // payload fields stored in a fixed width: "enum/variant/field" (fixed.go)
+	counter      int
+	env          *env
+	threads      bool            // the program uses the green-thread runtime
+	spawns       strings.Builder // argument structs and trampolines of spawn sites
+	nspawn       int
+	loops        []*loopLabels // enclosing loops, innermost last
+	text         bool          // the program uses texts or files (text.go)
+	net          bool          // the program uses sockets or directories (net.go)
+	proc         bool          // the program starts processes or watches signals (process.go)
+	bin          bool          // the program reads or writes bytes, or seeks (binio.go)
+	tls          bool          // ... and TLS (tls.go: OpenSSL, -lssl -lcrypto)
+	float        bool          // the program converts or prints floats (float.go)
+	f32          bool          // ... and f32s
+	std          bool          // the program uses clocks or random numbers
+	randText     bool          // ... and random_bytes
+	libm         bool          // ... and calls a math built-in
+	edecls       map[string]*syntax.EnumDecl
+	handles      map[string]bool // extern types (ffi.go)
+	debug        bool            // emit #line directives that point at the Tygin source
+	root         string          // the root file's path, for positions with Pos.File == ""
+	paths        map[string]string
+	keeps        []string // the copies cstr makes in the built-in call being written
+	checks       bool     // the program has runtime checks (gradual.go)
+	provedChecks bool     // some of them test what was proved (--hardened)
+	i128         bool     // the program has i128 values (i128.go)
 	// Function values (closure.go): the functions used as values, by
 	// name and C name; the thunks that call them through a tl_fn; and
 	// the C functions of closures, innermost first.
@@ -1239,7 +1240,7 @@ func (g *gen) expr0(e syntax.Expr) string {
 		if e.Op == "==>" {
 			return fmt.Sprintf("(!%s || %s)", g.expr(e.L), g.expr(e.R))
 		}
-		if e.RTCheck || e.RTOverflow {
+		if e.RTCheck || e.RTProved || e.RTOverflow {
 			return g.checkedArith(e) // gradual.go
 		}
 		if e.RTShift {
@@ -1284,12 +1285,12 @@ func (g *gen) expr0(e syntax.Expr) string {
 		if rt := e.Arr.Info().RT; rt != nil && rt.Elem != nil && narrowed(rt.Elem) {
 			// an element of u8, u32, ...: read as int64_t, so arithmetic
 			// on it is never done in a narrower or unsigned C type
-			if e.RTCheck {
+			if e.RTCheck || e.RTProved {
 				return "((int64_t)" + g.checkedIndex(e) + ")"
 			}
 			return fmt.Sprintf("((int64_t)%s)", g.elemAt(e.Arr, e.Idx))
 		}
-		if e.RTCheck {
+		if e.RTCheck || e.RTProved {
 			return g.checkedIndex(e) // gradual.go
 		}
 		return g.elemAt(e.Arr, e.Idx)
@@ -1524,7 +1525,7 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		lv := g.lvalue(s.Place)
 		fmt.Fprintf(b, "{ __typeof__(%s) *pl_%d = &(%s); *pl_%d = %s; } ", lv, n, lv, n, g.expr(s.Val))
 	case *syntax.AssignIdxS:
-		if s.RTCheck {
+		if s.RTCheck || s.RTProved {
 			g.checkedStore(b, s) // gradual.go
 			return
 		}
@@ -1574,10 +1575,10 @@ func (g *gen) view(e *syntax.SliceE) string {
 	n := g.counter
 	ct := g.ctype(e.RT)
 	check := ""
-	if e.RTCheck { // gradual.go
+	if e.RTCheck || e.RTProved { // gradual.go
 		g.checks = true
-		check = fmt.Sprintf("if (vi_%d < 0 || vj_%d < vi_%d || vj_%d > va_%d.len) tl_check_range(%s, vi_%d, vj_%d, va_%d.len); ",
-			n, n, n, n, n, g.at(e.Pos), n, n, n)
+		check = fmt.Sprintf("if (vi_%d < 0 || vj_%d < vi_%d || vj_%d > va_%d.len) %stl_check_range(%s, vi_%d, vj_%d, va_%d.len); ",
+			n, n, n, n, n, g.proved(e.RTCheck), g.at(e.Pos), n, n, n)
 	}
 	return fmt.Sprintf("({ %s va_%d = %s; int64_t vi_%d = %s; int64_t vj_%d = %s; %s(%s){ .len = vj_%d - vi_%d, .data = va_%d.data + vi_%d }; })",
 		ct, n, g.expr(e.Arr), n, g.expr(e.Lo), n, g.expr(e.Hi), check, ct, n, n, n, n)
@@ -1668,10 +1669,11 @@ func (g *gen) match(e *syntax.MatchE) string {
 	}
 	if cut != "" {
 		fmt.Fprintf(&b, "default: %s = %s; ", res, cut)
-	} else if !wildcard && e.RTCheck {
-		// gradual.go: a missing arm was not proved unreachable.
+	} else if !wildcard && (e.RTCheck || e.RTProved) {
+		// gradual.go: a missing arm was not proved unreachable, or a
+		// hardened build does not rely on the proof
 		g.checks = true
-		fmt.Fprintf(&b, "default: tl_check_match(%s, tl_names_%s[%s%stag]); ", g.at(e.Pos), cid(e.Scrut.Info().RT.Name), scrut, dot)
+		fmt.Fprintf(&b, "default: %stl_check_match(%s, tl_names_%s[%s%stag]); ", g.proved(e.RTCheck), g.at(e.Pos), cid(e.Scrut.Info().RT.Name), scrut, dot)
 	} else if !wildcard {
 		b.WriteString("default: __builtin_unreachable(); ")
 	}
@@ -2031,9 +2033,9 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 		g.counter++
 		n := g.counter
 		check := ""
-		if e.RTCheck { // gradual.go
+		if e.RTCheck || e.RTProved { // gradual.go
 			g.checks = true
-			check = fmt.Sprintf("if ((uint64_t)ri_%d >= (uint64_t)ra_%d.len) tl_check_index(%s, ri_%d, ra_%d.len); ", n, n, g.at(e.Args[1].Info().Pos), n, n)
+			check = fmt.Sprintf("if ((uint64_t)ri_%d >= (uint64_t)ra_%d.len) %stl_check_index(%s, ri_%d, ra_%d.len); ", n, n, g.proved(e.RTCheck), g.at(e.Args[1].Info().Pos), n, n)
 		}
 		return fmt.Sprintf("({ __typeof__(%s) ra_%d = %s; int64_t ri_%d = %s; %s rv_%d = %s; %s%s ro_%d = ra_%d.data[ri_%d]; ra_%d.data[ri_%d] = rv_%d; ro_%d; })",
 			args[0], n, args[0], n, args[1], g.ctype(e.RT), n, args[2], check, g.ctype(e.RT), n, n, n, n, n, n, n)

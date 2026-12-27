@@ -614,7 +614,9 @@ overflows are warnings in every file; by default they are errors),
 `-o OUT`, `-target T` (`build` only),
 `--cflags "..."` (default `-O2`, with gcc also
 `-fvect-cost-model=dynamic`), `--ldflags "..."`, `-g` (debug build
-with `#line` to the `.tgn` source), `--no-color`.
+with `#line` to the `.tgn` source), `--hardened` (not for `check`: test
+at run time the indices, views, divisors and `match`es that are proved,
+[Hardened builds](tooling.md#hardened-builds)), `--no-color`.
 
 Environment: `TYGIN_SMT` (solver binary; default: `z3` beside the `tygin` executable, symlinks resolved, else `z3` on `PATH`), `CC` (default
 `cc`, on Windows the first of llvm-mingw's clang and `zig` on `PATH`; may have arguments), `TYGIN_CACHE` (proof cache directory, `off` to disable),

@@ -71,6 +71,8 @@ flags (before or after FILE):
   --cflags F  C compiler flags (default: -O2, with gcc also
               -fvect-cost-model=dynamic)
   --ldflags F extra linker arguments, after the sources (e.g. "-L/opt/lib -lfoo")
+  --hardened  build, run, test, bench, emit-c: also test at run time what keeps
+              memory safe and is proved: indices, views, divisors, 'match'es
   -g          debug build: #line directives to the .tgn source, -g -O0
               (for emit-c, build and run)
   --no-color  plain diagnostics
@@ -133,6 +135,7 @@ func main() {
 	ldflags := fset.String("ldflags", "", "extra linker arguments, after the sources")
 	targetName := fset.String("target", "", "build: the platform to build for, e.g. linux/arm64")
 	debug := fset.Bool("g", false, "debug info: #line directives to the Tygin source, and -g -O0")
+	hardened := fset.Bool("hardened", false, "test indices, views, divisors and matches at run time although they are proved")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
 	overflow := fset.Bool("check-overflow", false, "int arithmetic overflowing int64 is an error in every file, whatever its header says")
 	warnOverflow := fset.Bool("warn-overflow", false, "int arithmetic overflowing int64 is a warning in every file")
@@ -182,6 +185,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "tygin: -stability works with 'tygin check' only, and without -json")
 		os.Exit(2)
 	}
+	if *hardened && cmd == "check" {
+		fmt.Fprintln(os.Stderr, "tygin: --hardened changes the program that is built, not what 'tygin check' proves: give it to build, run, test, bench or emit-c")
+		os.Exit(2)
+	}
 	cc, builtFor := cCompiler(), hostTarget
 	if *targetName != "" {
 		if cmd != "build" {
@@ -208,7 +215,7 @@ func main() {
 		}
 	}
 	if several {
-		c := &checkCmd{cmd: cmd, files: files, json: *asJSON, color: color, verbose: *verbose, stability: *stability,
+		c := &checkCmd{cmd: cmd, files: files, json: *asJSON, color: color, verbose: *verbose, stability: *stability, hardened: *hardened,
 			test: testOptions{pattern: *runPat, verbose: *verbose, timeout: *timeout, debug: *debug, cflags: flags, ldflags: *ldflags},
 			out:  os.Stdout, errw: os.Stderr}
 		os.Exit(c.run())
@@ -227,7 +234,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		os.Exit(1)
 	}
-	errs, warns := check.CheckWarn(prog, solver)
+	errs, warns := check.CheckWith(prog, solver, check.Options{Hardened: *hardened})
 	if cmd == "bench" && !hasMain(res.Root) {
 		// A library file: check its declarations, there is nothing to run.
 		errs = withoutMainError(errs) // audit.go

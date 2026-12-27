@@ -465,6 +465,10 @@ See [Error handling](language/errors.md).
 
 See [Gradual verification](language/gradual.md).
 
+- A [hardened build](tooling.md#hardened-builds) tests only what guards
+  memory. It does not see a use after free, nor a wrong result, that a hole
+  in the checker or a false contract lets through, and it has no test inside
+  C code.
 - In a checked fn, indices, divisors, `match` coverage, overflow (where
   it is an error), shift amounts, `slice`/`byte_at`/`arg`/`append_byte`
   bounds, `arr_new` lengths, the plain parts of callee `requires`,

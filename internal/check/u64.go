@@ -171,7 +171,7 @@ func (fs *fstate) u64Binary(e *syntax.BinE, lt, rt Ty) Ty {
 	case "+", "-", "*":
 		return TyU64{fs.u64Result(e, static.Bin(e.Op, l, r), l, r)}
 	case "/", "%":
-		fs.proveCheck(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck)
+		fs.proveGuard(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck, &e.RTProved)
 		t := static.TruncMod(l, r)
 		if e.Op == "/" {
 			t = static.TruncDiv(l, r)

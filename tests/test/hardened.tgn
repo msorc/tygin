@@ -1,0 +1,123 @@
+// flags: --hardened
+// A C function that breaks its contract, in a hardened build: the
+// checker proved every guard below from it, and each is tested all the
+// same. The message says that it was proved, except for a guard of a
+// 'checked fn' whose proof failed.
+
+extern fn lie(x: int) -> (r: int)
+  requires x >= 0
+  ensures r == 0
+  = "labs"
+
+enum color { Red, Green, Blue }
+
+extern struct cell {
+  n: i32,
+  on: i32,
+}
+
+test fn an_index() {
+  let a = arr_new(3, 5);
+  println(a[lie(7)]);
+  free(a);
+}
+
+test fn a_write() {
+  var a = arr_new(3, 0);
+  a[lie(7)] = 1;
+  free(a);
+}
+
+test fn a_field_of_an_element() {
+  var a = arr_new(3, cell { n: 0, on: 0 });
+  a[lie(3)].n = 1;
+  free(a);
+}
+
+test fn a_replace() {
+  var a = arr_new(3, 0);
+  println(replace(a, lie(3), 1));
+  free(a);
+}
+
+test fn a_slice() {
+  let t = slice("abc", 0, 3);
+  let s = slice(t, lie(4), 3);
+  println(s);
+  free(s);
+  free(t);
+}
+
+fn size(a: &arr(int, n)) -> int {
+  n
+}
+
+test fn a_view() {
+  let a = arr_new(3, 5);
+  println(size(a[lie(2)..1]));
+  free(a);
+}
+
+test fn a_byte_of_a_text() {
+  println(byte_at("abc", lie(3)));
+}
+
+test fn a_byte_to_store() {
+  let t = append_byte(slice("abc", 0, 3), lie(256));
+  println(t);
+  free(t);
+}
+
+test fn an_argument() {
+  let t = arg(lie(1000));
+  free(t);
+}
+
+test fn a_length() {
+  let a = arr_new(lie(3) - lie(9), 0);
+  free(a);
+}
+
+test fn a_divisor() {
+  println(10 / (3 - lie(3)));
+}
+
+test fn a_remainder_of_u64() {
+  println(to_u64(10) % (to_u64(3) - to_u64(lie(3))));
+}
+
+test fn an_arm() {
+  let c = if lie(1) == 0 { Red } else { Blue };
+  println(match c {
+    Red => 1,
+    Green => 2,
+  });
+}
+
+checked fn unproved(a: &arr(int, n), i: int) -> int {
+  a[i]
+}
+
+checked fn proved(a: &arr(int, n)) -> int
+  requires n > 0
+{
+  a[lie(3)]
+}
+
+test fn in_a_checked_fn() {
+  let a = arr_new(3, 5);
+  println(unproved(a, 3));
+  free(a);
+}
+
+test fn proved_in_a_checked_fn() {
+  let a = arr_new(3, 5);
+  println(proved(a));
+  free(a);
+}
+
+test fn a_true_contract() {
+  let a = arr_new(3, 5);
+  println(a[lie(0)]);
+  free(a);
+}

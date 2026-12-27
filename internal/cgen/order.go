@@ -2,6 +2,7 @@ package cgen
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/msorc/tygin/internal/syntax"
@@ -210,6 +211,13 @@ func (g *gen) effects0(e syntax.Expr) *fx {
 	return f
 }
 
+// mayFail tells whether a precondition of the call e is tested because
+// its proof failed. The tests a hardened build adds are no effect: they
+// were proved, and pinning the order for them would cost time.
+func mayFail(e *syntax.CallE) bool {
+	return slices.ContainsFunc(e.ReqChecks, func(rc syntax.ReqCheck) bool { return !rc.Proved })
+}
+
 func (g *gen) callEffects(e *syntax.CallE) *fx {
 	f := &fx{}
 	if e.Erased || e.FnValue {
@@ -233,7 +241,7 @@ func (g *gen) callEffects(e *syntax.CallE) *fx {
 		f.read(e.Name)
 	}
 	switch {
-	case e.RTCheck || e.RTConv || len(e.ReqChecks) > 0 || e.Indirect != nil || e.Field != nil || e.Dyn != nil:
+	case e.RTCheck || e.RTConv || mayFail(e) || e.Indirect != nil || e.Field != nil || e.Dyn != nil:
 		f.eff = true
 	case e.DynPack != nil:
 	case d != nil:
@@ -264,12 +272,12 @@ func (g *gen) operands(e syntax.Expr) (ops []syntax.Expr, keep, lent []bool) {
 	switch e := e.(type) {
 	case *syntax.BinE:
 		switch {
-		case e.Call != nil, e.Op == "&&", e.Op == "||", e.Op == "==>", e.RTCheck, e.RTOverflow, e.RTShift, e.Op == ">>":
+		case e.Call != nil, e.Op == "&&", e.Op == "||", e.Op == "==>", e.RTCheck, e.RTProved, e.RTOverflow, e.RTShift, e.Op == ">>":
 			return nil, nil, nil // a call, short-circuits, or temporaries in order (gradual.go)
 		}
 		return []syntax.Expr{e.L, e.R}, nil, nil
 	case *syntax.IndexE:
-		if e.RTCheck {
+		if e.RTCheck || e.RTProved {
 			return nil, nil, nil
 		}
 		return []syntax.Expr{e.Arr, e.Idx}, nil, nil
@@ -538,7 +546,7 @@ func (g *gen) walkCode(e syntax.Expr, call func(*syntax.CallE)) bool {
 				w(e.Field)
 			}
 			switch {
-			case e.RTCheck || e.RTConv || len(e.ReqChecks) > 0 || e.Indirect != nil || e.Field != nil || e.Dyn != nil:
+			case e.RTCheck || e.RTConv || mayFail(e) || e.Indirect != nil || e.Field != nil || e.Dyn != nil:
 				bad = true
 			case e.Ctor != nil || e.FnValue || e.DynPack != nil:
 			case g.fnCallee(e) != nil:

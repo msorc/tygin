@@ -94,7 +94,7 @@ func (fs *fstate) view(e *syntax.SliceE) Ty {
 		}
 	}
 	goal := static.And(static.Bin("<=", static.Int(0), lo), static.Bin("<=", lo, hi), static.Bin("<=", hi, a.Len))
-	fs.proveCheck(goal, e.Pos, fmt.Sprintf("'%s' may not be a range of '%s'", format.ExprString(e), describe(e.Arr)), &e.RTCheck,
+	fs.proveGuard(goal, e.Pos, fmt.Sprintf("'%s' may not be a range of '%s'", format.ExprString(e), describe(e.Arr)), &e.RTCheck, &e.RTProved,
 		fmt.Sprintf("a view a[i..j] needs 0 <= i <= j <= len(a); '%s' has length %s", format.ExprString(e.Arr), fs.shownIn(goal, a.Len)))
 	if !nested { // the part a nested view is cut from was checked
 		fs.rangeInRegion(own, lo, hi, e.Pos)

@@ -3348,6 +3348,21 @@ every unproved fact sits in a function whose signature says so.
 `tygin audit` lists them all (Tooling, below). See
 [docs/language/gradual.md](docs/language/gradual.md).
 
+**Hardened builds** (`--hardened`) reuse these tests the other way round.
+Nothing in the C guards against a hole in the checker or a false contract
+of an `extern fn`, so with the flag `proveGuard` and `builtinCheck` mark the
+node although its goal is proved, and still require the proof: both builds
+accept the same programs. Only what can corrupt memory is marked: indices,
+views, text bounds, lengths, divisors, missing arms. Overflow wraps, and an
+index made from the result is tested. The marks are apart from those of a
+failed proof (`RTProved`, `ReqCheck.Proved`), for three reasons: the message
+says that this was proved and asks for a report, `tygin audit` does not list
+them, and `cgen/order.go` does not count them as effects, so the order of
+evaluation is pinned down in the same places as in the plain build. It is a
+flag and not the default because loops with tests are often not vectorized
+(up to 5.5 times slower, [Tooling](docs/tooling.md#hardened-builds)). The
+fuzzer builds every program both ways.
+
 ## Code generation
 
 The C output uses GNU statement expressions (gcc or clang). Lemmas,
@@ -3355,7 +3370,8 @@ The C output uses GNU statement expressions (gcc or clang). Lemmas,
 structs passed by value; enums are a tag plus a union; linear enums are
 pointers to nodes, with shared static nodes for variants without fields;
 `match` is a `switch` whose default is `__builtin_unreachable()` (a
-runtime stop in checked and trusted fns when coverage was not proved). Every
+runtime stop in checked and trusted fns when coverage was not proved, and
+in a hardened build). Every
 linear type gets a generated drop function, emitted in dependency order
 so mutually recursive types free each other. `main` runs on a lazily
 committed 1 GiB stack, and `-O2` turns tail calls and accumulations into

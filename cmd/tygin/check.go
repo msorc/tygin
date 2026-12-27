@@ -30,6 +30,7 @@ type checkCmd struct {
 	color     bool
 	verbose   bool
 	stability int
+	hardened  bool // test: check.Options.Hardened
 	test      testOptions
 	out, errw io.Writer
 
@@ -259,7 +260,7 @@ func (c *checkCmd) file(file string, solver *static.Solver) (r jsonFile) {
 		errs, info = check.CheckWithInfo(res.Prog, solver)
 		warns, loops = info.Warnings, info.Loops()
 	} else {
-		errs, warns = check.CheckWarn(res.Prog, solver)
+		errs, warns = check.CheckWith(res.Prog, solver, check.Options{Hardened: c.hardened})
 	}
 	lib := !hasMain(res.Root)
 	if lib { // check its declarations, there is nothing to run

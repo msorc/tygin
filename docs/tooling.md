@@ -695,7 +695,7 @@ too long (`-timeout`, default one minute) fails only itself, leaks do not
 carry over, and tests may use tasks and channels, `extern fn`s and the
 collections (`import "std/vec"`). Output of a passing test is
 hidden unless `-v`. The other flags (`-j`, `--check-overflow`, `--warn-overflow`, `--no-check-overflow`, `--cflags`,
-`--ldflags`, `-g`) work as for `run`.
+`--ldflags`, `-g`, `--hardened`) work as for `run`.
 
 In this repository, `tests/run.sh` runs `tygin test` on every file of
 `examples/` and `apps/` that has a `test fn`, and on each `tests/test/X.tgn`,
@@ -1035,6 +1035,53 @@ then seems to notice everything: let it take a free port and a path of its own, 
 A change takes about 50 ms where proofs decide, and a C build more where only
 tests can. `std/json` (437 changes) takes 15 seconds on 32 cores,
 `apps/stockroom` with its tests 46.
+
+## Hardened builds
+
+The generated C has no test for what is proved. So a bug in the checker, or
+an `extern fn` that breaks its contract, is not an error but memory
+corruption. `--hardened` (for `build`, `run`, `test`, `bench` and `emit-c`)
+tests at run time what keeps memory safe, although it is proved:
+
+```sh
+tygin build --hardened server.tgn -o server
+```
+
+| Tested | Not tested |
+|---|---|
+| indices, `replace`, [views](language/arrays.md#lending-a-part-aij) `a[i..j]`, `slice`, `byte_at`, `arg` | overflow, shift amounts, conversions such as `to_u8`: a wrong number, and an index made from it is tested |
+| the length of `arr_new` and `random_bytes`, the byte of `append_byte` | `requires`, `ensures`, invariants, `assert`: they are about meaning, and many cannot be computed |
+| divisors, a `match` without all arms | use after free: linearity is a rule of the checker that no cheap test stands for |
+
+The proofs are required as ever, and a correct program behaves the same. A
+test that fails stops the program with status 4, like that of a
+[`checked fn`](language/gradual.md), and says that it was proved:
+
+```text
+tygin: runtime check failed at server.tgn:57:17: index 9 is out of bounds for length 8
+tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it
+```
+
+Use it for a program that takes input from strangers. A hardened build
+narrows what a bug can do, it does not make bugs harmless. `tygin audit`
+does not list these tests, because the program does not rely on them.
+
+What it costs depends on the loops (gcc 16, x86-64):
+
+| | plain | hardened | |
+|---|---|---|---|
+| hash map, `int` keys | 79 ms | 82 ms | +4% |
+| hash map, text keys | 405 ms | 490 ms | +21% |
+| `sort_100k_ints` (`examples/sort_search.tgn`) | 6.1 ms | 8.8 ms | +46% |
+| `bench_dot`, `bench_blend`, `bench_normals` (`examples/kernels.tgn`) | | | 0 to 3% |
+| `bench_dot_lanes` | 102 us | 163 us | +60% |
+| `bench_transform` | 350 us | 750 us | 2.1 times |
+| `bench_advance` | 147 us | 389 us | 2.7 times |
+| `bench_axpy` | 46 us | 254 us | 5.5 times |
+
+A test that the C compiler sees is true (`i` in `0..len(a)`) costs nothing.
+The slow rows are loops that it vectorizes without the tests and not with
+them, so measure a numeric program first: `tygin bench --hardened`.
 
 ## Proof stability
 

@@ -427,7 +427,7 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 	own := fs.parPlace(e.Arr) // parallel.go
 	a := fs.borrow(e.Arr)
 	i := fs.wantIndex(e.Idx, fs.infer(e.Idx))
-	fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a, &e.RTCheck)
+	fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a, &e.RTCheck, &e.RTProved)
 	fs.inRegion(own, i, e.Idx.Info().Pos)
 	var t Ty
 	if a.Elem.Kind == syntax.RByte {
@@ -1158,10 +1158,11 @@ func kindWord(t Ty) string {
 }
 
 // boundsCheck proves 0 <= i < len; in a checked or trusted fn a failed
-// proof sets *rt instead, for a runtime test (gradual.go).
-func (fs *fstate) boundsCheck(pos diag.Pos, arr syntax.Expr, i static.Term, a TyArr, rt *bool) {
+// proof sets *rt instead, for a runtime test, and --hardened sets *proved
+// for one (gradual.go).
+func (fs *fstate) boundsCheck(pos diag.Pos, arr syntax.Expr, i static.Term, a TyArr, rt, proved *bool) {
 	goal := static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len))
-	fs.proveCheck(goal, pos, "array index may be out of bounds", rt,
+	fs.proveGuard(goal, pos, "array index may be out of bounds", rt, proved,
 		fmt.Sprintf("'%s' has length %s", exprName(arr), fs.shownIn(goal, a.Len)))
 }
 
@@ -1498,7 +1499,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		fs.noOverflow(e.Pos, e.Op, &e.RTOverflow, t, l, r)
 		return TyInt{Idx: t}
 	case "/", "%":
-		fs.proveCheck(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck)
+		fs.proveGuard(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck, &e.RTProved)
 		t := TruncMod(l, r)
 		if e.Op == "/" {
 			t = TruncDiv(l, r)
@@ -1871,7 +1872,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		root := fs.arrBinding(s.Arr)
 		_, gone := fs.consumed[root]
 		i := fs.wantIndex(s.Idx, fs.infer(s.Idx))
-		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
+		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck, &s.RTProved)
 		fs.inRegion(own, i, s.Idx.Info().Pos)
 		vt := fs.inferExpect(s.Val, fs.wantElem(a.Elem))
 		if !fs.fitsElem(vt, a.Elem, s.Val, s.Val.Info().Pos, "the value") {

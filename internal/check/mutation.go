@@ -45,6 +45,6 @@ func CheckMutant(prog *syntax.Program, solver *static.Solver) ([]*diag.Error, *B
 			}
 		}
 	}
-	errs, _ := diag.Split(checkProgram(prog, solver, info))
+	errs, _ := diag.Split(checkProgram(prog, solver, info, Options{}))
 	return errs, facts
 }

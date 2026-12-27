@@ -18,16 +18,18 @@ import (
 // The outcomes of a program. Those of failed() are bugs.
 const (
 	fine      = "ok"
-	rejected  = "rejected"          // the checker refuses it: the generator's fault or an imprecision
-	timedOut  = "timeout"           // of the checker or the program
-	falseFact = "false fact proved" // the checker proves what a run refutes
-	memory    = "bad run"           // a sanitizer report, a crash, a wrong exit status
-	badC      = "bad C"             // cc refuses the generated code
+	rejected  = "rejected"           // the checker refuses it: the generator's fault or an imprecision
+	timedOut  = "timeout"            // of the checker or the program
+	falseFact = "false fact proved"  // the checker proves what a run refutes
+	falseTest = "proved test failed" // the hardened build stops at a guard that was proved
+	differs   = "hardened differs"   // from the plain build in what it prints
+	memory    = "bad run"            // a sanitizer report, a crash, a wrong exit status
+	badC      = "bad C"              // cc refuses the generated code
 	crashed   = "checker crash"
 )
 
 func failed(class string) bool {
-	return class == falseFact || class == memory || class == badC || class == crashed
+	return class == falseFact || class == falseTest || class == differs || class == memory || class == badC || class == crashed
 }
 
 // outcome is what became of one program.
@@ -99,7 +101,44 @@ func firstLine(s string) string {
 	return s
 }
 
-// test runs p once for its states and then has the checker refute, for
+// provedTestFailed tells whether a hardened program stopped at a guard
+// that the checker had proved (provedNote in cgen/gradual.go).
+func provedTestFailed(stderr string, code int) bool {
+	return code == 4 && strings.Contains(stderr, "the checker had proved this")
+}
+
+// build compiles file under the sanitizers and runs it.
+func (t *tester) build(file, bin string, flags ...string) (stdout, stderr string, code int, bad *outcome) {
+	defer os.Remove(bin)
+	args := append([]string{"build", file, "-o", bin, "--cflags", "-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined"}, flags...)
+	_, stderr, code, late := t.command(t.limit, nil, t.tygin, args...)
+	if late {
+		return "", "", 0, &outcome{class: timedOut, detail: "tygin build"}
+	}
+	if code != 0 {
+		return "", "", 0, &outcome{class: badC, detail: firstLine(stderr)}
+	}
+	leaks := "1"
+	if runtime.GOOS == "darwin" {
+		leaks = "0"
+	}
+	// ASan's own data of a worker thread that is just starting when the
+	// program ends looks like a leak.
+	supp := filepath.Join(t.dir, "lsan.supp")
+	if err := os.WriteFile(supp, []byte("leak:pthread_getattr_np\n"), 0o644); err != nil {
+		return "", "", 0, &outcome{class: crashed, detail: err.Error()}
+	}
+	stdout, stderr, code, late = t.command(t.limit, []string{
+		"ASAN_OPTIONS=detect_leaks=" + leaks + ":fast_unwind_on_malloc=0",
+		"LSAN_OPTIONS=print_suppressions=0:suppressions=" + supp,
+	}, bin)
+	if late {
+		return "", "", 0, &outcome{class: timedOut, detail: "the program"}
+	}
+	return stdout, stderr, code, nil
+}
+
+// test runs p, hardened and plain, for its states and then has the checker refute, for
 // every probe, that the states seen there are impossible. A proof of one
 // is a hole: a fact from before a write, or a path taken for dead.
 func (t *tester) test(p *program, name string) outcome {
@@ -117,36 +156,28 @@ func (t *tester) test(p *program, name string) outcome {
 	if len(errs) > 0 {
 		return outcome{class: rejected, detail: errs[0].Message + " | " + lineOf(src, errs[0].Line)}
 	}
-	bin := base + ".bin"
-	defer os.Remove(bin)
-	_, stderr, code, late := t.command(t.limit, nil, t.tygin, "build", file, "-o", bin, "--cflags", "-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined")
-	if late {
-		return outcome{class: timedOut, detail: "tygin build"}
+	// The hardened build tests the guards that were proved, so it sees a
+	// hole that the sanitizers may not: an index past a view, say, that
+	// is still inside the array. The plain one is what users run.
+	hardOut, stderr, code, bad := t.build(file, base+".hard", "--hardened")
+	if bad != nil {
+		return *bad
 	}
-	if code != 0 {
-		return outcome{class: badC, detail: firstLine(stderr)}
+	if provedTestFailed(stderr, code) {
+		return outcome{class: falseTest, detail: report(stderr)}
 	}
-	leaks := "1"
-	if runtime.GOOS == "darwin" {
-		leaks = "0"
-	}
-	// ASan's own data of a worker thread that is just starting when the
-	// program ends looks like a leak.
-	supp := filepath.Join(t.dir, "lsan.supp")
-	if err := os.WriteFile(supp, []byte("leak:pthread_getattr_np\n"), 0o644); err != nil {
-		return outcome{class: crashed, detail: err.Error()}
-	}
-	stdout, stderr, code, late := t.command(t.limit, []string{
-		"ASAN_OPTIONS=detect_leaks=" + leaks + ":fast_unwind_on_malloc=0",
-		"LSAN_OPTIONS=print_suppressions=0:suppressions=" + supp,
-	}, bin)
-	if late {
-		return outcome{class: timedOut, detail: "the program"}
+	hardCode := code
+	stdout, stderr, code, bad := t.build(file, base+".bin")
+	if bad != nil {
+		return *bad
 	}
 	// A failed run-time check ends the program where it stands.
 	stopped := p.checked && strings.Contains(stderr, "runtime check failed")
 	if code != 0 && !stopped {
 		return outcome{class: memory, detail: "exit " + strconv.Itoa(code) + ": " + report(stderr)}
+	}
+	if hardCode != code || hardOut != stdout {
+		return outcome{class: differs, detail: "exit " + strconv.Itoa(hardCode) + ", plain " + strconv.Itoa(code)}
 	}
 
 	pending := claims(p.seed, stdout)

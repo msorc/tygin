@@ -79,8 +79,9 @@ func (fs *fstate) proveReq(e *syntax.CallE, callee *Sig, h, sub static.Term, m m
 // addReqCheck adds a test to a call once (a call may be checked more
 // than once).
 func addReqCheck(e *syntax.CallE, rc syntax.ReqCheck) {
-	for _, o := range e.ReqChecks {
+	for i, o := range e.ReqChecks {
 		if o.Msg == rc.Msg && o.Pos == rc.Pos && reflect.DeepEqual(o.Cond, rc.Cond) {
+			e.ReqChecks[i].Proved = o.Proved && rc.Proved
 			return
 		}
 	}
@@ -101,8 +102,13 @@ func termConjuncts(t static.Term) []static.Term {
 
 // builtinCheck proves a built-in's precondition goal; in a checked fn a
 // failure becomes the runtime test cond (over the call's arguments)
-// with the message rmsg, and the goal is assumed.
+// with the message rmsg, and the goal is assumed. With --hardened the
+// test is there although the goal is proved (see proveGuard), except for
+// the status of an exit, which no memory depends on.
 func (fs *fstate) builtinCheck(e *syntax.CallE, goal static.Term, pos diag.Pos, msg string, cond *syntax.CheckTerm, rmsg string, notes ...string) {
+	if fs.hardens() && e.Name != "exit" {
+		addReqCheck(e, syntax.ReqCheck{Cond: cond, Pos: pos, Msg: rmsg, Proved: true})
+	}
 	if !fs.checked || fs.ghost || fs.erased > 0 {
 		fs.prove(goal, pos, msg, notes...)
 		return

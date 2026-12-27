@@ -164,7 +164,7 @@ func save(dir string, p *program, res outcome) (string, error) {
 func (s *summary) print(w io.Writer, took time.Duration) {
 	total := 0
 	var parts []string
-	for _, c := range []string{fine, rejected, timedOut, falseFact, memory, badC, crashed} {
+	for _, c := range []string{fine, rejected, timedOut, falseFact, falseTest, differs, memory, badC, crashed} {
 		total += s.classes[c]
 		if s.classes[c] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", s.classes[c], c))

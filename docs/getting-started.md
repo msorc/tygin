@@ -102,6 +102,7 @@ after the file, as in `tygin check --no-color f.tgn` or
 | `--cflags "..."` | C compiler flags (default `-O2`, with gcc also `-fvect-cost-model=dynamic`, see [Speed](tooling.md#speed-of-the-generated-code); `-std=gnu11 -ffp-contract=off` always come first, so floats compute what the checker assumes: never add `-ffast-math`) |
 | `--ldflags "..."` | extra linker arguments after the sources, e.g. `-L/opt/lib` (C files and libraries named by `link` lines are added automatically; see [Calling C](language/ffi.md)) |
 | `-g` | Debug build: `#line` directives to the `.tgn` source and `-g -O0` ([Debugging](tooling.md#debugging)) |
+| `--hardened` | Not for `check`: also test at run time the indices, views, divisors and `match`es that are proved ([Hardened builds](tooling.md#hardened-builds)) |
 | `-json` | `check` and `test`: JSON lines on stdout, for tools ([Checking](tooling.md#json-output)) |
 | `--no-color` | Plain diagnostics |
 | `-run PATTERN` | `test` only: run the tests whose name matches this regular expression |

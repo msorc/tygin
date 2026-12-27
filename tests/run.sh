@@ -3,11 +3,14 @@
 #
 #   tests/run.sh              all of it
 #   SHARD=1/4 tests/run.sh    the first of four parts, which may run at the same time
+#   HARDENED=1 tests/run.sh   every program that is run, built with --hardened: the
+#                             results must be the same (what is only checked is left out)
 set -u
 cd "$(dirname "$0")/.."
 TYGIN_BIN=${TYGIN_BIN:-./tygin}
 ERRF=$(mktemp "${TMPDIR:-/tmp}/tygin_err.XXXXXX"); trap 'rm -f "$ERRF"' EXIT
 pass=0; failn=0
+hard=; [ "${HARDENED:-0}" = 0 ] || hard=--hardened
 # 'mine' counts the files of all loops, and tells which are of this part.
 shard=${SHARD:-1/1}; shards=${shard#*/}; shard=${shard%/*}; seen=0
 mine() { seen=$((seen+1)); [ $((seen % shards)) -eq $((shard % shards)) ]; }
@@ -42,7 +45,7 @@ refused() {
 for f in examples/*.tgn apps/*.tgn apps/*/main.tgn; do
   mine || continue
   lacks "$f" && continue
-  if $TYGIN_BIN run "$f" --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); elif refused; then :; else echo "FAIL (should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
+  if $TYGIN_BIN run "$f" $hard --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); elif refused; then :; else echo "FAIL (should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs in tests/stdin/ read X.in on stdin and must print exactly X.out
 # (on macOS X.darwin.out, if there is one: its errno numbers differ; on
@@ -56,20 +59,29 @@ for f in tests/stdin/*.tgn; do
   want=$base.out
   if [ "$(uname)" = Darwin ] && [ -f "$base.darwin.out" ]; then want=$base.darwin.out; fi
   if [ "${OS:-}" = Windows_NT ] && [ -f "$base.windows.out" ]; then want=$base.windows.out; fi
-  out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>"$ERRF"); got=$?
+  out=$($TYGIN_BIN run "$f" $hard --no-color $(flags "$f") <"$base.in" 2>"$ERRF"); got=$?
   if [ $got -eq "$code" ] && [ "$out" = "$(cat "$want")" ] && { [ ! -f "$base.err" ] || grep -qF "$(cat "$base.err")" "$ERRF"; }; then pass=$((pass+1)); elif refused; then :; else echo "FAIL (stdin program, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
+done
+# A few of them with --hardened, which HARDENED=1 does with all.
+for n in array_recursion borrow_apart checked_index checked_match eval_order lines_task match_in_place order_book parse_u64 text_equal; do
+  mine || continue
+  [ -z "$hard" ] || break
+  base=tests/stdin/$n
+  code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
+  out=$($TYGIN_BIN run "$base.tgn" --hardened --no-color $(flags "$base.tgn") <"$base.in" 2>"$ERRF"); got=$?
+  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ] && ! grep -q 'checker had proved' "$ERRF"; then pass=$((pass+1)); else echo "FAIL (--hardened, exit $got, want $code): $base.tgn"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs with 'test fn's in examples/ and apps/ must pass 'tygin test'
 # (apps/stockroom/e2e_test.tgn is a server and its clients over loopback).
 for f in $(grep -l '^test fn' examples/*.tgn apps/*.tgn apps/*/*.tgn 2>/dev/null); do
   mine || continue
   lacks "$f" && continue
-  if out=$($TYGIN_BIN test "$f" --no-color </dev/null 2>"$ERRF"); then pass=$((pass+1)); elif refused; then :; else echo "FAIL (tygin test should pass): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
+  if out=$($TYGIN_BIN test "$f" $hard --no-color </dev/null 2>"$ERRF"); then pass=$((pass+1)); elif refused; then :; else echo "FAIL (tygin test should pass): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs with 'bench fn's must run under 'tygin bench' (quick: 5 ms each).
 for f in $(grep -l '^bench fn' examples/*.tgn apps/*.tgn 2>/dev/null); do
   mine || continue
-  if $TYGIN_BIN bench "$f" -time 5ms --no-color </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (tygin bench should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
+  if $TYGIN_BIN bench "$f" $hard -time 5ms --no-color </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (tygin bench should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Files in tests/test/ run with 'tygin test': stdout must be exactly X.out
 # and the exit status X.code (default 0).
@@ -78,10 +90,11 @@ for f in tests/test/*.tgn; do
   lacks "$f" && continue
   base=${f%.tgn}
   code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
-  out=$($TYGIN_BIN test "$f" --no-color $(flags "$f") </dev/null 2>"$ERRF"); got=$?
+  out=$($TYGIN_BIN test "$f" $hard --no-color $(flags "$f") </dev/null 2>"$ERRF"); got=$?
   if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ]; then pass=$((pass+1)); elif refused; then :; else echo "FAIL (tygin test, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 for f in tests/fail/*.tgn; do
+  [ -z "$hard" ] || break
   mine || continue
   want=$(head -1 "$f" | sed 's|^// expect: ||')
   out=$($TYGIN_BIN check "$f" --no-color $(flags "$f") 2>&1)
@@ -97,11 +110,11 @@ for m in tests/pkg/*/tygin.pkg; do
   mine || continue
   d=$(dirname "$m")
   if [ -f "$d/main.tgn" ]; then
-    out=$(TYGIN_PKG=$pkgcache $TYGIN_BIN run "$d/main.tgn" --no-color </dev/null 2>"$ERRF")
+    out=$(TYGIN_PKG=$pkgcache $TYGIN_BIN run "$d/main.tgn" $hard --no-color </dev/null 2>"$ERRF")
     if [ $? -eq 0 ] && [ "$out" = "$(cat "$d/main.out")" ]; then pass=$((pass+1)); else echo "FAIL (package program): $d/main.tgn"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
   fi
   for f in "$d"/fail_*.tgn; do
-    [ -e "$f" ] || continue
+    [ -e "$f" ] && [ -z "$hard" ] || continue
     want=$(head -1 "$f" | sed 's|^// expect: ||')
     out=$(TYGIN_PKG=$pkgcache $TYGIN_BIN check "$f" --no-color 2>&1)
     if [ $? -ne 0 ] && printf '%s' "$out" | grep -qF "$want"; then pass=$((pass+1)); else echo "FAIL (wrong diagnostic): $f"; echo "  want: $want"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
@@ -113,6 +126,7 @@ rm -rf "$pkgcache"
 # succeed, its output must contain the '// warn:' text of the header and not
 # the '// not:' text. A '// flags:' line (line 2) gives checker flags.
 for f in tests/warn/*.tgn; do
+  [ -z "$hard" ] || break
   mine || continue
   want=$(sed -n '1s|^// warn: ||p' "$f"); not=$(sed -n '2,3s|^// not: ||p' "$f")
   out=$($TYGIN_BIN check "$f" --no-color $(flags "$f") 2>&1); rc=$?
@@ -143,12 +157,13 @@ for f in .claude/skills/tygin/*.md .claude/skills/tygin/references/*.md; do
     inb { buf = buf $0 "\n" }' "$f"
 done
 for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.tgn; do
+  [ -z "$hard" ] || break
   mine || continue
   [ -e "$f" ] || continue
   if $TYGIN_BIN check "$f" --no-color >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (docs example): $(basename "$f")"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 rm -rf "$tmpd"
-if [ "$shard" -eq 1 ]; then # what is not a loop is in the first part
+if [ "$shard" -eq 1 ] && [ -z "$hard" ]; then # what is not a loop is in the first part
 # A new project, outside the repository and without TYGIN_STD, passes its test.
 newd=$(mktemp -d)
 if (cd "$newd" && unset TYGIN_STD && "$pkgbin" init demo && cd demo && "$pkgbin" test && "$pkgbin" doc std/text && test -f .claude/skills/tygin/SKILL.md) >"$ERRF" 2>&1; then pass=$((pass+1)); else echo "FAIL (tygin init):"; cat "$ERRF"; failn=$((failn+1)); fi

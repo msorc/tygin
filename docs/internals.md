@@ -63,7 +63,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `cstruct.go` | Extern structs: records with `TyRec.Copy` (copyable, built anywhere) whose int, bool and float fields are slots (`s.x` in contracts), field types limited to C members |
 | | `callback.go` | Callbacks: the shape check of function-typed extern fn parameters, and the rule that their arguments name top-level functions without `requires` |
 | | `callcheck.go` | Preconditions tested at run time in checked fns: `proveReq` splits a callee's `requires` into conjuncts and turns each failed one that is a plain condition over the arguments into a `syntax.CheckTerm` (`rtCond`, bounded to fit `__int128`) on `CallE.ReqChecks`; `builtinCheck` does the same for `slice`, `byte_at`, `arg`, `append_byte` and `arr_new` |
-| | `gradual.go` | Gradual verification: `try_get`/`try_set`/`try_div` (the built-in generic enum `maybe[T]`), `proveCheck` (in checked and trusted fns a failed index, divisor, `match` or shift-amount proof marks the node `RTCheck`/`RTShift` for a runtime test), `proveOverflow` (the same for overflow, `RTOverflow`, where overflow is an error), the trusted-fn skip of its own contract in `proveWhy` (`fs.contract`, set by `checkReturn`), `assume` |
+| | `gradual.go` | Gradual verification: `try_get`/`try_set`/`try_div` (the built-in generic enum `maybe[T]`), `proveCheck` (in checked and trusted fns a failed index, divisor, `match` or shift-amount proof marks the node `RTCheck`/`RTShift` for a runtime test), `proveOverflow` (the same for overflow, `RTOverflow`, where overflow is an error), `proveGuard` (`proveCheck` for what guards memory: with `--hardened`, `Options.Hardened`, the node is marked `RTProved` although it is proved), the trusted-fn skip of its own contract in `proveWhy` (`fs.contract`, set by `checkReturn`), `assume` |
 | | `float.go` | Floats (`TyFloat`, no index; `W32` for an `f32`): operators on floats, int/float and f32/float mixing errors, floats rejected in static expressions, `to_float`/`to_f32`/`to_int` and the math built-ins |
 | | `floatslot.go` | Float fields and payloads as slots of a float sort, and every other unindexed scalar field (`scalarFieldSlot`) and enum field (variant, scalar and float payloads) as slots too (made by `recSlots`/`enumSlots` in `slots.go`): the write `r.x = v` through locals, `&` parameters, fields of fields and array elements, and which float slots a loop may write (`floatWritesIn`, the rest kept by `havocKeep`) |
 | | `stop.go` | `abort`, `todo` and `exit`: their type from the context (`expect.ty`, or `TyNever`), the dead path after them (`deadKind`), the join of branches where some are dead (`joinArms`) |
@@ -194,7 +194,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   (`RTCheck` on `IndexE`, `AssignIdxS`, `BinE`, `replace`'s `CallE` and
   `MatchE`; `RTConv` on a conversion `CallE`; `RTFit` on a value stored
   into a fixed-width element, var or field), which test and call
-  `tl_check_*` (message, exit status 4).
+  `tl_check_*` (message, exit status 4). In a
+  [hardened build](tooling.md#hardened-builds) the checker also marks
+  proved nodes, `RTProved` (`ReqCheck.Proved`), which `order.go` does not
+  count as effects.
 - C `main` runs the program's `main` on a large stack (`stack.go`): an
   `mmap(MAP_NORESERVE)` region of `TYGIN_STACK` bytes (default 1 GiB)
   with a guard page, entered with `makecontext`/`swapcontext`. A SIGSEGV
@@ -221,7 +224,10 @@ cannot run.
 The oracle needs nothing from the compiler but `check -json` (`run.go`):
 
 1. The program is verified, built with ASan and UBSan and run. It must
-   exit cleanly, without a leak.
+   exit cleanly, without a leak. It is built and run twice, plain and with
+   `--hardened`: a [hardened](tooling.md#hardened-builds) test that fails is
+   a hole, also where the sanitizers see nothing (an index past a view but
+   inside its array), and both must print the same.
 2. At each probe, one or two of the states that the run printed are put
    back as a claim that they never happen:
    `assert !((len(a) == 2) && (a[0] == 1) && (n == 3));`. The run refutes

@@ -16,6 +16,11 @@ import (
 // checker marked (RTCheck, RTOverflow, RTShift, ReqChecks) in checked
 // and trusted fns because their proofs failed. A failed check prints where and why and
 // stops the program with exit status 4.
+//
+// A hardened build (--hardened) also tests what the checker proved and
+// marked RTProved, or ReqCheck.Proved. The C is that of a check whose
+// proof failed; the message has one more line (tl_proved). Such a test
+// is not an effect in order.go: no run of a correct program sees it.
 
 // checkC is the support code for failed checks. tl_stop goes through
 // tlrt_fatal when the program has the task runtime (flushes the task
@@ -23,6 +28,33 @@ import (
 const checkC = `
 static _Noreturn void tl_check_stop(const char *msg) { tl_stop(4, msg); }
 `
+
+// checkProvedC is checkC in a hardened build: tl_proved(), called before
+// the function of a failed check, says that the check was proved.
+const checkProvedC = `
+static __thread bool tl_was_proved;
+static TL_COLD void tl_proved(void) { tl_was_proved = true; }
+static _Noreturn void tl_check_stop(const char *msg) {
+	char all[2048];
+	if (!tl_was_proved) tl_stop(4, msg);
+	snprintf(all, sizeof all, "%s` + provedNote + `\n", msg);
+	tl_stop(4, all);
+}
+`
+
+// provedNote is the line a hardened build adds to a failed check that
+// the checker had proved (tests/fuzz/run.go looks for its start).
+const provedNote = "tygin: the checker had proved this. Either a contract taken on trust is false ('tygin audit' lists them) or the checker has a bug: please report it"
+
+// proved is the C put before the call of a failed check's function: a
+// note that the checker had proved it, or nothing if its proof failed.
+func (g *gen) proved(failed bool) string {
+	if failed {
+		return ""
+	}
+	g.provedChecks = true
+	return "tl_proved(), "
+}
 
 const checkCommon = `
 static _Noreturn TL_COLD void tl_check_index(const char *at, int64_t i, int64_t n) {
@@ -124,10 +156,14 @@ func (g *gen) checkSupport() string {
 	if !g.checks {
 		return ""
 	}
-	if g.i128 {
-		return checkC + checkCommon + checkFitI128
+	stop := checkC
+	if g.provedChecks {
+		stop = checkProvedC
 	}
-	return checkC + checkCommon
+	if g.i128 {
+		return stop + checkCommon + checkFitI128
+	}
+	return stop + checkCommon
 }
 
 // stopsProgram are the built-ins that do not return.
@@ -175,8 +211,8 @@ func (g *gen) checkedIndex(e *syntax.IndexE) string {
 	g.checks = true
 	g.counter++
 	n := g.counter
-	return fmt.Sprintf("({ __typeof__(%s) ca_%d = %s; int64_t ci_%d = %s; if ((uint64_t)ci_%d >= (uint64_t)ca_%d.len) tl_check_index(%s, ci_%d, ca_%d.len); ca_%d.data[ci_%d]; })",
-		g.expr(e.Arr), n, g.expr(e.Arr), n, g.expr(e.Idx), n, n, g.at(e.Idx.Info().Pos), n, n, n, n)
+	return fmt.Sprintf("({ __typeof__(%s) ca_%d = %s; int64_t ci_%d = %s; if ((uint64_t)ci_%d >= (uint64_t)ca_%d.len) %stl_check_index(%s, ci_%d, ca_%d.len); ca_%d.data[ci_%d]; })",
+		g.expr(e.Arr), n, g.expr(e.Arr), n, g.expr(e.Idx), n, n, g.proved(e.RTCheck), g.at(e.Idx.Info().Pos), n, n, n, n)
 }
 
 // lvalue is a place written by 'x.f = v': a local record, a field of
@@ -191,12 +227,12 @@ func (g *gen) lvalue(e syntax.Expr) string {
 		}
 		return fmt.Sprintf("(%s).%s", g.lvalue(e.X), g.field(e))
 	case *syntax.IndexE:
-		if e.RTCheck {
+		if e.RTCheck || e.RTProved {
 			g.checks = true
 			g.counter++
 			n := g.counter
-			return fmt.Sprintf("(*({ __typeof__(%s) ca_%d = %s; int64_t ci_%d = %s; if ((uint64_t)ci_%d >= (uint64_t)ca_%d.len) tl_check_index(%s, ci_%d, ca_%d.len); &ca_%d.data[ci_%d]; }))",
-				g.expr(e.Arr), n, g.expr(e.Arr), n, g.expr(e.Idx), n, n, g.at(e.Idx.Info().Pos), n, n, n, n)
+			return fmt.Sprintf("(*({ __typeof__(%s) ca_%d = %s; int64_t ci_%d = %s; if ((uint64_t)ci_%d >= (uint64_t)ca_%d.len) %stl_check_index(%s, ci_%d, ca_%d.len); &ca_%d.data[ci_%d]; }))",
+				g.expr(e.Arr), n, g.expr(e.Arr), n, g.expr(e.Idx), n, n, g.proved(e.RTCheck), g.at(e.Idx.Info().Pos), n, n, n, n)
 		}
 		return fmt.Sprintf("%s.data[%s]", g.expr(e.Arr), g.expr(e.Idx))
 	}
@@ -209,12 +245,12 @@ func (g *gen) checkedStore(b *strings.Builder, s *syntax.AssignIdxS) {
 	g.checks = true
 	g.counter++
 	n := g.counter
-	fmt.Fprintf(b, "{ __typeof__(%s) ca_%d = %s; int64_t ci_%d = %s; if ((uint64_t)ci_%d >= (uint64_t)ca_%d.len) tl_check_index(%s, ci_%d, ca_%d.len); ca_%d.data[ci_%d] = %s; } ",
-		g.expr(s.Arr), n, g.expr(s.Arr), n, g.expr(s.Idx), n, n, g.at(s.Idx.Info().Pos), n, n, n, n, g.expr(s.Val))
+	fmt.Fprintf(b, "{ __typeof__(%s) ca_%d = %s; int64_t ci_%d = %s; if ((uint64_t)ci_%d >= (uint64_t)ca_%d.len) %stl_check_index(%s, ci_%d, ca_%d.len); ca_%d.data[ci_%d] = %s; } ",
+		g.expr(s.Arr), n, g.expr(s.Arr), n, g.expr(s.Idx), n, n, g.proved(s.RTCheck), g.at(s.Idx.Info().Pos), n, n, n, n, g.expr(s.Val))
 }
 
 // checkedDiv is l / r or l % r with a zero test of the divisor (if
-// RTCheck) and a test of the one quotient out of range, MIN / -1 (if
+// RTCheck or RTProved) and a test of the one quotient out of range, MIN / -1 (if
 // RTOverflow).
 func (g *gen) checkedDiv(e *syntax.BinE) string {
 	g.checks = true
@@ -229,8 +265,8 @@ func (g *gen) checkedDiv(e *syntax.BinE) string {
 		min, width = "((tl_i128)((tl_u128)1 << 127))", "i128"
 	}
 	test := ""
-	if e.RTCheck {
-		test = fmt.Sprintf("if (cr_%d == 0) tl_check_div(%s); ", n, g.at(e.R.Info().Pos))
+	if e.RTCheck || e.RTProved {
+		test = fmt.Sprintf("if (cr_%d == 0) %stl_check_div(%s); ", n, g.proved(e.RTCheck), g.at(e.R.Info().Pos))
 	}
 	if e.RTOverflow && ct != "uint64_t" {
 		test += fmt.Sprintf("if (cr_%d == -1 && cl_%d == %s) tl_check_overflow(%s, %s); ", n, n, min, g.at(e.Pos),
@@ -353,8 +389,8 @@ func (g *gen) gradualCall(e *syntax.CallE, args []string) string {
 	return ""
 }
 
-// reqCheckedCall is the call e whose preconditions the checker could
-// not prove (e.ReqChecks): the arguments are evaluated once, left to
+// reqCheckedCall is the call e with preconditions to test, which the
+// checker could not prove or a hardened build tests anyway (e.ReqChecks): the arguments are evaluated once, left to
 // right, into temporaries, each condition is tested on them, and then
 // the call is made with the temporaries.
 func (g *gen) reqCheckedCall(e *syntax.CallE, args []string, prts []*syntax.RType) string {
@@ -373,8 +409,8 @@ func (g *gen) reqCheckedCall(e *syntax.CallE, args []string, prts []*syntax.RTyp
 		}
 	}
 	for _, rc := range e.ReqChecks {
-		fmt.Fprintf(&b, "if (!(%s)) tl_check_requires(%s, %s, %s); ",
-			g.checkTerm(rc.Cond, vals), g.at(rc.Pos), cstring(rc.Msg), g.reqValues(rc.Cond, vals))
+		fmt.Fprintf(&b, "if (!(%s)) %stl_check_requires(%s, %s, %s); ",
+			g.checkTerm(rc.Cond, vals), g.proved(!rc.Proved), g.at(rc.Pos), cstring(rc.Msg), g.reqValues(rc.Cond, vals))
 	}
 	fmt.Fprintf(&b, "%s; })", g.callArgs(e, args))
 	return b.String()
