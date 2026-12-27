@@ -419,6 +419,16 @@ func (ds *desugarer) place(e syntax.Expr, bs *[]tryBind) syntax.Expr {
 	return e
 }
 
+// deadTry is the message of the 'abort' that stands for the value of a '?'
+// that always returns. It never runs.
+const deadTry = "after a '?' that always returns"
+
+// afterTry tells whether c is that 'abort'.
+func afterTry(c *syntax.CallE) bool {
+	s, ok := c.Args[0].(*syntax.StrE)
+	return ok && s.Val == deadTry
+}
+
 // hoist replaces each '?' evaluated unconditionally in e (innermost
 // first, left to right) by a name for its Ok value, and appends the
 // operand to bs. A part of e with a '?' that may not run is replaced as
@@ -449,7 +459,7 @@ func (ds *desugarer) hoist(e syntax.Expr, bs *[]tryBind) syntax.Expr {
 			// There is no value, so one of any type fits: what follows is
 			// checked like the code after an abort, and never runs.
 			return &syntax.CallE{Node: syntax.Node{Pos: x.Pos}, Name: "abort",
-				Args: []syntax.Expr{&syntax.StrE{Node: syntax.Node{Pos: x.Pos}, Val: "after a '?' that always returns"}}}
+				Args: []syntax.Expr{&syntax.StrE{Node: syntax.Node{Pos: x.Pos}, Val: deadTry}}}
 		}
 		return &syntax.VarE{Node: syntax.Node{Pos: x.Pos}, Name: name}
 	}

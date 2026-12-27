@@ -338,6 +338,21 @@ func TestAuditPaths(t *testing.T) {
 	}
 }
 
+// An abort is an entry of its own, that a '?' the compiler rewrites is not.
+func TestAuditAbort(t *testing.T) {
+	file := auditSrc(t, `fn f(n: int) -> int = if n > 3 { abort("too many") } else { n }
+fn g(n: int) -> result[int, int] { let x = 1 + Err(n)?; Ok(x) }
+fn main() { println(f(1)); match g(1) { Ok(x) => println(x), Err(e) => println(e) } }
+`)
+	es := auditJSON(t, file).Entries
+	if len(es) != 1 || es[0].Kind != "abort" || es[0].Function != "f" || es[0].Detail != `abort("too many")` {
+		t.Errorf("got %+v", es)
+	}
+	if status, _, _ := audit(t, "-deny", "runtime,abort", file); status != 1 {
+		t.Errorf("-deny abort: status %d", status)
+	}
+}
+
 // A todo is an entry wherever its function is, once for all instances.
 func TestAuditTodo(t *testing.T) {
 	file := auditSrc(t, `fn pick[T: Copy](a: T, b: T) -> T = todo("which")

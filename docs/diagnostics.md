@@ -260,7 +260,7 @@ Common messages:
 | `a 'for' loop needs no 'decreases'` | `for` loops always end; their measure is `hi - i` |
 | `'p' borrows a list, so it can only be set to another borrowed list` | A `var` set from a `&` parameter was given an owned value |
 | `'cur.n' is an index of 'cur': it exists only in proofs` | An enum index was used as a runtime value |
-| `tygin: stack overflow` (at runtime) | Recursion deeper than `main`'s stack (`TYGIN_STACK`, default 1 GiB) |
+| `tygin: stack overflow` (at runtime) | Recursion deeper than the stack of `main` (`TYGIN_STACK`, default 1 GiB) or of a task (`TYGIN_TASK_STACK`, default 64 MiB) |
 | `'break' leaves array 'tmp' alive, so it would leak` | A linear value made in the loop body is still live at a `break` or `continue` |
 | `cannot show this recursive call terminates` | The `decreases` measure does not shrink, at a direct call or at a call between mutually recursive functions |
 | `'g' needs a 'decreases' clause: it is mutually recursive with 'f', and 'f' has one` | In a cycle of calls either every function has `decreases` or none has |
@@ -612,7 +612,7 @@ it:
 
 | Message (stderr) | Exit status | Cause |
 |---|---|---|
-| `tygin: stack overflow (set TYGIN_STACK to a larger size, e.g. TYGIN_STACK=4G)` | killed by SIGSEGV (SIGBUS on macOS) | Recursion deeper than `main`'s stack |
+| `tygin: stack overflow (set TYGIN_STACK ... to a larger size, e.g. TYGIN_STACK=4G)` | killed by SIGSEGV (SIGBUS on macOS) | Recursion deeper than the stack of `main` (`TYGIN_STACK`) or of a task (`TYGIN_TASK_STACK`) |
 | `tygin: out of memory` | 2 | `malloc` failed |
 | `tygin: out of memory: array too large` | 2 | An array, text or buffer size does not fit in the address space (the byte count overflows); never a short buffer |
 | `tygin: aborted at FILE:L:C: <message>` | 4 | The program called `abort("<message>")` |

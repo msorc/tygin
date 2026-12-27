@@ -22,6 +22,7 @@ import (
 // "overflow", which is about files).
 const (
 	AuditRuntime = "runtime" // a runtime check in a checked or trusted fn
+	AuditAbort   = "abort"   // a call of abort: the program stops there
 	AuditTrusted = "trusted" // a trusted fn, or an 'assume' in one
 	AuditAxiom   = "axiom"   // an axiom that is used
 	AuditExtern  = "extern"  // an extern fn's contract
@@ -211,7 +212,7 @@ func walkCalls(e syntax.Expr, f func(syntax.Expr)) {
 
 // declared adds what d states without proof: itself, if it is a
 // trusted fn, an extern fn or an axiom, and its 'assume's; and the
-// 'todo's in it.
+// 'abort's and 'todo's in it.
 func (a *auditor) declared(d *syntax.FnDecl) {
 	switch {
 	case d.Trusted:
@@ -232,6 +233,9 @@ func (a *auditor) declared(d *syntax.FnDecl) {
 	walkExpr(d.Body, func(x syntax.Expr) {
 		if c, ok := todoCall(x); ok {
 			a.add(AuditEntry{Kind: AuditTodo, Pos: c.Pos, Decl: d.Pos, Detail: auditText(c)})
+		}
+		if c, ok := x.(*syntax.CallE); ok && c.Name == "abort" && c.Indirect == nil && c.Field == nil && len(c.Args) == 1 && !afterTry(c) {
+			a.add(AuditEntry{Kind: AuditAbort, Pos: c.Pos, Decl: d.Pos, Detail: auditText(c)})
 		}
 	})
 }

@@ -782,7 +782,8 @@ and they are linked with `-pthread`.
   from another worker.
 - **Tasks** are `ucontext` coroutines. Each has a stack reserved with
   `MAP_NORESERVE`, so memory is committed only as the stack is used, and
-  a guard page that turns overflow into a crash rather than corruption.
+  a guard page that turns overflow into `tygin: stack overflow` and a crash, never
+  corruption.
   Spawned tasks get `TYGIN_TASK_STACK` (default 64 MiB, without
   transparent huge pages, so a small task takes a few KiB), and the task
   running `main` gets `TYGIN_STACK` (default 1 GiB), as `main` does in a

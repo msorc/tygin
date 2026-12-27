@@ -80,6 +80,7 @@ bench fn halves() {
 | Kind | Meaning |
 |---|---|
 | `runtime` | a check left in a `checked fn` or `trusted fn` |
+| `abort` | calls of `abort`: the program stops there |
 | `trusted` | `trusted fn` and `assume` |
 | `axiom`, `extern` | facts that nothing proves; contracts of C functions |
 | `overflow` | a file or flag that turns overflow errors off |
@@ -87,7 +88,8 @@ bench fn halves() {
 | `dropped` | clauses of a generic's contract that this instance does not prove |
 | `todo` | unfinished code |
 
-`-deny runtime,trusted` exits 1 on those kinds; `-baseline FILE` (an earlier
+`-deny runtime,trusted` exits 1 on those kinds (for a server: `-deny runtime,abort,todo`, since each of
+these stops all requests); `-baseline FILE` (an earlier
 `-json` output) on new entries. Run it when you are done and tell the user what
 is left.
 

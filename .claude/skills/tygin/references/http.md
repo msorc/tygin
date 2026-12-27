@@ -54,6 +54,11 @@ fn main() {
   `http_run_state(l, o, closure)`. The closure only does `let (next, a) =
   answer(s, r); s = next; a`, so that `answer` can be tested by itself.
 
+A failed check in a `checked fn`, an `abort` or a `todo` in a handler stops the
+server with all its requests. Test with `if` or `try_get` and answer
+`Err(http_fail(400, ".."))`; `tygin audit -deny runtime,abort,todo main.tgn` must pass.
+Limit the depth of recursion over what a request holds.
+
 ## A client
 
 `http_get(url)`, or `http_send(http_request_new("POST",

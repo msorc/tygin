@@ -919,6 +919,7 @@ examples/checked.tgn:122:3: trusted: at: assume 0 <= i && i < n
 | Kind | What is listed |
 |---|---|
 | `runtime` | each runtime check left in a `checked` or `trusted` fn, where its failure would be reported ([Gradual verification](language/gradual.md)); the `try_` built-ins are not listed: the program handles their answer |
+| `abort` | each call of [`abort`](language/basics.md#ending-the-program-abort-todo-exit): the program stops if it gets there. `exit` is not listed: it is how a program ends on purpose |
 | `trusted` | each `trusted fn` and each `assume` |
 | `axiom` | each `axiom` that a function or lemma uses |
 | `extern` | each `extern fn`, with the contract its C code is trusted to keep |
@@ -936,7 +937,9 @@ are printed and the exit status is 1. Wrong usage is status 2.
 
 - `-deny KINDS` (comma-separated) exits 1 if there is an entry of one of
   the kinds, for hooks and CI: `tygin audit -deny runtime,trusted f.tgn`.
-  What std relies on is never denied.
+  What std relies on is never denied. For a server, `-deny
+  runtime,abort,todo` means that [no request stops it](language/http.md#errors)
+  by a failed check.
 - `-json` prints `{"version": 1, "entries": [...], "std": {...}}`. An
   entry has `kind`, `file`, `line`, `col`, `function`, `detail` and
   perhaps a `note`.

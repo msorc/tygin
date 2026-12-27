@@ -394,9 +394,43 @@ static int tlrt_resume(tlrt_worker *w, tlrt_task *t) {
 	return done;
 }
 
+#ifndef _WIN32
+/* A fault in the guard page of a task's stack (or just below it) says so
+   before the program dies of the signal, as in a program without tasks
+   (mainPlain). A handler needs a stack of its own, for each thread. ASan
+   has its own handler and report. */
+#include <signal.h>
+static void tlrt_on_segv(int sig, siginfo_t *si, void *uc) {
+	(void)uc;
+	tlrt_worker *w = tlrt_self;
+	uintptr_t a = (uintptr_t)si->si_addr, lo = (uintptr_t)(tl_helper_stack ? tl_helper_stack : w && w->cur ? w->cur->stack : NULL);
+	if (lo && a + ((uintptr_t)1 << 20) >= lo && a < lo + TL_GUARD) {
+		static const char msg[] = "tygin: stack overflow (set TYGIN_STACK or, for tasks, TYGIN_TASK_STACK to a larger size, e.g. TYGIN_STACK=4G)\n";
+		if (write(2, msg, sizeof msg - 1) < 0) {}
+	}
+	signal(sig, SIG_DFL); /* returning re-runs the access, which now kills the program */
+}
+static void tlrt_guard(void) {
+#ifndef TL_ASAN
+	char *alt = tl_stack_alloc(65536 + TL_GUARD);
+	if (!alt) return;
+	stack_t ss = { .ss_sp = alt + TL_GUARD, .ss_size = 65536 };
+	if (sigaltstack(&ss, NULL) != 0) return;
+	struct sigaction sa = { .sa_sigaction = tlrt_on_segv, .sa_flags = SA_SIGINFO | SA_ONSTACK };
+	sigaction(SIGSEGV, &sa, NULL);
+#ifdef __APPLE__
+	sigaction(SIGBUS, &sa, NULL); /* what a guard page raises there */
+#endif
+#endif
+}
+#endif
+
 static void *tlrt_worker_main(void *p) {
 	tlrt_worker *w = p;
 	tlrt_self = w;
+#ifndef _WIN32
+	tlrt_guard();
+#endif
 	TLRT_FIBER(w->fiber = __tsan_get_current_fiber());
 	for (;;) {
 		tlrt_task *t = tlrt_pop(w);
@@ -434,6 +468,9 @@ static void *tlrt_worker_main(void *p) {
    worker's deque, where the others steal them. */
 static void tlrt_main_thread(tlrt_worker *w, tlrt_task *t) {
 	tlrt_self = w;
+#ifndef _WIN32
+	tlrt_guard();
+#endif
 	TLRT_FIBER(w->fiber = __tsan_get_current_fiber());
 	while (!tlrt_resume(w, t)) {
 		for (int i = 0; i < TLRT_MAIN_SPIN && !atomic_load_explicit(&tlrt_main.ready, memory_order_relaxed); i++) tlrt_relax();

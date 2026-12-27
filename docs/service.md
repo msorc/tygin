@@ -176,14 +176,14 @@ cd apps/stockroom && tygin test
 ## What is proved, tested and trusted
 
 `tygin audit apps/stockroom/*.tgn` lists what the program relies on
-besides proofs. There is no run-time check, no `trusted fn`, no `assume`, no
+besides proofs. There is no run-time check, no `abort`, no `trusted fn`, no `assume`, no
 axiom and no `overflow off` in it (line numbers left out; the line `std`
 counts the same for the library):
 
 ```text
 apps/stockroom/store.tgn: partial: store_reserve: not proved to terminate (it calls 'sql_begin', which may not return)
 apps/stockroom/store.tgn: partial: store_settle: not proved to terminate (it calls 'sql_begin', which may not return)
-std: 25 extern, 3 partial, 13 dropped
+std: 2 abort, 25 extern, 3 partial, 9 dropped
 2 entries: 2 partial
 ```
 

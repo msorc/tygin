@@ -110,7 +110,16 @@ A handler's `Err(http_fail(status, message))` becomes
 `{"error": "message"}` with that status. The message of a 5xx goes to the log
 only, and the client sees the name of the status. With `?` a handler reads
 from top to bottom. A failed run-time check (in a `checked fn`) or an `abort`
-in a handler is not an error of that kind: it stops the whole program.
+in a handler is not an error of that kind: it stops the whole program, with
+every request under way.
+
+So keep them out of handlers. What a `checked fn` tests, an `if` or
+[`try_get`](gradual.md) can test as well and answer with `Err(http_fail(400, ..))`.
+`tygin audit -deny runtime,abort,todo src/main.tgn` fails if any is left that the
+program can reach, so it belongs in CI. Three things it does not see: running out of memory,
+a deadlock, and recursion as deep as a request says (`decreases` proves that it
+ends, not that it is shallow: put a limit on the depth). Let the system start the
+service again after those.
 
 ## State
 
