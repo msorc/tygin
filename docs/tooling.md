@@ -1034,6 +1034,8 @@ mutate src/account.tgn src/account_test.tgn`. They run with the changed code, ma
 at once, each for at most ten times as long as it takes without a change (and at least two
 seconds). A test that writes to a fixed path or port can disturb itself, and
 then seems to notice everything: let it take a free port and a path of its own, or use `-proofs`.
+For a module of the standard library, set `TYGIN_STD` to its directory: otherwise tests
+that import `std/X` use the copy inside `tygin`, and notice nothing.
 
 A change takes about 50 ms where proofs decide, and a C build more where only
 tests can. `std/json` (437 changes) takes 15 seconds on 32 cores,

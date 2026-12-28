@@ -66,7 +66,7 @@ const StdPath = "std"
 // readStd reads the std module file name ("vec.tgn"): from $TYGIN_STD if
 // set, else from the embedded library. disk is the real path in the
 // first case.
-func readStd(name string, im syntax.Import) (src []byte, disk string, err *diag.Error) {
+func readStd(name string, im syntax.Import, opt Options) (src []byte, disk string, err *diag.Error) {
 	mod := strings.TrimSuffix(name, Ext)
 	if mod == "" || strings.ContainsAny(mod, "/\\") || strings.HasPrefix(mod, ".") {
 		return nil, "", diag.Errorf(im.Pos, "malformed standard library import %q", im.Path).
@@ -74,7 +74,7 @@ func readStd(name string, im syntax.Import) (src []byte, disk string, err *diag.
 	}
 	if dir := os.Getenv("TYGIN_STD"); dir != "" {
 		disk = filepath.Join(dir, name)
-		b, rerr := os.ReadFile(disk)
+		b, rerr := readFile(opt, disk)
 		if rerr == nil {
 			return b, disk, nil
 		}
@@ -486,7 +486,7 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 			var rerr error
 			if sname != "" {
 				var derr *diag.Error
-				if src, disk, derr = readStd(sname, im); derr != nil {
+				if src, disk, derr = readStd(sname, im, l.opt); derr != nil {
 					return derr
 				}
 			} else if disk != "" {

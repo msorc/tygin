@@ -23,7 +23,7 @@ var stdNames struct {
 
 // StdModuleSource reads the source of the std module mod ("vec").
 func StdModuleSource(mod string) (string, error) {
-	b, _, err := readStd(mod+Ext, syntax.Import{Path: StdPath + "/" + mod})
+	b, _, err := readStd(mod+Ext, syntax.Import{Path: StdPath + "/" + mod}, Options{})
 	if err != nil {
 		return "", err
 	}

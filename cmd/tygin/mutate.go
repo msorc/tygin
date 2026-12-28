@@ -254,6 +254,11 @@ func (m *mutateCmd) base(file string) *mutateBase {
 		t := &testFile{path: file, files: map[string]bool{}, limit: map[string]time.Duration{}}
 		for _, f := range res.Files {
 			t.files[f.Abs] = true
+			if f.Std && f.Disk != "" { // from TYGIN_STD: perhaps a file to change
+				if abs, err := filepath.Abs(f.Disk); err == nil {
+					t.files[abs] = true
+				}
+			}
 		}
 		for _, d := range res.Prog.Decls {
 			if isTest(d) && d.Pos.File == "" {

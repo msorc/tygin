@@ -99,6 +99,18 @@ test fn sums() { expect_eq(sum(3), 6); expect_eq(sum(5), 10); }
 	}
 }
 
+// A test that imports a changed std module gets the changed one, where
+// TYGIN_STD names its directory.
+func TestMutateStd(t *testing.T) {
+	file := auditSrc(t, "pub fn twice(n: int) -> int requires 0 <= n && n <= 100 = n * 2\n")
+	writeSrc(t, "p_test.tgn", "import \"std/p\"\ntest fn twos() { expect_eq(twice(3), 6); }\n")
+	t.Setenv("TYGIN_STD", ".")
+	status, out, errs := mutated(t, file, "p_test.tgn")
+	if want := "p.tgn:1:5: twice: pub, but has no 'ensures'\n0 of 4 changes to 1 function unnoticed; 1 pub function without an 'ensures'\n"; status != 0 || out != want {
+		t.Errorf("status %d, %s\n%s", status, errs, out)
+	}
+}
+
 // In a checked fn a proof that fails becomes a test at run time: that is
 // noticed. A generic that nothing uses is not checked, and named.
 func TestMutateKinds(t *testing.T) {
