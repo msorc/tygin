@@ -1,0 +1,9 @@
+// expect: should be counter, found gauge
+import "std/metrics"
+
+fn main() {
+  let m = metrics_new();
+  let g = m.gauge_new("queue_length", "Jobs that wait.");
+  m.counter_inc(g);
+  free(m);
+}

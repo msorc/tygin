@@ -2055,6 +2055,21 @@ goes out in one `write`, through an `extern fn` without a contract:
 opening `/dev/stderr` as a file fails where standard error is a socket,
 as under systemd.
 
+The registry of `std/metrics.tgn` is a linear record with one owner, and other
+tasks send it events. A handle to counters in shared memory, as other
+languages have, would be faster (atomics in C against 0.4 µs for a message),
+but would bring in shared mutable state through a C file, and nothing in it
+would be proved. A sender waits when the channel is full: the owner never
+waits for it, so there is no deadlock and no number is wrong, which a count of
+dropped events would only admit. Names are strs in the program, so that they are
+allowed is a `requires` over their bytes and a mistake is a compile error; two
+metrics with one name can only be seen at run time, and stop the program at
+its start. Labels are kept in the form in which they are written, sorted by
+name: that text is the key of the series, and writing a page copies it. Its
+invariant is that it holds no line end, so a value from outside cannot forge a
+sample. The limit of series folds into one with `overflow="true"`, not into
+nothing: the total stays right, and the page shows the mistake.
+
 HTTP is four modules: messages without I/O (`std/http.tgn`), their bytes
 (`std/http_wire.tgn`), the server and the client. The reader works on a
 conn or on a text handed out in pieces of any size, so that tests and
@@ -2068,6 +2083,13 @@ plain `fn` called by the task of each connection, and an `own fn` whose state
 one task owns. Connections go to that task through a channel, as records,
 since an endpoint to answer on cannot be sent; another task then writes the
 response. It costs a spawn for each request, which leaves about a third of the throughput.
+With metrics a third task owns the registry. The server sends it one small
+message when a request begins and one when it has been answered, without
+labels as texts: with events of `std/metrics` for the same, four for each
+request, that task was the limit at a seventh of the throughput. `GET
+/metrics` goes there over the same channel, so it is answered after what was
+told before it. The channels to it exist in a server without metrics too, one
+pair for the whole server, and nothing is sent on them.
 The client's `http_session` keeps one connection and not a pool, since a pool
 for several tasks would be a task of its own that hands connections over
 channels, which cannot carry a `conn`. It tests a kept connection for

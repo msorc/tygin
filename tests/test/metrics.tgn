@@ -1,0 +1,285 @@
+// std/metrics: the page for each kind of metric, what is escaped, the limit
+// of series, and observations of other tasks.
+import "std/metrics"
+
+// Compares the page of m with want, and drops m.
+fn page(m: metrics, want: &text) {
+  let got = metrics_text(m);
+  if !text_eq(got, want) {
+    print(got);
+  }
+  expect(text_eq(got, want));
+  free(got);
+  free(m);
+}
+
+test fn a_registry_starts_empty() {
+  page(metrics_new(), "");
+}
+
+test fn a_counter_goes_up() {
+  let m = metrics_new();
+  let c = m.counter_new("jobs_total", "Jobs done.");
+  m.counter_inc(c);
+  m.counter_add(c, 4);
+  m.counter_add(c, 0);
+  page(m, """
+    # HELP jobs_total Jobs done.
+    # TYPE jobs_total counter
+    jobs_total 5
+
+    """);
+}
+
+test fn a_metric_without_a_value_is_0() {
+  let m = metrics_new();
+  m.counter_new("a_total", "A.");
+  m.gauge_new("b", "B.");
+  m.histogram_new("c", "C.", "1");
+  page(m, """
+    # HELP a_total A.
+    # TYPE a_total counter
+    a_total 0
+    # HELP b B.
+    # TYPE b gauge
+    b 0.0
+    # HELP c C.
+    # TYPE c histogram
+    c_bucket{le="1.0"} 0
+    c_bucket{le="+Inf"} 0
+    c_sum 0.0
+    c_count 0
+
+    """);
+}
+
+test fn a_counter_stops_at_its_largest_value() {
+  let m = metrics_new();
+  let c = m.counter_new("big", "Big.");
+  m.counter_add(c, 0x7fff_ffff_ffff_ffff);
+  m.counter_inc(c);
+  page(m, """
+    # HELP big Big.
+    # TYPE big counter
+    big 4611686018427387903
+
+    """);
+}
+
+test fn labels_are_in_the_order_of_their_names() {
+  let m = metrics_new();
+  let c = m.counter_new("x_total", "X.");
+  m.counter_add_with(c, 1, label("b", "2").label_and("a", "1").label_and("ab", "3"));
+  m.counter_add_with(c, 1, label("ab", "3").label_and("a", "1").label_and("b", "2"));
+  m.counter_add_with(c, 1, label("a", "0").label_and("b", "2").label_and("a", "1").label_and("ab", "3"));
+  // An empty value is no label, and takes one away.
+  m.counter_add_with(c, 1, label("a", "1").label_and("a", ""));
+  m.counter_add_with(c, 1, label("a", ""));
+  page(m, """
+    # HELP x_total X.
+    # TYPE x_total counter
+    x_total 2
+    x_total{a="1",ab="3",b="2"} 3
+
+    """);
+}
+
+test fn only_series_with_a_value_are_written() {
+  let m = metrics_new();
+  let g = m.gauge_new("t", "T.");
+  m.gauge_set_with(g, 1.5, label("room", "b"));
+  m.gauge_set_with(g, 2.5, label("room", "a"));
+  page(m, """
+    # HELP t T.
+    # TYPE t gauge
+    t{room="b"} 1.5
+    t{room="a"} 2.5
+
+    """);
+}
+
+test fn values_and_help_are_escaped() {
+  let m = metrics_new();
+  let c = m.counter_new("e:x", "one \\ \"two\"\nthree");
+  m.counter_add_with(c, 1, label("v", "a\\b \"c\"\nd,e=\"f\"}").label_and("w", "é"));
+  m.counter_add_with(c, 2, label("v", "a\\b \"c\"\nd,e=\"f\"}").label_and("w", "ø").label_and("w", "é"));
+  let bad = text_of("");
+  let bad = append_byte(append_byte(bad, 255), 65);
+  m.counter_add_with(c, 1, label("v", bad));
+  free(bad);
+  page(m, """
+    # HELP e:x one \\\\ "two"\\nthree
+    # TYPE e:x counter
+    e:x{v="a\\\\b \\"c\\"\\nd,e=\\"f\\"}",w="é"} 3
+    e:x{v="�A"} 1
+
+    """);
+}
+
+test fn a_gauge_goes_up_and_down() {
+  let m = metrics_new();
+  let g = m.gauge_new("depth", "Depth.");
+  m.gauge_set(g, 3.0);
+  m.gauge_add(g, -4.5);
+  m.gauge_add_with(g, 1.0, label("q", "x"));
+  m.gauge_add_with(g, 1.0, label("q", "x"));
+  m.gauge_set_with(g, 1.0 / 0.0, label("q", "up"));
+  m.gauge_set_with(g, -1.0 / 0.0, label("q", "down"));
+  m.gauge_set_with(g, 0.0 / 0.0, label("q", "none"));
+  page(m, """
+    # HELP depth Depth.
+    # TYPE depth gauge
+    depth -1.5
+    depth{q="x"} 2.0
+    depth{q="up"} +Inf
+    depth{q="down"} -Inf
+    depth{q="none"} NaN
+
+    """);
+}
+
+test fn buckets_add_up() {
+  let m = metrics_new();
+  let h = m.histogram_new("d_seconds", "D.", "0.1 0.5 2");
+  m.histogram_observe(h, 0.0625);
+  m.histogram_observe(h, 0.5);  // a bound is in its bucket
+  m.histogram_observe(h, 0.75);
+  m.histogram_observe(h, 8.0);
+  m.histogram_observe(h, 0.0 / 0.0);
+  m.histogram_observe_with(h, 1.0, label("a", "b"));
+  page(m, """
+    # HELP d_seconds D.
+    # TYPE d_seconds histogram
+    d_seconds_bucket{le="0.1"} 1
+    d_seconds_bucket{le="0.5"} 2
+    d_seconds_bucket{le="2.0"} 3
+    d_seconds_bucket{le="+Inf"} 4
+    d_seconds_sum 9.3125
+    d_seconds_count 4
+    d_seconds_bucket{a="b",le="0.1"} 0
+    d_seconds_bucket{a="b",le="0.5"} 0
+    d_seconds_bucket{a="b",le="2.0"} 1
+    d_seconds_bucket{a="b",le="+Inf"} 1
+    d_seconds_sum{a="b"} 1.0
+    d_seconds_count{a="b"} 1
+
+    """);
+}
+
+test fn series_are_limited() {
+  let m = metrics_with(2);
+  let c = m.counter_new("u_total", "U.");
+  let d = m.counter_new("v_total", "V.");
+  for i in 0..5 {
+    let v = int_to_text(i);
+    m.counter_add_with(c, 1, label("user", v));
+    free(v);
+  }
+  m.counter_add_with(c, 1, label("user", "1"));  // it has a series
+  m.counter_inc(c);                              // not one of the two
+  m.counter_add_with(d, 1, label("user", "4"));
+  page(m, """
+    # HELP u_total U.
+    # TYPE u_total counter
+    u_total 1
+    u_total{user="0"} 1
+    u_total{user="1"} 2
+    u_total{overflow="true"} 3
+    # HELP v_total V.
+    # TYPE v_total counter
+    v_total{user="4"} 1
+
+    """);
+}
+
+test fn the_same_definition_is_the_same_metric() {
+  let m = metrics_new();
+  let a = m.counter_new("a_total", "A.");
+  let h = m.histogram_new("h", "H.", "1 2");
+  let b = m.counter_new("a_total", "Another help.");
+  expect_eq(a.id, b.id);
+  expect_eq(m.histogram_new("h", "H.", " 1.0  2 ").id, h.id);
+  expect(a.id != h.id);
+  m.counter_new("h_total", "Not a part of h.");
+  free(m);
+}
+
+test fn without_a_limit_of_series_all_overflow() {
+  let m = metrics_with(0);
+  let c = m.counter_new("u_total", "U.");
+  m.counter_add_with(c, 1, label("user", "1"));
+  m.counter_add_with(c, 1, label("user", "2"));
+  page(m, """
+    # HELP u_total U.
+    # TYPE u_total counter
+    u_total{overflow="true"} 2
+
+    """);
+}
+
+test fn a_name_that_begins_another_is_first() {
+  let m = metrics_new();
+  let c = m.counter_new("u_total", "U.");
+  m.counter_add_with(c, 1, label("bc", "w").label_and("b", "z").label_and("b2", "x"));
+  m.counter_add_with(c, 1, label("b2", "x").label_and("bc", "y").label_and("b", "z").label_and("bc", "w"));
+  page(m, """
+    # HELP u_total U.
+    # TYPE u_total counter
+    u_total{b="z",b2="x",bc="w"} 2
+
+    """);
+}
+
+test fn another_registrys_metric_is_dropped() {
+  let m = metrics_new();
+  let c = m.counter_new("a_total", "A.");
+  m.counter_inc(counter { id: 7 });
+  m.counter_inc(counter { id: -1 });
+  m.gauge_set(gauge { id: c.id }, 1.0);
+  m.histogram_observe(histogram { id: c.id }, 1.0);
+  page(m, """
+    # HELP a_total A.
+    # TYPE a_total counter
+    a_total 0
+
+    """);
+}
+
+fn worker(c: counter, g: gauge, h: histogram, tell: sender[metric_event]) {
+  for i in 0..100 {
+    send(tell, event_count(c, 2, label("from", "task")));
+  }
+  send(tell, event_add(g, 1.0, no_labels()));
+  send(tell, event_set(g, 7.0, label("of", "set")));
+  send(tell, event_observe(h, 0.5, no_labels()));
+  close(tell);
+}
+
+test fn tasks_report_over_a_channel() {
+  let m = metrics_new();
+  let c = m.counter_new("n_total", "N.");
+  let g = m.gauge_new("g", "G.");
+  let h = m.histogram_new("h", "H.", "");
+  let (tell, events) = channel[T = metric_event](2);  // full most of the time
+  for i in 0..10 {
+    spawn worker(c, g, h, clone(tell));
+  }
+  close(tell);
+  metrics_collect(m, events);
+  close(events);
+  page(m, """
+    # HELP n_total N.
+    # TYPE n_total counter
+    n_total{from="task"} 2000
+    # HELP g G.
+    # TYPE g gauge
+    g 10.0
+    g{of="set"} 7.0
+    # HELP h H.
+    # TYPE h histogram
+    h_bucket{le="+Inf"} 10
+    h_sum 5.0
+    h_count 10
+
+    """);
+}

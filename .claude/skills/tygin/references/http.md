@@ -53,6 +53,11 @@ fn main() {
 - Serve without state: `http_run(l, http_options_new(), handler)`; with state:
   `http_run_state(l, o, closure)`. The closure only does `let (next, a) =
   answer(s, r); s = next; a`, so that `answer` can be tested by itself.
+- Metrics: `http_run_metrics(l, o, metrics_new(), |r, tell| answer(r))` (or
+  `http_run_state_metrics`) counts and times requests and answers `GET
+  /metrics`. Your own: define them before, capture the id (`let id =
+  m.counter_new("orders_total", "Orders.").id;`), and in the handler `send(tell,
+  event_count(counter { id: id }, 1, no_labels()))` (`std/metrics`).
 
 A failed check in a `checked fn`, an `abort` or a `todo` in a handler stops the
 server with all its requests. Test with `if` or `try_get` and answer

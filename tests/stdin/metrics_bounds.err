@@ -1,0 +1,1 @@
+std/metrics: the bounds of a histogram must be finite and ascend

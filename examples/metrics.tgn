@@ -1,0 +1,123 @@
+// Metrics for Prometheus: an HTTP service that counts its requests by itself,
+// and its orders in the handler.
+//
+//   tygin run examples/metrics.tgn -- 8080
+//   curl -d pen localhost:8080/orders
+//   curl localhost:8080/metrics
+//
+// Without a port it shows the page of a registry that has no server.
+import "std/http"
+import "std/http_server"
+import "std/log"
+import "std/metrics"
+import "std/order"
+import "std/text"
+
+// The metrics of the shop. One task owns a registry; what names a metric in
+// it is an int in a struct, and is copied.
+extern struct shop_metrics {
+  orders: counter,
+  size: histogram,
+}
+
+fn shop_metrics_new(m: &metrics) -> shop_metrics =
+  shop_metrics { orders: counter_new(m, "shop_orders_total", "Orders, by what became of them."), size: histogram_new(m, "shop_order_bytes", "Size of an order.", "10 100 1000") }
+
+// Handlers run in many tasks at once: they send what they saw to the owner.
+// The label has one of two values. The name of the item would be a bad one:
+// clients choose it, and each value costs memory for good.
+fn take_order(r: &http_request, s: shop_metrics, tell: &sender[metric_event]) -> result[http_response, http_error] {
+  let good = len(r.body) > 0;
+  send(tell, event_observe(s.size, to_float(len(r.body)), no_labels()));
+  send(tell, event_count(s.orders, 1, label("outcome", if good {
+    "taken"
+  } else {
+    "empty"
+  })));
+  if good {
+    Ok(http_empty(201))
+  } else {
+    Err(http_fail(400, f"what do you want?"))
+  }
+}
+
+fn serve(l: listener) {
+  let m = metrics_new();
+  let s = shop_metrics_new(m);
+  // A plain fn captures ints, not structs.
+  let orders = s.orders.id;
+  let size = s.size.id;
+  http_run_metrics(l, http_options_new(), m, |r, tell| {
+    let s = shop_metrics { orders: counter { id: orders }, size: histogram { id: size } };
+    if http_route(r, "POST /orders") {
+      take_order(r, s, tell)
+    } else {
+      Err(http_no_route(r))
+    }
+  });
+}
+
+// The same registry in a program with one task: no channel is needed.
+fn show_page() {
+  let m = metrics_new();
+  let s = shop_metrics_new(m);
+  for i in 0..5 {
+    m.histogram_observe(s.size, to_float(i * 30));
+    m.counter_add_with(s.orders, 1, label("outcome", if i > 0 {
+      "taken"
+    } else {
+      "empty"
+    }));
+  }
+  let open = m.gauge_new("shop_open", "1 while orders are taken.");
+  m.gauge_set(open, 1.0);
+  print(metrics_text(m));
+  free(m);
+}
+
+fn main() {
+  if arg_count() > 1 {
+    let a = arg(1);
+    let port = match parse_int(a) {
+      IsInt(p) => clamp(p, 0, 65535),
+      NotInt => 0,
+    };
+    free(a);
+    match listen_tcp("127.0.0.1", port) {
+      ListenFailed(code) => println(f"cannot listen on port {port} ({code})"),
+      Listening(l) => {
+        println(f"port {local_port(l)}");
+        serve(l);
+      }
+    }
+  } else {
+    show_page();
+  }
+}
+
+test fn an_order_is_told() {
+  let m = metrics_new();
+  let s = shop_metrics_new(m);
+  let (tell, events) = channel[T = metric_event](8);
+  let r = http_request_new("POST", f"/orders")
+    .http_with_body("text/plain", f"pen");
+  match take_order(r, s, tell) {
+    Ok(a) => {
+      expect_eq(a.status, 201);
+      free(a);
+    }
+    Err(e) => {
+      expect(false);
+      free(e);
+    }
+  }
+  free(r);
+  close(tell);
+  metrics_collect(m, events);
+  close(events);
+  let page = metrics_text(m);
+  expect(text_contains(page, """shop_orders_total{outcome="taken"} 1"""));
+  expect(text_contains(page, "shop_order_bytes_sum 3.0\n"));
+  free(page);
+  free(m);
+}

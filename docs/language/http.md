@@ -202,6 +202,58 @@ refuses the rest before a handler sees it:
 After each of these the connection is closed, since nobody can say where the
 next request would begin. That is what request smuggling needs.
 
+### Metrics
+
+`http_run_metrics(l, options, m, handler)` and `http_run_state_metrics` take a
+[registry of metrics](service-libraries.md#metrics-stdmetrics) `m`, and answer
+`GET /metrics` with it. They add what the server sees:
+
+| Metric | |
+|---|---|
+| `http_requests_total{method, status}` | the class of the status, `2xx`; a method that is not a common one, and that of a malformed request, is `other` |
+| `http_request_duration_seconds` | a histogram, from the end of a request to the end of its response, with the wait for the task that has the state |
+| `http_requests_in_flight` | requests that are being answered |
+
+The handler gets a sender for observations of its own:
+
+```tygin
+import "std/http"
+import "std/http_server"
+import "std/metrics"
+
+fn answer(r: &http_request, orders: counter, tell: &sender[metric_event]) -> result[http_response, http_error] =
+  if http_route(r, "POST /orders") {
+    send(tell, event_count(orders, 1, no_labels()));
+    Ok(http_empty(201))
+  } else {
+    Err(http_no_route(r))
+  }
+
+fn main() {
+  if arg_count() > 1 {
+    match listen_tcp("127.0.0.1", 8080) {
+      ListenFailed(code) => println(f"cannot listen ({code})"),
+      Listening(l) => {
+        let m = metrics_new();
+        let id = m.counter_new("shop_orders_total", "Orders taken.").id;
+        // A plain fn can capture an int, but no struct.
+        http_run_metrics(l, http_options_new(), m, |r, tell| answer(r, counter { id: id }, tell));
+      }
+    }
+  }
+}
+```
+
+`http_serve_metrics` and `http_serve_state_metrics` serve until `stop`. Scrapes
+of `/metrics` are not counted. Whoever reaches the server can read the page,
+so a proxy in front of it should keep that path to itself. A request that was
+just answered may be missing in the page for a moment.
+
+The registry belongs to a task of its own, which only computes. If more is
+sent than it can take, requests wait for it and nothing is dropped. That is
+at about 550,000 small requests per second on one desktop computer (700,000
+without metrics).
+
 ## The client
 
 ```tygin

@@ -1,0 +1,40 @@
+== plain
+404 {"error":"not found"}
+200 # HELP shop_orders_total Orders taken.
+# TYPE shop_orders_total counter
+shop_orders_total 200
+# HELP http_requests_total Requests answered, by method and class of status.
+# TYPE http_requests_total counter
+http_requests_total{method="POST",status="2xx"} 200
+http_requests_total{method="GET",status="5xx"} 1
+http_requests_total{method="GET",status="4xx"} 1
+http_requests_total{method="other",status="5xx"} 1
+http_requests_total{method="POST",status="4xx"} 1
+# HELP http_request_duration_seconds Time from the end of a request to the end of its response.
+# TYPE http_request_duration_seconds histogram
+http_request_duration_seconds_bucket{le="+Inf"} 204
+http_request_duration_seconds_count 204
+# HELP http_requests_in_flight Requests that are being answered.
+# TYPE http_requests_in_flight gauge
+http_requests_in_flight 0.0
+stopped
+== with state
+404 {"error":"not found"}
+200 # HELP shop_orders_total Orders taken.
+# TYPE shop_orders_total counter
+shop_orders_total 200
+# HELP http_requests_total Requests answered, by method and class of status.
+# TYPE http_requests_total counter
+http_requests_total{method="POST",status="2xx"} 200
+http_requests_total{method="GET",status="5xx"} 1
+http_requests_total{method="GET",status="4xx"} 1
+http_requests_total{method="other",status="5xx"} 1
+http_requests_total{method="POST",status="4xx"} 1
+# HELP http_request_duration_seconds Time from the end of a request to the end of its response.
+# TYPE http_request_duration_seconds histogram
+http_request_duration_seconds_bucket{le="+Inf"} 204
+http_request_duration_seconds_count 204
+# HELP http_requests_in_flight Requests that are being answered.
+# TYPE http_requests_in_flight gauge
+http_requests_in_flight 0.0
+stopped

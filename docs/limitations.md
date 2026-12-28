@@ -653,13 +653,16 @@ See [Collections](language/collections.md),
   combined letters (`-vx`), and a name that was never declared is found
   at run time (`abort`), not by the checker.
 - **Service libraries** (`std/hex`, `std/base64`, `std/sha256`, `std/url`,
-  `std/csv`, `std/log`; [Service libraries](language/service-libraries.md)):
+  `std/csv`, `std/log`, `std/metrics`; [Service libraries](language/service-libraries.md)):
   that the digests of `std/sha256` are right, that printing a URL or a CSV
   row and reading it gives it back, and what the fields hold is tested,
   not proved. No hardware SHA (about 200 MB/s), keys are not wiped, no
   other hashes. URLs are not normalized. A log
   line longer than 4096 bytes can be parted in a full pipe, and log times
-  have whole seconds.
+  have whole seconds. Of metrics it is proved that names are allowed and that
+  labels hold no line end; the numbers in the page are tested. One task owns a
+  registry and the others send to it; a plain `fn` handler captures the `id`
+  of a metric, not the metric. No summaries, no exemplars, no pushing.
 - **HTTP** (`std/http`, `std/http_server`, `std/http_client`;
   [HTTP](language/http.md)): HTTP/1.1 only, no HTTP/2, WebSocket,
   compression, multipart forms, cookies or range requests. That the parser

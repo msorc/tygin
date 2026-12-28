@@ -1,0 +1,775 @@
+// Counters, gauges and histograms, written in the text format that
+// Prometheus and most other collectors read (version 0.0.4).
+//
+//   let m = metrics_new();
+//   let orders = m.counter_new("shop_orders_total", "Orders taken.");
+//   m.counter_inc(orders);
+//   m.counter_add_with(orders, 2, label("country", "NO"));
+//   let page = metrics_text(m);
+//
+// writes
+//
+//   # HELP shop_orders_total Orders taken.
+//   # TYPE shop_orders_total counter
+//   shop_orders_total 1
+//   shop_orders_total{country="NO"} 2
+//
+// The registry 'metrics' is a linear record that one task owns, and the
+// functions borrow it. What counter_new, gauge_new and histogram_new give is a
+// small value that is copied: keep it in a record beside the registry. Names
+// of metrics and labels are proved to be allowed, so a wrong one is a compile
+// error, and label values may be any text: they are escaped.
+//
+// Other tasks report over a channel: they send a metric_event, and the owner
+// applies it (metric_apply; metrics_collect does so until every sender is
+// closed). A full channel makes a sender wait until the owner has caught up,
+// which only computes meanwhile, so nothing is lost. Once the receiver is
+// closed, what is sent is dropped.
+//
+// http_run_metrics in std/http_server does all of this for an HTTP service.
+//
+// Each set of label values is a series of its own, in memory for as long as
+// the registry. A label must therefore not hold what outsiders choose, such as
+// a path or a user. As a net, a metric has at most 'limit' series with labels
+// (METRICS_SERIES, or what metrics_with says); what would be one more is
+// counted in the series with the one label overflow="true".
+import "std/hash"
+import "std/hashmap"
+import "std/log"
+import "std/text"
+import "std/utf8"
+import "std/vec"
+
+// The Content-Type of metrics_text.
+pub const METRICS_TYPE = "text/plain; version=0.0.4; charset=utf-8"
+
+// The series with labels that one metric may have, unless metrics_with says
+// another number.
+pub const METRICS_SERIES = 1000
+
+// Bounds for histogram_new: how long a request takes, in seconds.
+pub const METRICS_SECONDS = "0.001 0.0025 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1 2.5 5 10"
+
+const MAX_COUNT = 0x3fff_ffff_ffff_ffff  // where counters stop
+
+// ---- Names ----
+
+spec fn letter(b: int) -> bool =
+  65 <= b && b <= 90 || 97 <= b && b <= 122 || b == 95
+
+spec fn digit(b: int) -> bool = 48 <= b && b <= 57
+
+// metric_name: letters, digits, '_' and ':', and no digit first.
+pub spec fn metric_name(t: arr(int), n: int) -> bool =
+  n > 0 && !digit(t[0])
+    && (forall k :: 0 <= k && k < n ==> letter(t[k]) || digit(t[k]) || t[k] == 58)
+
+// label_name: letters, digits and '_', and no digit first. Names that start
+// with "__" are Prometheus's own, and "le" is the label of histogram buckets.
+pub spec fn label_name(t: arr(int), n: int) -> bool =
+  n > 0 && !digit(t[0]) && !(n >= 2 && t[0] == 95 && t[1] == 95)
+    && !(n == 2 && t[0] == 108 && t[1] == 101)
+    && (forall k :: 0 <= k && k < n ==> letter(t[k]) || digit(t[k]))
+
+// ---- Labels ----
+
+spec fn one_line(t: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> t[k] != 10
+
+// Labels as they are written, 'code="200",method="GET"': in the order of
+// their names, so that the same labels are the same series in whatever order
+// they were given.
+pub type labels
+  requires one_line(text, len(text))
+{
+  text: text,
+}
+
+impl labels {
+  // no_labels is for metric_event; the functions without _with need none.
+  pub fn no_labels() -> labels = labels { text: text_of("") }
+
+  // label is a set of one label. One with an empty value counts as missing,
+  // as it does for Prometheus.
+  pub fn label(name: &text(n), value: &text(m)) -> labels
+    requires label_name(name, n)
+  = no_labels().label_and(name, value)
+
+  // label_and adds a label, or gives one that is there another value.
+  pub fn label_and(l: labels, name: &text(n), value: &text(m)) -> labels
+    requires label_name(name, n)
+  {
+    let labels { text } = l;
+    defer free(text);
+    var r = text_of("");
+    var i = 0;
+    var done = len(value) == 0;
+    while i < len(text)
+      invariant one_line(r, len(r))
+      decreases len(text) - i
+    {
+      let e = pair_end(text, i);  // of name="value"
+      let c = name_order(name, text[i..e]);
+      if c < 0 && !done {
+        r = pair_onto(r, name, value);
+        done = true;
+      }
+      if c != 0 {
+        r = part_onto(comma(r), text[i..e]);
+      }
+      i = if e < len(text) { e + 1 } else { e };  // the ','
+    }
+    labels { text: if done { r } else { pair_onto(r, name, value) } }
+  }
+
+  fn labels_of(t: text(n)) -> labels requires one_line(t, n) =
+    labels { text: t }
+
+  fn labels_text(l: labels) -> (t: text)
+    ensures one_line(t, len(t))
+  {
+    let labels { text } = l;
+    text
+  }
+}
+
+fn comma(r: text(n)) -> (o: text)
+  requires one_line(r, n)
+  ensures one_line(o, len(o))
+= if len(r) > 0 { append_byte(r, 44) } else { r }
+
+// append_text, which promises only the length.
+fn part_onto(r: text(n), t: &text(m)) -> (o: text)
+  requires one_line(r, n) && one_line(t, m)
+  ensures one_line(o, len(o))
+{
+  var o = r;
+  for i in 0..len(t)
+    invariant one_line(o, len(o))
+  {
+    o = append_byte(o, t[i]);
+  }
+  o
+}
+
+fn pair_onto(r: text(n), name: &text(m), value: &text) -> (o: text)
+  requires one_line(r, n) && one_line(name, m)
+  ensures one_line(o, len(o))
+{
+  let r = append_byte(append_byte(part_onto(comma(r), name), 61), 34);
+  append_byte(escaped_onto(r, value, true), 34)
+}
+
+// Where the pair that starts at i ends: after the quote that closes it.
+fn pair_end(t: &text(n), i: int) -> (e: int)
+  requires 0 <= i && i < n
+  ensures i < e && e <= n
+{
+  var e = i + 1;
+  var quotes = 0;
+  while e < len(t) && quotes < 2
+    invariant i < e && e <= n
+    decreases len(t) - e
+  {
+    if t[e] == 92 && e + 1 < len(t) {
+      e = e + 2;  // an escaped byte
+    } else {
+      if t[e] == 34 {
+        quotes = quotes + 1;
+      }
+      e = e + 1;
+    }
+  }
+  e
+}
+
+// Is name before (< 0), equal to or after the name of a pair 'name="value"'?
+fn name_order(name: &text(n), pair: &text(m)) -> int {
+  var r = 0;
+  var i = 0;
+  while r == 0 && i < len(name) && i < len(pair) decreases len(name) - i {
+    r = if pair[i] == 61 { 1 } else { name[i] - pair[i] };
+    i = i + 1;
+  }
+  if r == 0 && i < len(pair) && pair[i] != 61 { -1 } else { r }
+}
+
+// s followed by t with \\ for '\', \n for a line end, \" for a quote (in label
+// values only) and U+FFFD for what is not UTF-8. No line starts in it.
+fn escaped_onto(s: text(m), t: &text(n), quotes: bool) -> (r: text)
+  ensures m <= len(r) && (forall k :: 0 <= k && k < m ==> r[k] == s[k])
+  ensures forall k :: m <= k && k < len(r) ==> r[k] != 10
+{
+  var r = s;
+  var i = 0;
+  while i < len(t)
+    invariant m <= len(r) && (forall k :: 0 <= k && k < m ==> r[k] == s[k])
+    invariant forall k :: m <= k && k < len(r) ==> r[k] != 10
+    decreases len(t) - i
+  {
+    let b = t[i];
+    if b == 10 {
+      r = append_byte(append_byte(r, 92), 110);
+      i = i + 1;
+    } else if b == 92 || b == 34 && quotes {
+      r = append_byte(append_byte(r, 92), b);
+      i = i + 1;
+    } else if b < 128 {
+      r = append_byte(r, b);
+      i = i + 1;
+    } else {
+      let e = utf8_next(t, i);
+      if utf8_width_at(t, i) > 0 {
+        for j in i..e
+          invariant m <= len(r) && (forall k :: 0 <= k && k < m ==> r[k] == s[k])
+          invariant forall k :: m <= k && k < len(r) ==> r[k] != 10
+        {
+          let c = t[j];
+          if c != 10 {  // never in a sequence
+            r = append_byte(r, c);
+          }
+        }
+        i = e;
+      } else {
+        r = append_byte(append_byte(append_byte(r, 239), 191), 189);
+        i = i + 1;
+      }
+    }
+  }
+  r
+}
+
+// ---- The registry ----
+
+enum metric_kind { Counter, Gauge, Histogram }
+
+type metric_def {
+  name: text,
+  help: text,
+  kind: metric_kind,
+  bounds: vec[float],  // of a histogram, ascending
+  first: int,          // the series without labels; the others follow by 'next'
+  last: int,
+  used: bool,   // the first one has got a value
+  series: int,  // with labels
+}
+
+type metric_series {
+  labels: text,
+  next: int,  // the next one of the same metric, or -1
+  cell: int,  // the first of its counts
+  x: float,   // of a gauge, or the sum of a histogram
+}
+
+impl metric_series {
+  fn series_new(l: &text, cell: int) -> metric_series =
+    metric_series { labels: text_copy(l), next: -1, cell: cell, x: 0.0 }
+}
+
+type series_key
+  requires one_line(labels, len(labels))
+{
+  metric: int,
+  labels: text,
+}
+
+impl series_key {
+  fn series_key_new(metric: int, l: labels) -> series_key =
+    series_key { metric: metric, labels: labels_text(l) }
+
+  fn key_labels(k: series_key) -> labels {
+    let series_key { metric: _, labels } = k;
+    labels_of(labels)
+  }
+}
+
+impl Hash for series_key {
+  fn hash(k: &series_key) -> int = hash(k.labels) ^ hash(k.metric)
+}
+
+// All that can grow. It stands in an array of one, where 'replace' lets a
+// function that borrows the registry put a larger one.
+type metric_store {
+  defs: vec[metric_def],
+  series: vec[metric_series],
+  index: hashmap[series_key, int],
+  counts: vec[int],
+}
+
+impl metric_store {
+  fn store_new() -> metric_store =
+    metric_store { defs: vec_empty[T = metric_def](), series: vec_empty[T = metric_series](), index: hashmap_empty[K = series_key, V = int](), counts: vec_new(0) }
+
+  // Adds the metric d, whose number is the number of metrics before it, with
+  // its series without labels.
+  fn store_define(s: metric_store, d: metric_def) -> metric_store {
+    let metric_store { defs, series, index, counts } = s;
+    let id = vec_len(defs);
+    store_grow(metric_store { defs: vec_push(defs, d), series: series, index: index, counts: counts }, id, no_labels())
+  }
+
+  // Adds a series with these labels to the metric id.
+  fn store_grow(s: metric_store, id: int, l: labels) -> metric_store {
+    let metric_store { defs, series, index, counts } = s;
+    let at = vec_len(series);
+    let cell = vec_len(counts);
+    var counts = counts;
+    if 0 <= id && id < vec_len(defs) {
+      for _ in 0..vec_len(defs.data[id].bounds) + 1 {
+        counts = vec_push(counts, 0);
+      }
+      let last = defs.data[id].last;
+      if 0 <= last && last < at {
+        series.data[last].next = at;
+      } else {
+        defs.data[id].first = at;
+      }
+      defs.data[id].last = at;
+    }
+    let k = series_key_new(id, l);
+    let one = series_new(k.labels, cell);
+    metric_store { defs: defs, series: vec_push(series, one), index: hashmap_insert(index, k, at), counts: counts }
+  }
+}
+
+pub type metrics {
+  limit: int,
+  store: arr(metric_store, 1),
+}
+
+impl metrics {
+  // metrics_new is an empty registry.
+  pub fn metrics_new() -> metrics = metrics_with(METRICS_SERIES)
+
+  // metrics_with lets each metric have so many series with labels.
+  pub fn metrics_with(limit: int) -> metrics requires 0 <= limit =
+    metrics { limit: limit, store: arr_push(arr_empty[T = metric_store](1), store_new()) }
+}
+
+// A metric of a registry. Copy it freely. A plain fn cannot capture one, but
+// it can capture the id: counter { id: id } is the counter again.
+pub extern struct counter {
+  pub id: int,
+}
+
+pub extern struct gauge {
+  pub id: int,
+}
+
+pub extern struct histogram {
+  pub id: int,
+}
+
+// ---- Defining metrics ----
+
+// counter_new defines a number that only goes up, or gives the one that is
+// there under this name. By convention its name ends in "_total". Two metrics
+// of different kinds with one name stop the program.
+pub fn counter_new(m: &metrics, name: &text(n), help: str) -> counter
+  requires metric_name(name, n)
+= counter { id: define(m, Counter, name, help, "") }
+
+// gauge_new defines a number that goes up and down.
+pub fn gauge_new(m: &metrics, name: &text(n), help: str) -> gauge
+  requires metric_name(name, n)
+= gauge { id: define(m, Gauge, name, help, "") }
+
+// histogram_new defines a metric that counts values by size, for quantiles.
+// bounds has the largest value of each bucket but the last, which takes all:
+// numbers in ascending order with spaces between, "0.1 0.5 1" or
+// METRICS_SECONDS. Anything else stops the program. Each series costs a line
+// for every bucket.
+pub fn histogram_new(m: &metrics, name: &text(n), help: str, bounds: str) -> histogram
+  requires metric_name(name, n)
+= histogram { id: define(m, Histogram, name, help, bounds) }
+
+// Stops the program: a metric is defined at the start, so this shows at once.
+fn wrong(name: &text) {
+  log_new(LogError)
+    .log_error("this metric cannot be defined")
+    .log_text("metric", name)
+    .log_end();
+}
+
+fn define(m: &metrics, kind: metric_kind, name: &text(n), help: str, bounds: str) -> int {
+  let d = metric_def_new(kind, name, help, bounds);
+  let found = find_metric(m.store[0], d);
+  if found >= 0 {
+    free(d);
+    found
+  } else {
+    let id = vec_len(m.store[0].defs);
+    let old = replace(m.store, 0, store_new());
+    free(replace(m.store, 0, store_define(old, d)));
+    id
+  }
+}
+
+// The metric that d defines once more, or -1.
+fn find_metric(s: &metric_store, d: &metric_def) -> int {
+  var found = -1;
+  for i in 0..vec_len(s.defs) {
+    if text_eq(s.defs.data[i].name, d.name) && s.defs.data[i].kind == d.kind && same_bounds(s.defs.data[i], d) {
+      found = i;
+    } else if clash(s.defs.data[i], d) {
+      wrong(d.name);
+      abort("std/metrics: the program has another metric with this name");
+    }
+  }
+  found
+}
+
+fn same_bounds(a: &metric_def, b: &metric_def) -> bool {
+  var same = vec_len(a.bounds) == vec_len(b.bounds);
+  for i in 0..vec_len(a.bounds) {
+    same = same && i < vec_len(b.bounds) && a.bounds.data[i] == b.bounds.data[i];
+  }
+  same
+}
+
+// Would the lines of a and b be taken for one metric? A histogram also has
+// the names with "_bucket", "_sum" and "_count".
+fn clash(a: &metric_def, b: &metric_def) -> bool =
+  text_eq(a.name, b.name) || part_of(a, b.name) || part_of(b, a.name)
+
+fn part_of(h: &metric_def, name: &text) -> bool =
+  h.kind == Histogram && text_starts_with(name, h.name)
+    && len(h.name) <= len(name) && is_part(name[len(h.name)..len(name)])
+
+fn is_part(t: &text) -> bool =
+  text_eq(t, "_bucket") || text_eq(t, "_sum") || text_eq(t, "_count")
+
+impl metric_def {
+  fn metric_def_new(kind: metric_kind, name: &text, help: str, bounds: str) -> metric_def {
+    let words = text_words(bounds);
+    defer free(words);
+    var xs = vec_new(0.0);
+    for i in 0..vec_len(words) {
+      match parse_float(words.data[i]) {
+        NotFloat => {
+          wrong(name);
+          abort("std/metrics: a bound of a histogram is not a number");
+        }
+        IsFloat(x) => {
+          let n = vec_len(xs);
+          if !is_finite(x) || n > 0 && !(xs.data[n - 1] < x) {
+            wrong(name);
+            abort("std/metrics: the bounds of a histogram must be finite and ascend");
+          }
+          xs = vec_push(xs, x);
+        }
+      }
+    }
+    if vec_len(xs) > 1000 {
+      wrong(name);
+      abort("std/metrics: a histogram has at most 1000 bounds");
+    }
+    metric_def { name: text_copy(name), help: text_of(help), kind: kind, bounds: xs, first: -1, last: -1, used: false, series: 0 }
+  }
+}
+
+// ---- Observing ----
+
+// counter_inc adds one, counter_add 'by'. A counter stops at 2^62 - 1.
+pub fn counter_inc(m: &metrics, c: counter) {
+  counter_add(m, c, 1);
+}
+
+pub fn counter_add(m: &metrics, c: counter, by: nat) {
+  counter_add_with(m, c, by, no_labels());
+}
+
+pub fn counter_add_with(m: &metrics, c: counter, by: nat, l: labels) {
+  let at = find_series(m, c.id, Counter, l);
+  if at >= 0 {
+    count(m.store[0], at, 0, by);
+  }
+}
+
+pub fn gauge_set(m: &metrics, g: gauge, x: float) {
+  gauge_set_with(m, g, x, no_labels());
+}
+
+pub fn gauge_set_with(m: &metrics, g: gauge, x: float, l: labels) {
+  let at = find_series(m, g.id, Gauge, l);
+  if 0 <= at && at < vec_len(m.store[0].series) {
+    m.store[0].series.data[at].x = x;
+  }
+}
+
+// gauge_add adds to a gauge; a negative number takes away.
+pub fn gauge_add(m: &metrics, g: gauge, by: float) {
+  gauge_add_with(m, g, by, no_labels());
+}
+
+pub fn gauge_add_with(m: &metrics, g: gauge, by: float, l: labels) {
+  let at = find_series(m, g.id, Gauge, l);
+  add_x(m, at, by);
+}
+
+// histogram_observe counts x in its bucket. A NaN is left out: it would make
+// the sum useless for good.
+pub fn histogram_observe(m: &metrics, h: histogram, x: float) {
+  histogram_observe_with(m, h, x, no_labels());
+}
+
+pub fn histogram_observe_with(m: &metrics, h: histogram, x: float, l: labels) {
+  if is_nan(x) {
+    free(l);
+  } else {
+    let at = find_series(m, h.id, Histogram, l);
+    if at >= 0 && 0 <= h.id && h.id < vec_len(m.store[0].defs) {
+      count(m.store[0], at, bucket_of(m.store[0].defs.data[h.id].bounds, x), 1);
+      add_x(m, at, x);
+    }
+  }
+}
+
+fn add_x(m: &metrics, at: int, by: float) {
+  if 0 <= at && at < vec_len(m.store[0].series) {
+    m.store[0].series.data[at].x = m.store[0].series.data[at].x + by;
+  }
+}
+
+// The first bucket whose bound is not below x; behind the bounds, the last.
+fn bucket_of(bounds: &vec[float](n, c), x: float) -> (r: int)
+  ensures 0 <= r && r <= n
+  ensures forall k :: 0 <= k && k < r ==> !(x <= bounds.data[k])
+  ensures r < n ==> x <= bounds.data[r]
+{
+  var i = 0;
+  while i < vec_len(bounds) && !(x <= bounds.data[i])
+    invariant i <= n
+    invariant forall k :: 0 <= k && k < i ==> !(x <= bounds.data[k])
+    decreases n - i
+  {
+    i = i + 1;
+  }
+  i
+}
+
+spec fn up(x: int) -> int = if x < 0 { 0 } else { x }
+
+// a + b, but at most MAX_COUNT. What is below 0, which no count is, is 0.
+fn plus(a: int, b: int) -> (r: int)
+  ensures r == if up(a) + up(b) > MAX_COUNT { MAX_COUNT } else { up(a) + up(b) }
+{
+  let a = if a < 0 { 0 } else { a };
+  let b = if b < 0 { 0 } else { b };
+  if a <= MAX_COUNT && b <= MAX_COUNT - a { a + b } else { MAX_COUNT }
+}
+
+fn count(s: &metric_store, at: int, bucket: nat, by: nat) {
+  if 0 <= at && at < vec_len(s.series) {
+    let cell = s.series.data[at].cell;
+    if 0 <= cell && cell < vec_len(s.counts) && bucket < vec_len(s.counts) - cell {
+      vec_set(s.counts, cell + bucket, plus(vec_get(s.counts, cell + bucket), by));
+    }
+  }
+}
+
+// The series of the metric id with these labels, made if it is new; -1 if id
+// is no metric of this kind, as when it comes from another registry.
+fn find_series(m: &metrics, id: int, kind: metric_kind, l: labels) -> int {
+  if id < 0 || id >= vec_len(m.store[0].defs) || m.store[0].defs.data[id].kind != kind {
+    free(l);
+    -1
+  } else if len(l.text) == 0 {
+    free(l);
+    m.store[0].defs.data[id].used = true;
+    m.store[0].defs.data[id].first
+  } else {
+    let k = series_key_new(id, l);
+    let at = lookup(m.store[0], k);
+    if at >= 0 {
+      free(k);
+      at
+    } else if m.store[0].defs.data[id].series < m.limit {
+      m.store[0].defs.data[id].series = plus(m.store[0].defs.data[id].series, 1);
+      grow(m, id, key_labels(k))
+    } else {
+      free(k);
+      let rest = series_key_new(id, label("overflow", "true"));
+      let at = lookup(m.store[0], rest);
+      if at >= 0 {
+        free(rest);
+        at
+      } else {
+        grow(m, id, key_labels(rest))
+      }
+    }
+  }
+}
+
+fn lookup(s: &metric_store, k: &series_key) -> int =
+  hashmap_get_or(s.index, k, -1)
+
+fn grow(m: &metrics, id: int, l: labels) -> int {
+  let at = vec_len(m.store[0].series);
+  let old = replace(m.store, 0, store_new());
+  free(replace(m.store, 0, store_grow(old, id, l)));
+  at
+}
+
+// ---- Writing ----
+
+// metrics_text is the page for a collector: the metrics in the order in which
+// they were defined, the series of each in the order in which they came up. A
+// metric that has no value yet is written as 0.
+pub fn metrics_text(m: &metrics) -> (r: text)
+  ensures len(r) == 0 || r[len(r) - 1] == 10
+{
+  var r = text_of("");
+  for i in 0..vec_len(m.store[0].defs)
+    invariant len(r) == 0 || r[len(r) - 1] == 10
+  {
+    r = metric_onto(r, m.store[0], m.store[0].defs.data[i]);
+  }
+  r
+}
+
+fn metric_onto(r: text, s: &metric_store, d: &metric_def) -> (o: text)
+  ensures len(o) > 0 && o[len(o) - 1] == 10
+{
+  var r = append_text(append_text(append_text(r, "# HELP "), d.name), " ");
+  r = append_text(escaped_onto(r, d.help, false), "\n# TYPE ");
+  r = append_text(append_text(r, d.name), match d.kind {
+    Counter => " counter",
+    Gauge => " gauge",
+    Histogram => " histogram",
+  });
+  r = append_byte(r, 10);
+  var at = d.first;
+  // Each step goes to a series that was made later.
+  var more = 0 <= at && at < vec_len(s.series);
+  while more
+    invariant len(r) > 0 && r[len(r) - 1] == 10
+    invariant more ==> 0 <= at && at < s.series.n
+    decreases if more { s.series.n - at } else { 0 }
+  {
+    if at != d.first || d.used || d.first == d.last {
+      r = series_onto(r, s, d, s.series.data[at]);
+    }
+    let next = s.series.data[at].next;
+    more = at < next && next < vec_len(s.series);
+    if more {
+      at = next;
+    }
+  }
+  r
+}
+
+fn series_onto(r: text, s: &metric_store, d: &metric_def, one: &metric_series) -> (o: text)
+  ensures len(o) > 0 && o[len(o) - 1] == 10
+= match d.kind {
+  Counter => count_onto(name_onto(r, d.name, "", one.labels, ""), count_at(s, one.cell, 0)),
+  Gauge => float_onto(name_onto(r, d.name, "", one.labels, ""), one.x),
+  Histogram => {
+    var r = r;
+    var sum = 0;
+    for i in 0..vec_len(d.bounds) {
+      sum = plus(sum, count_at(s, one.cell, i));
+      let le = float_to_text(d.bounds.data[i]);
+      r = count_onto(name_onto(r, d.name, "_bucket", one.labels, le), sum);
+      free(le);
+    }
+    sum = plus(sum, count_at(s, one.cell, vec_len(d.bounds)));
+    r = count_onto(name_onto(r, d.name, "_bucket", one.labels, "+Inf"), sum);
+    r = float_onto(name_onto(r, d.name, "_sum", one.labels, ""), one.x);
+    count_onto(name_onto(r, d.name, "_count", one.labels, ""), sum)
+  }
+}
+
+fn count_at(s: &metric_store, cell: int, i: nat) -> int =
+  if 0 <= cell && cell < vec_len(s.counts) && i < vec_len(s.counts) - cell {
+    vec_get(s.counts, cell + i)
+  } else {
+    0
+  }
+
+// name{labels,le="..."} and a space; no le if it is empty.
+fn name_onto(r: text, name: &text, part: &text, l: &text, le: &text) -> text {
+  var r = append_text(append_text(r, name), part);
+  if len(l) > 0 || len(le) > 0 {
+    r = append_text(append_byte(r, 123), l);
+    if len(le) > 0 {
+      if len(l) > 0 {
+        r = append_byte(r, 44);
+      }
+      r = append_byte(append_text(append_text(r, "le=\""), le), 34);
+    }
+    r = append_byte(r, 125);
+  }
+  append_byte(r, 32)
+}
+
+fn count_onto(r: text, x: int) -> (o: text)
+  ensures len(o) > 0 && o[len(o) - 1] == 10
+{
+  let t = int_to_text(x);
+  defer free(t);
+  append_byte(append_text(r, t), 10)
+}
+
+fn float_onto(r: text, x: float) -> (o: text)
+  ensures len(o) > 0 && o[len(o) - 1] == 10
+{
+  let t = if is_nan(x) {
+    text_of("NaN")
+  } else if is_finite(x) {
+    float_to_text(x)
+  } else if x > 0.0 {
+    text_of("+Inf")
+  } else {
+    text_of("-Inf")
+  };
+  defer free(t);
+  append_byte(append_text(r, t), 10)
+}
+
+// ---- Reports of other tasks ----
+
+// metric_event is an observation that another task sends to the owner of the
+// registry: send(tell, event_count(orders, 1, no_labels())).
+pub enum metric_event {
+  CounterAdd(id: int, by: nat, labels: labels),
+  GaugeSet(id: int, x: float, labels: labels),
+  GaugeAdd(id: int, by: float, labels: labels),
+  Observe(id: int, x: float, labels: labels),
+}
+
+pub fn event_count(c: counter, by: nat, l: labels) -> metric_event =
+  CounterAdd(c.id, by, l)
+
+pub fn event_set(g: gauge, x: float, l: labels) -> metric_event =
+  GaugeSet(g.id, x, l)
+
+pub fn event_add(g: gauge, by: float, l: labels) -> metric_event =
+  GaugeAdd(g.id, by, l)
+
+pub fn event_observe(h: histogram, x: float, l: labels) -> metric_event =
+  Observe(h.id, x, l)
+
+// metric_apply does what the event says. One about a metric that this
+// registry does not have is dropped.
+pub fn metric_apply(m: &metrics, e: metric_event) {
+  match e {
+    CounterAdd(id, by, l) => counter_add_with(m, counter { id: id }, by, l),
+    GaugeSet(id, x, l) => gauge_set_with(m, gauge { id: id }, x, l),
+    GaugeAdd(id, by, l) => gauge_add_with(m, gauge { id: id }, by, l),
+    Observe(id, x, l) => histogram_observe_with(m, histogram { id: id }, x, l),
+  }
+}
+
+// metrics_collect applies what comes until every sender is closed.
+pub fn metrics_collect(m: &metrics, events: &receiver[metric_event]) {
+  var more = true;
+  while more {
+    select {
+      e = recv(events) => metric_apply(m, e),
+      closed(events) => {
+        more = false;
+      }
+    }
+  }
+}

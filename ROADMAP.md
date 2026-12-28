@@ -11,9 +11,7 @@ What is missing to run services in production that an LLM wrote:
    handler stops all of them, and prints a line but no backtrace. Needs a design.
 2. **PostgreSQL** (`std/postgres`): the wire protocol in Tygin, over TCP and
    TLS, with SCRAM-SHA-256.
-3. **Metrics** (`std/metrics`): counters and histograms in the text format of
-   Prometheus.
-4. **Evals**: three runs of the hard tier on the language of today, and a task
+3. **Evals**: three runs of the hard tier on the language of today, and a task
    of the size of `apps/stockroom`.
 
 The checker is fuzzed by hand for now: `make fuzz` after each change to it.

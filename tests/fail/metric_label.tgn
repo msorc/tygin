@@ -1,0 +1,9 @@
+// expect: requires label_name(name, n)
+import "std/metrics"
+
+fn main() {
+  let m = metrics_new();
+  let c = m.counter_new("shop_orders_total", "Orders taken.");
+  m.counter_add_with(c, 1, label("le", "NO"));
+  free(m);
+}

@@ -1,0 +1,106 @@
+// The metrics of std/http_server over loopback, with a plain handler and with
+// one that has state: what the server counts, what the handler reports, and
+// that nothing is lost or stuck when many connections report at once.
+import "std/http"
+import "std/http_client"
+import "std/http_server"
+import "std/log"
+import "std/metrics"
+import "std/text"
+import "std/vec"
+
+fn answer(r: &http_request, orders: counter, tell: &sender[metric_event]) -> result[http_response, http_error] =
+  if http_route(r, "POST /orders") {
+    send(tell, event_count(orders, 1, no_labels()));
+    Ok(http_empty(201))
+  } else if http_route(r, "GET /broken") {
+    Err(http_fail(500, f"a secret"))
+  } else {
+    Err(http_no_route(r))
+  }
+
+fn ask(port: int, method: str, path: str) -> text =
+  match http_send(http_request_new(method, f"http://127.0.0.1:{port}{path}"), http_client_new()) {
+    Ok(a) => {
+      let t = f"{a.status} {a.body}";
+      free(a);
+      t
+    }
+    Err(e) => http_failure_text(e),
+  }
+
+fn client(port: int) {
+  for _ in 0..50 {
+    free(ask(port, "POST", "/orders"));
+  }
+}
+
+// The page without the times, which differ from run to run.
+fn show_metrics(port: int) {
+  let page = ask(port, "GET", "/metrics");
+  let lines = text_lines(page);
+  for i in 0..vec_len(lines) {
+    if (!text_contains(lines.data[i], "_bucket") || text_contains(lines.data[i], "+Inf")) && !text_contains(lines.data[i], "_seconds_sum") {
+      println(lines.data[i]);
+    }
+  }
+  free(lines);
+  free(page);
+}
+
+fn use_it(port: int) {
+  let t0 = spawn client(port);
+  let t1 = spawn client(port);
+  let t2 = spawn client(port);
+  let t3 = spawn client(port);
+  join(t0);
+  join(t1);
+  join(t2);
+  join(t3);
+  free(ask(port, "GET", "/broken"));
+  free(ask(port, "GET", "/nothing"));
+  free(ask(port, "MADEUP", "/nothing"));
+  free(ask(port, "HEAD", "/metrics"));
+  let t = ask(port, "POST", "/metrics");  // not the server's
+  println(t);
+  free(t);
+  // The last answers are counted after they were sent.
+  sleep_ms(100);
+  show_metrics(port);
+}
+
+fn registry() -> (metrics, counter) {
+  let m = metrics_new();
+  let c = m.counter_new("shop_orders_total", "Orders taken.");
+  (m, c)
+}
+
+fn main() {
+  for state in 0..2 {
+    match listen_tcp("127.0.0.1", 0) {
+      ListenFailed(code) => println(code),
+      Listening(l) => {
+        let port = local_port(l);
+        let (stop, stopped) = channel[T = bool](1);
+        var o = http_options_new();
+        o.log = log_off();
+        let (m, orders) = registry();
+        let id = orders.id;
+        if state == 0 {
+          println("== plain");
+          let t = spawn http_serve_metrics(l, o, stopped, m, |r, tell| answer(r, counter { id: id }, tell));
+          use_it(port);
+          close(stop);
+          join(t);
+        } else {
+          println("== with state");
+          let t = spawn http_serve_state_metrics(l, o, stopped, m, |r, tell| answer(r, counter { id: id }, tell));
+          use_it(port);
+          close(stop);
+          join(t);
+        }
+        println("stopped");
+      }
+    }
+  }
+}

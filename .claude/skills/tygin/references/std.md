@@ -164,7 +164,7 @@ free what was built on every failure path.
 
 ## Services: signatures, URLs, tables, logs
 
-`std/sha256`, `std/hex`, `std/url`, `std/csv` and `std/log`. Everything from outside is a
+`std/sha256`, `std/hex`, `std/url`, `std/csv`, `std/log` and `std/metrics`. Everything from outside is a
 `result` to match; `r.width` makes the columns of a table proved.
 
 ```tygin
@@ -265,6 +265,14 @@ fn main() {
   csv_row_text(row))` writes a row.
 - `std/log`: the handle is copied, pass it to tasks and functions; lines go to
   stderr; `log_end` is required.
+- `std/metrics`: `let m = metrics_new(); let c = m.counter_new("jobs_total",
+  "Jobs done."); m.counter_inc(c); m.counter_add_with(c, 1, label("kind",
+  "mail"));`, `gauge_new`/`gauge_set`/`gauge_add`, `histogram_new(m, name, help,
+  METRICS_SECONDS)`/`histogram_observe`, `metrics_text(m)`, `free(m)`. One task
+  owns `m`; others get a `sender[metric_event]` and `send(tell, event_count(c,
+  1, no_labels()))`, the owner runs `metrics_collect(m, events)`. Labels need few
+  possible values: never a path, a user or an id. In an HTTP service use
+  `http_run_metrics` ([http.md](http.md)).
 
 ## UTF-8: code points of a text
 

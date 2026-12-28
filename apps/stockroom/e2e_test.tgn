@@ -70,6 +70,27 @@ fn count(answers: receiver[int], n: int, status: int) -> int {
   good
 }
 
+// Does /metrics come to have this line? A request is counted just after its
+// answer was sent.
+fn counted(port: int, line: str) -> bool {
+  var found = false;
+  var i = 0;
+  while i < 100 && !found decreases 100 - i {
+    match http_get(f"http://127.0.0.1:{port}/metrics") {
+      Ok(a) => {
+        found = text_contains(a.body, line);
+        free(a);
+      }
+      Err(e) => free(e),
+    }
+    if !found {
+      sleep_ms(20);
+    }
+    i = i + 1;
+  }
+  found
+}
+
 // The test gives its errors as text, which is what '?' makes of these.
 convert fn from_store(e: store_error) -> text = store_error_text(e)
 
@@ -122,6 +143,10 @@ test fn no_pen_is_sold_twice() -> result[unit, text] {
       spawn shipper(port, clone(tx));
       spawn shipper(port, tx);
       expect_eq(count(answers, 2 * PENS, 200), PENS);
+
+      // The server has counted what the clients saw.
+      expect(counted(port, """http_requests_total{method="POST",status="2xx"} 102"""));
+      expect(counted(port, """http_requests_total{method="POST",status="4xx"} 80"""));
 
       terminate();
       join(server);

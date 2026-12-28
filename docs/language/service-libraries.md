@@ -1,9 +1,10 @@
-# Service libraries: encodings, hashing, URLs, CSV and logs
+# Service libraries: encodings, hashing, URLs, CSV, logs and metrics
 
-Six modules of the standard library for programs that talk to other
+Seven modules of the standard library for programs that talk to other
 programs: `std/hex` and `std/base64` write bytes as text, `std/sha256`
 hashes and authenticates them, `std/url` takes URLs apart, `std/csv` reads
-and writes tables, and `std/log` writes structured log lines. They are
+and writes tables, `std/log` writes structured log lines, and `std/metrics`
+counts for Prometheus. They are
 written in Tygin and verified like any other code, and none of them needs
 a C library.
 
@@ -313,6 +314,114 @@ program stops. The `write` of the C library is the one `extern fn` in
 these modules; it has no contract, so nothing about it is trusted but its
 signature.
 
+## Metrics: `std/metrics`
+
+Counters, gauges and histograms, written in the text format that Prometheus
+reads (version 0.0.4):
+
+```tygin
+import "std/metrics"
+
+fn main() {
+  let m = metrics_new();
+  let orders = m.counter_new("shop_orders_total", "Orders taken.");
+  let wait = m.histogram_new("shop_wait_seconds", "Time in the queue.", "0.1 1 10");
+  m.counter_inc(orders);
+  m.counter_add_with(orders, 2, label("country", "NO").label_and("paid", "yes"));
+  m.histogram_observe(wait, 0.5);
+  print(metrics_text(m));
+  free(m);
+}
+```
+
+```text
+# HELP shop_orders_total Orders taken.
+# TYPE shop_orders_total counter
+shop_orders_total 1
+shop_orders_total{country="NO",paid="yes"} 2
+# HELP shop_wait_seconds Time in the queue.
+# TYPE shop_wait_seconds histogram
+shop_wait_seconds_bucket{le="0.1"} 0
+shop_wait_seconds_bucket{le="1.0"} 1
+shop_wait_seconds_bucket{le="10.0"} 1
+shop_wait_seconds_bucket{le="+Inf"} 1
+shop_wait_seconds_sum 0.5
+shop_wait_seconds_count 1
+```
+
+An HTTP server measures its requests and answers `GET /metrics` by itself:
+[`http_run_metrics`](http.md#metrics).
+
+| Function | Meaning |
+|---|---|
+| `metrics_new()`, `metrics_with(limit)` | an empty registry; `limit` series with labels for each metric instead of `METRICS_SERIES` (1000) |
+| `counter_new(m, name, help)`, `gauge_new(m, name, help)` | define a metric: a small value that is copied |
+| `histogram_new(m, name, help, bounds)` | the largest value of each bucket, ascending, with spaces between; `METRICS_SECONDS` has 13 from 1 ms to 10 s |
+| `counter_inc(m, c)`, `counter_add(m, c, by)` | `by` is a `nat`: a counter never goes down |
+| `gauge_set(m, g, x)`, `gauge_add(m, g, by)` | floats; `by` may be negative |
+| `histogram_observe(m, h, x)` | counts `x` in its bucket; NaN is left out |
+| `counter_add_with(m, c, by, labels)`, `gauge_set_with`, `gauge_add_with`, `histogram_observe_with` | the same for a series with labels |
+| `label(name, value)`, `label_and(l, name, value)`, `no_labels()` | labels, in any order; an empty value is the same as no label |
+| `metrics_text(m)`, `METRICS_TYPE` | the page, and its `Content-Type` |
+
+**Names** are proved to be allowed (`metric_name`, `label_name`): letters,
+digits and `_`, no digit first, and `:` in the names of metrics. The labels
+`le` and `__...` are refused, since they belong to Prometheus. A name with a
+`-` in it is an error at compile time. Values of labels may be any text: `\`,
+`"` and line ends are escaped, and bytes that are not UTF-8 become U+FFFD. The
+type `labels` has as its invariant that no line ends in it.
+
+**Definitions** happen at the start of a program, so what is wrong with them
+stops it (`abort`): bounds that are no numbers or do not ascend, and two
+metrics whose lines would be mixed up, such as a histogram `h` and a counter
+`h_count`. The same definition twice gives the same metric.
+
+**Labels cost memory.** Each set of values is a series of its own for as long
+as the registry lives, and a histogram has a number for each bucket in it. So
+a label must have few values: a route, not a path; never a user. As a net,
+what would be a new series beyond the limit is counted in the one with
+`overflow="true"`. If you see it, a label is wrong.
+
+### Many tasks
+
+Tasks share nothing, so one of them owns the registry, and the others send it
+what they saw:
+
+```tygin
+import "std/metrics"
+
+fn worker(jobs: counter, tell: sender[metric_event]) {
+  for i in 0..100 {
+    send(tell, event_count(jobs, 1, no_labels()));
+  }
+  close(tell);
+}
+
+fn main() {
+  let m = metrics_new();
+  let jobs = m.counter_new("jobs_total", "Jobs done.");
+  let (tell, events) = channel[T = metric_event](256);
+  for i in 0..4 {
+    spawn worker(jobs, clone(tell));
+  }
+  close(tell);
+  metrics_collect(m, events);  // until every sender is closed
+  close(events);
+  print(metrics_text(m));  // jobs_total 400
+  free(m);
+}
+```
+
+`event_count`, `event_set`, `event_add` and `event_observe` make an event, and
+`metric_apply(m, e)` applies one, for an owner that has a `select` of its own.
+When the channel is full, a sender waits until the owner has taken an event:
+nothing is lost, and the owner only computes, so the wait is short. An owner
+must not wait for its senders in any other way, or both wait for good. Once
+the receiver is closed, events are dropped.
+
+An observation takes about 15 ns, 55 ns with a label, and 0.4 µs over a
+channel.
+
 ## Limits
 
 - These modules build their texts byte by byte, at about 50 to 150 MB/s:
@@ -326,3 +435,5 @@ signature.
 - CSV fields are texts: `parse_int` and `parse_float` read numbers. A
   byte order mark at the start of a file becomes part of the first field.
 - Log times have whole seconds, and lines go to standard error only.
+- Metrics have no summaries, native histograms, exemplars or timestamps, and
+  series are never removed. Counters are whole numbers up to 2^62 - 1.

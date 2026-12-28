@@ -28,6 +28,7 @@
 import "std/http"
 import "std/http_wire"
 import "std/log"
+import "std/metrics"
 import "std/vec"
 
 // The limits of a server. The times are in milliseconds.
@@ -53,27 +54,75 @@ pub extern struct http_options {
 pub fn http_options_new() -> http_options =
   http_options { conns: 1024, limits: http_limits_new(), idle_ms: 60000, read_ms: 30000, write_ms: 30000, log: log_new(LogError) }
 
+const TOLD = 1024  // observations under way
+
 // ---- One connection ----
 
 // A request on its way to the task with the state.
 type http_job {
   wire: http_wire,
   request: http_request,
+  began: int,  // when it had arrived, in now_ns
 }
 
 impl http_job {
-  fn job_new(wire: http_wire, request: http_request) -> http_job =
-    http_job { wire: wire, request: request }
+  fn job_new(wire: http_wire, request: http_request, began: int) -> http_job =
+    http_job { wire: wire, request: request, began: began }
 
-  fn job_parts(j: http_job) -> (http_wire, http_request) {
-    let http_job { wire, request } = j;
-    (wire, request)
+  fn job_parts(j: http_job) -> (http_wire, http_request, int) {
+    let http_job { wire, request, began } = j;
+    (wire, request, began)
   }
 }
+
+// What a server with metrics tells the owner of the registry.
+enum http_note {
+  Began,
+  Ended(method: str, status: int, ns: int),  // ns < 0: not timed, and never Began
+  Asked(job: http_job),                      // GET /metrics
+}
+
+// The method for a label: what clients may make up is "other".
+fn method_label(t: &text) -> str =
+  if text_eq(t, "GET") {
+    "GET"
+  } else if text_eq(t, "HEAD") {
+    "HEAD"
+  } else if text_eq(t, "POST") {
+    "POST"
+  } else if text_eq(t, "PUT") {
+    "PUT"
+  } else if text_eq(t, "PATCH") {
+    "PATCH"
+  } else if text_eq(t, "DELETE") {
+    "DELETE"
+  } else if text_eq(t, "OPTIONS") {
+    "OPTIONS"
+  } else {
+    "other"
+  }
+
+fn status_label(status: int) -> str =
+  if status < 200 {
+    "1xx"
+  } else if status < 300 {
+    "2xx"
+  } else if status < 400 {
+    "3xx"
+  } else if status < 500 {
+    "4xx"
+  } else {
+    "5xx"
+  }
+
+fn is_scrape(r: &http_request) -> bool =
+  text_eq(r.path, "/metrics")
+    && (text_eq(r.method, "GET") || text_eq(r.method, "HEAD"))
 
 // Who answers: the task of the connection itself, or the one with the state.
 enum http_mode {
   HttpDirect(f: fn(&http_request) -> result[http_response, http_error]),
+  HttpMeasured(f: fn(&http_request, &sender[metric_event]) -> result[http_response, http_error]),
   HttpQueued,
 }
 
@@ -109,7 +158,7 @@ fn another(w: &http_wire, down: &sender[bool], ms: nat) -> bool {
 
 // Serves the requests of one connection, from its first one or from where
 // answer_job left off. In the queued mode it ends by handing the connection on.
-fn connection(w: http_wire, mode: http_mode, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job]) {
+fn connection(w: http_wire, mode: http_mode, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job], tell: sender[metric_event], notes: sender[http_note], seen: bool) {
   var w = w;
   var more = true;
   var gone = false;  // the connection was handed on
@@ -117,25 +166,45 @@ fn connection(w: http_wire, mode: http_mode, o: http_options, down: sender[bool]
     let (w2, r) = http_read_request(w, o.limits, http_deadline(at_least_0(o.read_ms)), at_least_0(o.write_ms));
     match r {
       Err(f) => {
+        if seen && f != HttpQuiet && f != HttpCut {
+          send(notes, Ended("other", http_fault_status(f), -1));
+        }
         refuse(w2, f, o);
         w = http_wire_text(text_of(""), 1);
         more = false;
       }
-      Ok(r) => match mode {
-        HttpDirect(f) => {
-          let start = now_ms();
-          let a = f(r);
-          more = answer(w2, r, a, o, stopping(down), start);
-          free(r);
-          w = w2;
+      Ok(r) => if seen && is_scrape(r) {
+        send(notes, Asked(job_new(w2, r, now_ns())));
+        w = http_wire_text(text_of(""), 1);
+        more = false;
+        gone = true;
+      } else {
+        let start = now_ms();
+        let began = now_ns();
+        if seen {
+          send(notes, Began);
         }
-        HttpQueued => {
-          send(jobs, job_new(w2, r));
-          w = http_wire_text(text_of(""), 1);
-          more = false;
-          gone = true;
+        match mode {
+          HttpDirect(f) => {
+            let a = f(r);
+            more = answer(w2, r, a, o, stopping(down), start, notes, seen, began);
+            free(r);
+            w = w2;
+          }
+          HttpMeasured(f) => {
+            let a = f(r, tell);
+            more = answer(w2, r, a, o, stopping(down), start, notes, seen, began);
+            free(r);
+            w = w2;
+          }
+          HttpQueued => {
+            send(jobs, job_new(w2, r, began));
+            w = http_wire_text(text_of(""), 1);
+            more = false;
+            gone = true;
+          }
         }
-      }
+      },
     }
   }
   free(w);
@@ -145,11 +214,13 @@ fn connection(w: http_wire, mode: http_mode, o: http_options, down: sender[bool]
   close(down);
   close(over);
   close(jobs);
+  close(tell);
+  close(notes);
 }
 
-fn start_connection(c: conn, mode: http_mode, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job]) {
+fn start_connection(c: conn, mode: http_mode, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job], tell: sender[metric_event], notes: sender[http_note], seen: bool) {
   set_nodelay(c, true);
-  connection(http_wire_conn(c), mode, o, down, over, jobs);
+  connection(http_wire_conn(c), mode, o, down, over, jobs, tell, notes, seen);
 }
 
 fn since(start: int) -> int {
@@ -158,7 +229,7 @@ fn since(start: int) -> int {
 }
 
 // Sends the answer a to r: does the connection go on?
-fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error], o: http_options, last: bool, start: int) -> bool {
+fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error], o: http_options, last: bool, start: int, notes: &sender[http_note], seen: bool, began: int) -> bool {
   let a: result[http_response, http_error] = match a {
     Ok(a) => if a.refused {
       free(a);
@@ -195,6 +266,11 @@ fn answer(w: &http_wire, r: &http_request, a: result[http_response, http_error],
       .log_bool("sent", sent)
       .log_end();
   }
+  if seen {
+    let now = now_ns();
+    let ns = if 0 <= began && began <= now { now - began } else { 0 };
+    send(notes, Ended(method_label(r.method), a.status, ns));
+  }
   let more = sent && !a.close;
   free(a);
   more
@@ -219,15 +295,15 @@ fn refuse(w: http_wire, f: http_fault, o: http_options) {
 
 // The task that owns the state: calls handler for one request after the
 // other, until quit is closed.
-fn keeper(handler: own fn(&http_request) -> result[http_response, http_error], o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job], work: receiver[http_job], quit: receiver[bool]) {
+fn keeper(handler: own fn(&http_request, &sender[metric_event]) -> result[http_response, http_error], o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job], tell: sender[metric_event], notes: sender[http_note], seen: bool, work: receiver[http_job], quit: receiver[bool]) {
   var more = true;
   while more {
     select {
       j = recv(work) => {
-        let (w, r) = job_parts(j);
+        let (w, r, began) = job_parts(j);
         let start = now_ms();
-        let a = handler(r);
-        spawn answer_job(w, r, a, start, o, clone(down), clone(over), clone(jobs));
+        let a = handler(r, tell);
+        spawn answer_job(w, r, a, HttpQueued, start, o, clone(down), clone(over), clone(jobs), clone(tell), clone(notes), seen, seen, began);
       }
       closed(quit) => {
         more = false;
@@ -238,22 +314,87 @@ fn keeper(handler: own fn(&http_request) -> result[http_response, http_error], o
   close(down);
   close(over);
   close(jobs);
+  close(tell);
+  close(notes);
   close(work);
   close(quit);
 }
 
-// Sends an answer of the keeper, and goes on with the connection.
-fn answer_job(w: http_wire, r: http_request, a: result[http_response, http_error], start: int, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job]) {
-  let more = answer(w, r, a, o, stopping(down), start);
+// What handlers told before somebody asks is in the answer.
+fn apply_waiting(m: &metrics, events: &receiver[metric_event]) {
+  var i = 0;
+  while i < TOLD decreases TOLD - i {
+    select {
+      e = recv(events) => {
+        metric_apply(m, e);
+        i = i + 1;
+      }
+      after(0) => {
+        i = TOLD;
+      }
+    }
+  }
+}
+
+// The task that owns the registry: it applies what the others tell, and
+// answers GET /metrics. It never waits for one of them, so a full channel
+// always empties.
+fn metrics_keeper(m: metrics, mode: http_mode, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job], tell: sender[metric_event], notes: sender[http_note], events: receiver[metric_event], heard: receiver[http_note], quit: receiver[bool]) {
+  let requests = m.counter_new("http_requests_total", "Requests answered, by method and class of status.");
+  let seconds = m.histogram_new("http_request_duration_seconds", "Time from the end of a request to the end of its response.", METRICS_SECONDS);
+  let running = m.gauge_new("http_requests_in_flight", "Requests that are being answered.");
+  var more = true;
+  while more {
+    select {
+      e = recv(events) => metric_apply(m, e),
+      n = recv(heard) => match n {
+        Began => m.gauge_add(running, 1.0),
+        Ended(method, status, ns) => {
+          m.counter_add_with(requests, 1, label("method", method).label_and("status", status_label(status)));
+          if ns >= 0 {
+            m.histogram_observe(seconds, to_float(ns) / 1e9);
+            m.gauge_add(running, -1.0);
+          }
+        }
+        Asked(j) => {
+          let (w, r, began) = job_parts(j);
+          let start = now_ms();
+          apply_waiting(m, events);
+          let a: result[http_response, http_error] = Ok(http_bytes(200, METRICS_TYPE, metrics_text(m)));
+          spawn answer_job(w, r, a, mode, start, o, clone(down), clone(over), clone(jobs), clone(tell), clone(notes), false, true, began);
+        }
+      }
+      closed(quit) => {
+        more = false;
+      }
+    }
+  }
+  free(m);
+  close(down);
+  close(over);
+  close(jobs);
+  close(tell);
+  close(notes);
+  close(events);
+  close(heard);
+  close(quit);
+}
+
+// Sends an answer of a keeper, and goes on with the connection. 'this' is
+// for the answer, 'seen' for the requests after it.
+fn answer_job(w: http_wire, r: http_request, a: result[http_response, http_error], mode: http_mode, start: int, o: http_options, down: sender[bool], over: sender[int], jobs: sender[http_job], tell: sender[metric_event], notes: sender[http_note], this: bool, seen: bool, began: int) {
+  let more = answer(w, r, a, o, stopping(down), start, notes, this, began);
   free(r);
   if more {
-    connection(w, HttpQueued, o, down, over, jobs);
+    connection(w, mode, o, down, over, jobs, tell, notes, seen);
   } else {
     free(w);
     send(over, 1);
     close(down);
     close(over);
     close(jobs);
+    close(tell);
+    close(notes);
   }
 }
 
@@ -270,20 +411,82 @@ pub fn http_serve(l: listener, o: http_options, stop: receiver[bool], handler: f
   close(work);
   let (down, up) = channel[T = bool](1);
   let (over, ended) = channel[T = int](64);
-  serve_until(l, HttpDirect(handler), o, stop, down, up, over, ended, jobs);
+  let (tell, notes) = nothing_measured();
+  serve_until(l, HttpDirect(handler), o, stop, down, up, over, ended, jobs, tell, notes, false);
+}
+
+// Channels that nobody reads: a send drops its message.
+fn nothing_measured() -> (sender[metric_event], sender[http_note]) {
+  let (tell, events) = channel[T = metric_event](1);
+  let (notes, heard) = channel[T = http_note](1);
+  close(events);
+  close(heard);
+  (tell, notes)
 }
 
 // http_serve_state is http_serve for a closure with state, which runs for
 // one request at a time. It is freed with its state at the end.
 pub fn http_serve_state(l: listener, o: http_options, stop: receiver[bool], handler: own fn(&http_request) -> result[http_response, http_error]) {
+  let (tell, notes) = nothing_measured();
+  let handler: own fn(&http_request, &sender[metric_event]) -> result[http_response, http_error] = |r, _| handler(r);
+  let seen = false;
   let (jobs, work) = channel[T = http_job](64);
   let (down, up) = channel[T = bool](1);
   let (over, ended) = channel[T = int](64);
   let (quit, done) = channel[T = bool](1);
-  let k = spawn keeper(handler, o, clone(down), clone(over), clone(jobs), work, done);
-  serve_until(l, HttpQueued, o, stop, down, up, over, ended, jobs);
+  let k = spawn keeper(handler, o, clone(down), clone(over), clone(jobs), clone(tell), clone(notes), seen, work, done);
+  serve_until(l, HttpQueued, o, stop, down, up, over, ended, jobs, tell, notes, seen);
   close(quit);
   join(k);
+}
+
+// http_serve_metrics is http_serve with metrics. The server takes the
+// registry m, measures each request (http_requests_total by method and class
+// of status, http_request_duration_seconds, http_requests_in_flight), and
+// answers GET /metrics itself, which is not counted. The handler gets a
+// sender for observations of its own; it may capture the id of a metric:
+//
+//   let id = m.counter_new("shop_orders_total", "Orders taken.").id;
+//   http_run_metrics(l, o, m, |r, tell| {
+//     send(tell, event_count(counter { id: id }, 1, no_labels()));
+//     ..
+//   });
+//
+// Everybody who reaches the server can read /metrics: a proxy in front of it
+// should not pass that path on.
+pub fn http_serve_metrics(l: listener, o: http_options, stop: receiver[bool], m: metrics, handler: fn(&http_request, &sender[metric_event]) -> result[http_response, http_error]) {
+  let (jobs, work) = channel[T = http_job](1);
+  close(work);
+  let (down, up) = channel[T = bool](1);
+  let (over, ended) = channel[T = int](64);
+  let (tell, events) = channel[T = metric_event](TOLD);
+  let (notes, heard) = channel[T = http_note](TOLD);
+  let (quit, done) = channel[T = bool](1);
+  let seen = true;
+  let k = spawn metrics_keeper(m, HttpMeasured(handler), o, clone(down), clone(over), clone(jobs), clone(tell), clone(notes), events, heard, done);
+  serve_until(l, HttpMeasured(handler), o, stop, down, up, over, ended, jobs, tell, notes, seen);
+  close(quit);
+  join(k);
+}
+
+// http_serve_state_metrics is http_serve_state with the same metrics. The
+// duration has the time that a request waits for its turn in it.
+pub fn http_serve_state_metrics(l: listener, o: http_options, stop: receiver[bool], m: metrics, handler: own fn(&http_request, &sender[metric_event]) -> result[http_response, http_error]) {
+  let (jobs, work) = channel[T = http_job](64);
+  let (down, up) = channel[T = bool](1);
+  let (over, ended) = channel[T = int](64);
+  let (tell, events) = channel[T = metric_event](TOLD);
+  let (notes, heard) = channel[T = http_note](TOLD);
+  let (quit, done) = channel[T = bool](1);
+  let (quit2, done2) = channel[T = bool](1);
+  let seen = true;
+  let k = spawn keeper(handler, o, clone(down), clone(over), clone(jobs), clone(tell), clone(notes), seen, work, done);
+  let k2 = spawn metrics_keeper(m, HttpQueued, o, clone(down), clone(over), clone(jobs), clone(tell), clone(notes), events, heard, done2);
+  serve_until(l, HttpQueued, o, stop, down, up, over, ended, jobs, tell, notes, seen);
+  close(quit);
+  join(k);  // tells no more
+  close(quit2);
+  join(k2);
 }
 
 // http_run is http_serve until the program gets SIGTERM or SIGINT.
@@ -298,6 +501,19 @@ pub fn http_run_state(l: listener, o: http_options, handler: own fn(&http_reques
   let (tx, stop) = channel[T = bool](1);
   spawn on_signal(watch_signals(SigTerm, SigInt), tx);
   http_serve_state(l, o, stop, handler);
+}
+
+// http_run_metrics and http_run_state_metrics serve until SIGTERM or SIGINT.
+pub fn http_run_metrics(l: listener, o: http_options, m: metrics, handler: fn(&http_request, &sender[metric_event]) -> result[http_response, http_error]) {
+  let (tx, stop) = channel[T = bool](1);
+  spawn on_signal(watch_signals(SigTerm, SigInt), tx);
+  http_serve_metrics(l, o, stop, m, handler);
+}
+
+pub fn http_run_state_metrics(l: listener, o: http_options, m: metrics, handler: own fn(&http_request, &sender[metric_event]) -> result[http_response, http_error]) {
+  let (tx, stop) = channel[T = bool](1);
+  spawn on_signal(watch_signals(SigTerm, SigInt), tx);
+  http_serve_state_metrics(l, o, stop, m, handler);
 }
 
 fn on_signal(signals: receiver[signal], tell: sender[bool]) {
@@ -316,7 +532,7 @@ fn told(stop: &receiver[bool]) -> bool =
 
 // The loop that accepts connections. Tasks ask by down whether up is closed,
 // and say by over that a connection has ended.
-fn serve_until(l: listener, mode: http_mode, o: http_options, stop: receiver[bool], down: sender[bool], up: receiver[bool], over: sender[int], ended: receiver[int], jobs: sender[http_job]) {
+fn serve_until(l: listener, mode: http_mode, o: http_options, stop: receiver[bool], down: sender[bool], up: receiver[bool], over: sender[int], ended: receiver[int], jobs: sender[http_job], tell: sender[metric_event], notes: sender[http_note], seen: bool) {
   var live = 0;
   while !told(stop) {
     live = settle(ended, live);
@@ -333,7 +549,7 @@ fn serve_until(l: listener, mode: http_mode, o: http_options, stop: receiver[boo
         Accepted(c) => {
           if live < 0x7fff_ffff {
             live = live + 1;
-            spawn start_connection(c, mode, o, clone(down), clone(over), clone(jobs));
+            spawn start_connection(c, mode, o, clone(down), clone(over), clone(jobs), clone(tell), clone(notes), seen);
           } else {
             close_conn(c);
           }
@@ -359,6 +575,8 @@ fn serve_until(l: listener, mode: http_mode, o: http_options, stop: receiver[boo
   close(down);
   close(over);
   close(jobs);
+  close(tell);
+  close(notes);
 }
 
 // Takes the messages of connections that have ended: how many are left.

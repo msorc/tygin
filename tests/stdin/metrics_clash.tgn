@@ -1,0 +1,11 @@
+// A histogram named h also has the lines h_bucket, h_sum and h_count: another
+// metric of such a name stops the program.
+import "std/metrics"
+
+fn main() {
+  let m = metrics_new();
+  m.histogram_new("wait_seconds", "Time in the queue.", "0.1 1");
+  println("defined");
+  m.counter_new("wait_seconds_count", "Taken.");
+  free(m);
+}

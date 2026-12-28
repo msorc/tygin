@@ -3,6 +3,7 @@
 // and which status an error has. What is allowed is decided in domain.tgn.
 //
 //   GET  /healthz                     is the service up?
+//   GET  /metrics                     for Prometheus: requests, times
 //   GET  /items?after=SKU&limit=N     items in the order of their codes
 //   POST /items                       {"sku": "PEN", "name": "A pen"}
 //   GET  /items/{sku}
@@ -15,6 +16,7 @@ import "std/http"
 import "std/http_server"
 import "std/json"
 import "std/log"
+import "std/metrics"
 import "std/order"
 import "std/sqlite"
 import "std/text"
@@ -90,11 +92,13 @@ impl app {
 // so requests are answered one after the other: no lock to forget, and no
 // transaction that another one gets in the way of. Reading requests and
 // sending responses go on side by side.
+//
+// GET /metrics is answered by the server, with the requests it has counted.
 pub fn app_run(a: app, l: listener) {
   var o = http_options_new();
   o.log = a.log;
   o.limits.body = 64 * 1024;
-  http_run_state(l, o, |r: &http_request| answer(a, r));
+  http_run_state_metrics(l, o, metrics_new(), |r, _| answer(a, r));
 }
 
 pub fn answer(a: &app, r: &http_request) -> result[http_response, http_error] =

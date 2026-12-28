@@ -1,0 +1,8 @@
+// expect: requires metric_name(name, n)
+import "std/metrics"
+
+fn main() {
+  let m = metrics_new();
+  m.counter_new("shop-orders-total", "Orders taken.");
+  free(m);
+}

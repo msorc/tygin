@@ -139,6 +139,11 @@ writer at a time in any case. For slow queries, open a connection in each task
 requests under way are answered. Then the closure is freed, and the
 connection with it.
 
+**Metrics.** `http_run_state_metrics` is `http_run_state` with `GET /metrics`
+for [Prometheus](language/http.md#metrics): requests by method and class of
+status, how long they took, and how many are under way. It takes a registry,
+to which a service can add numbers of its own.
+
 ## Configuration and logs
 
 `args_value_env(a, "port", "STOCKROOM_PORT", "8080")` is the option `--port`,
@@ -183,9 +188,14 @@ counts the same for the library):
 ```text
 apps/stockroom/store.tgn: partial: store_reserve: not proved to terminate (it calls 'sql_begin', which may not return)
 apps/stockroom/store.tgn: partial: store_settle: not proved to terminate (it calls 'sql_begin', which may not return)
-std: 2 abort, 25 extern, 3 partial, 9 dropped
+std: 8 abort, 8 axiom, 25 extern, 3 partial, 37 dropped
 2 entries: 2 partial
 ```
+
+The axioms in the library are the definitions of UTF-8 in `std/utf8`, which
+`std/metrics` uses for the values of labels. Its `abort`s are for collections
+that grow past what memory can hold, and for two metrics that clash or a
+histogram with bad bounds, which stop the service when it starts.
 
 **Proved**
 
@@ -216,5 +226,5 @@ std: 2 abort, 25 extern, 3 partial, 9 dropped
 
 Authentication, TLS ([`listen_tls`](language/network.md)), a key that makes a
 repeated `POST /reservations` harmless, migrations of the schema (the tables
-are only made if they are missing), metrics, and reservations that end by
+are only made if they are missing), and reservations that end by
 themselves.

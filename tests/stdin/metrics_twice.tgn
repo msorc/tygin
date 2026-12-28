@@ -1,0 +1,9 @@
+// One histogram has one set of bounds.
+import "std/metrics"
+
+fn main() {
+  let m = metrics_new();
+  m.histogram_new("wait_seconds", "Time in the queue.", "0.1 1");
+  m.histogram_new("wait_seconds", "Time in the queue.", "0.1 2");
+  free(m);
+}
