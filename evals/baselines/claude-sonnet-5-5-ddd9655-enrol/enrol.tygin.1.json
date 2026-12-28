@@ -1,0 +1,53 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "ddd9655",
+  "started": "2026-12-28T14:30:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {
+      "contract": "error: assertion may not hold"
+    },
+    "derives": 9,
+    "multiline": 64,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 31,
+  "tool_calls": {
+    "Bash": 28,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 23,
+  "check_errors": [
+    "roll 'r' is never used up",
+    "cannot tell which 'option' this 'None' is",
+    "only functions inside 'impl health' can create a health",
+    "'text_copy' is declared in std/text.tgn, which this file does not import",
+    "'join' is a built-in and cannot be redefined",
+    "precondition of 'store_add_course' may not hold",
+    "expected a variant name or '_', found '0'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 58,
+    "cache_read": 2148108,
+    "cache_write": 103254,
+    "output": 46258
+  },
+  "cost_usd": 1.0905228000000002,
+  "wall_seconds": 327.286139521
+}

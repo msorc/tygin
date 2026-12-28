@@ -43,9 +43,11 @@ Done means:
 
 - **`ensures` states what a caller needs.** Callers, tests and later proofs
   see only the contract. A function that merely verifies may still promise
-  nothing. Say when it succeeds in both directions: `ensures r == Ok <==> n <= free`
-  (true together or false together). Do not weaken a contract, or add a `requires` the task does not
-  allow, to make an error go away.
+  nothing. Say when it succeeds in both directions: `ensures r == Ok <==> n <= free`.
+  Split the cases on the inputs, `n > free ==> ..` and `n <= free ==> ..`, not on
+  the result: `r == -1 ==> ..` and `r >= 0 ==> ..` say nothing of an `r` of -2. Do not
+  weaken a contract, or add a `requires` the task does not allow, to make an error
+  go away.
 - `tygin check`, `tygin test` and `tygin fmt -check` pass.
 - `tygin mutate` was run on what you wrote. For each line it prints, say it in
   the `ensures`, write a test, or tell the user that the contract leaves it open.

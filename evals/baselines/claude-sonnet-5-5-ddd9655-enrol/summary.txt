@@ -1,0 +1,22 @@
+tygin by claude-sonnet-5-5, tygin ddd9655
+
+hard   pass  first ok  checks  output  cost    seconds  runtime  failed parts
+enrol  1/3   0/3       36      58787   $1.452  648      0        contract 2
+all 1  1/3   0/3       36      58787   $1.452  648      0        contract 2
+
+Use of features, in 3 graded runs: derive Json in 3, """ strings in 3
+
+Compiler errors (the first of each failed check) by cause:
+  hard
+     3  unknown API
+     2  syntax
+     8  ownership
+     0  overflow
+     1  invariant
+     8  other proof
+    10  types and rules
+    32  total
+
+The first error of a session, without names (3 of 3 sessions had one; held-out tasks left out):
+   2  roll '_' is never used up  (enrol)
+   1  this temporary option[roll] would be leaked; bind it with '_' first  (enrol)

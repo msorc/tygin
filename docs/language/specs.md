@@ -278,6 +278,20 @@ fn half(n: int) -> (r: option[int])
 = if n % 2 == 0 { Some(n / 2) } else { None }
 ```
 
+Split cases on what goes in, not on what comes out. This contract names -1
+and the results from 0 up, so for a caller `r` may as well be -2, whatever
+`n` is:
+
+```tygin
+fn room(n: int, free: int) -> (r: int)
+  requires 0 <= n && 0 <= free
+  ensures r == -1 ==> n > free
+  ensures r >= 0 ==> r == free - n
+```
+
+With `ensures n > free ==> r == -1` and `ensures n <= free ==> r == free - n`
+each call has its result.
+
 `<==>` takes conditions only; ints, texts and whole values are compared with
 `==`. On two bools `==` means the same, but it binds tighter than `&&`, so
 `(r == Some) == (n % 2 == 0)` needs its parentheses

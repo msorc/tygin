@@ -15,6 +15,7 @@ their totals.
 | `claude-haiku-5-5-197c877-hard` | hard | claude-haiku-5-5 | 197c877 | 2.1.353 | 1 |
 | `claude-sonnet-5-5-hard` | hard | claude-sonnet-5-5 | see below | 2.1.353 | 1 |
 | `claude-sonnet-5-5-5eda52d-hard` | hard, with `bookings` and `enrol` | claude-sonnet-5-5 | 5eda52d, `enrol` see below | 2.1.358 | 3 |
+| `claude-sonnet-5-5-ddd9655-enrol` | `enrol` | claude-sonnet-5-5 | ddd9655 | 2.1.358 | 3 |
 
 46187e5 is the tree before `std/text`, `tygin doc` and the import hints, with
 `tygin audit` and the evals added. To compare with a baseline, use the same
@@ -176,6 +177,29 @@ What went wrong on the way. The first two are mended since: `<==>` is an operato
   not have. All four sessions of `enrol` looked for it on the disk.
 - The largest group of errors in `enrol` is ownership (8 of 24): an old record that is not freed after its
   fields were read, and `?` while a text is held.
+
+## `enrol` with `<==>` and `tygin init -service`: ddd9655
+
+3 more runs of `enrol` with Sonnet 5.5 and the same CLI (`claude-sonnet-5-5-ddd9655-enrol`),
+$4.06: **1/3 passed**, against 3/3 before.
+
+| | pass | checks | output tokens | cost | seconds |
+|---|---|---|---|---|---|
+| 5eda52d and the task | 3/3 | 29 | 50921 | $1.263 | 470 |
+| ddd9655 | 1/3 | 36 | 58787 | $1.452 | 648 |
+
+- What the two changes were for is gone: all three sessions wrote `<==>` and none had an error
+  from it, and all three ran `tygin init -service` where they used to search the disk. It made
+  nothing cheaper; the medians are higher, within the noise.
+- Both failures are the same hole in the contract of `roll_resize`: `r.enrolled > seats <==>
+  promoted == -1`, and the rest under `promoted >= 0 ==> ..`. So a caller cannot rule
+  out -2. The code is right and passes the tests over HTTP. The same contracts with `==` fail
+  under the compiler before, and pass once the cases are split on `r.enrolled <= seats`, as
+  all four earlier sessions had them. `tygin mutate` did not show the hole: no change that it
+  tries gives a -2.
+- Three runs a side do not prove a cause, but one is likely: the skill had a new sentence, "say when
+  it succeeds in both directions: `ensures r == Ok <==> n <= free`", which speaks of the
+  result first. It now says to split the cases on the inputs. That is not measured yet.
 
 ## The hard tier: first runs
 

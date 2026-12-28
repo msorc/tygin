@@ -1,0 +1,61 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "ddd9655",
+  "started": "2026-12-28T14:30:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {
+      "contract": "error: assertion may not hold"
+    },
+    "derives": 9,
+    "multiline": 104,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 47,
+  "tool_calls": {
+    "Bash": 44,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 42,
+  "check_errors": [
+    "roll 'r' is never used up",
+    "precondition of 'roll_leave' may not hold",
+    "cannot tell which 'option' this 'None' is",
+    "postcondition may not hold",
+    "only functions inside 'impl health' can create a health",
+    "this temporary health would be leaked; bind it with 'let' first",
+    "'text_copy' is declared in std/text.tgn, which this file does not import",
+    "text 'why' is never freed",
+    "expected an expression, found '['",
+    "enrolment 'store_enrolment?4' is never used up",
+    "expected an expression, found '['",
+    "cannot move borrowed text 'body'",
+    "argument 'target' should be str, found text",
+    "'t[from..len(t)]' may not be a range of 't'",
+    "precondition of 'text_split' may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 92,
+    "cache_read": 4063232,
+    "cache_write": 125851,
+    "output": 60565
+  },
+  "cost_usd": 1.5155611999999998,
+  "wall_seconds": 648.115065249
+}

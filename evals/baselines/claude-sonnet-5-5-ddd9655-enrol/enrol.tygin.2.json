@@ -1,0 +1,54 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "ddd9655",
+  "started": "2026-12-28T14:30:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 8,
+    "multiline": 88,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 43,
+  "tool_calls": {
+    "Bash": 40,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 36,
+  "check_errors": [
+    "this temporary option[roll] would be leaked; bind it with 'let' first",
+    "a '_' arm would drop this loaded without freeing it",
+    "array index may be out of bounds",
+    "'text_copy' is declared in std/text.tgn, which this file does not import",
+    "cannot tell which 'option' this 'None' is",
+    "bad format spec ':{seats}'",
+    "'course' is also declared in store.tgn, which this file imports",
+    "'t[0..3]' may not be a range of 't'",
+    "precondition of 'store_add_course' may not hold",
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 80,
+    "cache_read": 3668124,
+    "cache_write": 124382,
+    "output": 58787
+  },
+  "cost_usd": 1.4523704000000002,
+  "wall_seconds": 665.140325072
+}
