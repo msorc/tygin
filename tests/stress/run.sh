@@ -64,8 +64,13 @@ for src in tests/stress/*.tgn; do
         export TYGIN_WORKERS="$w" ASAN_OPTIONS=detect_leaks=$leaks:fast_unwind_on_malloc=0 TSAN_OPTIONS=suppressions=$PWD/tests/stress/tsan.supp LSAN_OPTIONS=print_suppressions=0:suppressions=$PWD/tests/stress/lsan.supp
         case $name in
         io_poll)
-          (sleep 2; echo 42) | timeout 60 "${b}_$kind" > "$tmp/out" 2> "$tmp/err"
-          rc=$? ;;
+          # The 2 s start when the program's side of the pipe is opened: on a
+          # busy machine the files before it can take that long.
+          rm -f "$tmp/in"; mkfifo "$tmp/in"
+          (exec 3> "$tmp/in"; sleep 2; echo 42 >&3) &
+          timeout 60 "${b}_$kind" > "$tmp/out" 2> "$tmp/err" < "$tmp/in"
+          rc=$?
+          wait $! ;;
         pipe_full)
           { timeout 60 "${b}_$kind" 2> "$tmp/err"; echo $? > "$tmp/rc"; } | (sleep 3; cat) | sort | uniq -c | sed 's/^ *//' > "$tmp/out"
           rc=$(cat "$tmp/rc") ;;
