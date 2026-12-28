@@ -13,6 +13,7 @@ or clang).
 | `tygin test [FILE...] [-run RE] [-v] [-json]` | verify, then run each `test fn` in its own process |
 | `tygin bench FILE [-run RE] [-time 1s]` | time each `bench fn` |
 | `tygin audit FILE...` | what the program relies on beyond proofs |
+| `tygin trace PROGRAM [LOG]` | functions and lines of the `tygin: trace ...` line that a built program prints when it stops (`run` and `test` show them at once) |
 | `tygin mutate [-run RE] [-proofs] [-json] [FILE...]` | small changes to the code that no contract or test notices |
 | `tygin fmt [-check] FILE...` | format in place; `-check` lists files that would change |
 | `tygin emit-c FILE` | the generated C |

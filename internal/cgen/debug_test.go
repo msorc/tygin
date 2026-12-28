@@ -40,7 +40,7 @@ func TestDebugLines(t *testing.T) {
 				t.Error("plain output has #line directives")
 			}
 			abs, _ := filepath.Abs(path)
-			csrc := cgen.GenerateDebug(res.Prog, path)
+			csrc := cgen.GenerateFile(res.Prog, path, cgen.DebugLines)
 			re := regexp.MustCompile(`(?m)^#line (\d+) "(.*)"$`)
 			n := 0
 			for _, m := range re.FindAllStringSubmatch(csrc, -1) {

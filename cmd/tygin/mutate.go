@@ -301,7 +301,7 @@ func (m *mutateCmd) runTests(prog *syntax.Program, t *testFile, passed func(stri
 	}
 	defer os.RemoveAll(tmp)
 	bin := hostTarget.exe(filepath.Join(tmp, "tests"))
-	if err := compileC(cgen.GenerateTests(prog, t.path, false), bin, "-O0", prog.Links, ""); err != nil {
+	if err := compileC(cgen.GenerateTests(prog, t.path, cgen.NoLines), bin, "-O0", prog.Links, ""); err != nil {
 		return "", err
 	}
 	for _, name := range t.names {

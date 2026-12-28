@@ -20,7 +20,7 @@ func runRuntime(t *testing.T, source string, wantCode int, want string) {
 	}
 	exe := filepath.Join(t.TempDir(), "runtime")
 	build := exec.Command("cc", "-O2", "-pthread", "-x", "c", "-", "-o", exe)
-	build.Stdin = strings.NewReader(prelude + stackC + source)
+	build.Stdin = strings.NewReader(prelude + stackC + traceC + source)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

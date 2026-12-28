@@ -628,3 +628,5 @@ it:
 Each of them but the stack overflow first writes everything the program
 printed before it, also what tasks printed (the task runtime buffers
 output), and only one stops the program when several tasks fail at once.
+After those with status 2 and 4, the stack overflow and the plain `recv` comes a line
+`tygin: trace ...`, of which [`tygin trace`](tooling.md#traces) makes the functions and lines that led there.

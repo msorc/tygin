@@ -62,7 +62,7 @@ func runBench(prog *syntax.Program, file, pattern string, verbose bool, timeout,
 	}
 	defer os.RemoveAll(tmp)
 	bin := hostTarget.exe(filepath.Join(tmp, "bench"))
-	if err := compileC(cgen.GenerateBench(prog, file, debug), bin, cflags, prog.Links, ldflags); err != nil {
+	if err := compileC(cgen.GenerateBench(prog, file, linesFor(debug, cgen.NoLines)), bin, cflags, prog.Links, ldflags); err != nil {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		return 1
 	}

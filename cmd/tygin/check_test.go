@@ -120,6 +120,7 @@ func TestCheckFiles(t *testing.T) {
 }
 
 func TestTestFiles(t *testing.T) {
+	t.Setenv("TYGIN_TRACE", "off") // what it says depends on the C compiler
 	t.Chdir(t.TempDir())
 	writeSrc(t, "tygin.pkg", "package demo\n")
 	writeSrc(t, "a.tgn", "test fn one() { println(\"hi\"); expect(true); }\ntest fn two() { expect_eq(1, 2); }\n")

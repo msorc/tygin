@@ -1160,13 +1160,56 @@ replaces the default `-g -O0`. Local names in the debugger are the
 generated C names (`v_a_1`, `m_3`; a record field `x` is `f_x`), and a
 statement is one C line, so `step` moves statement by statement.
 
+## Traces
+
+A program that stops on an error (a failed check, `abort`, `todo`, no memory, a
+stack overflow, a `recv` that has no senders) says what happened and then who called:
+
+```text
+tygin: runtime check failed at server.tgn:8:53: index 9 is out of bounds for length 4
+tygin: trace 4f1c2a9b 254b 2650 124f3 30e9 (tygin trace server)
+```
+
+The second line is for `tygin trace PROGRAM [LOG]`, which reads a log (or
+standard input), finds such lines in it, also with something before them, as in a
+journal, and names the functions and lines:
+
+```text
+$ journalctl -u server | tygin trace server
+tygin: runtime check failed at server.tgn:8:53: index 9 is out of bounds for length 4
+  pick              server.tgn:8
+  handle            server.tgn:19
+  connection        std/http_server.tgn:189
+  start_connection  std/http_server.tgn:223
+```
+
+`tygin run` and `tygin test` show it like that at once.
+
+- `4f1c2a9b` is the build: a program from other sources or flags is refused, since the
+  addresses would mean something else there. So keep the program that
+  you deployed.
+- The line table is in the program, and the code is the same as without
+  it. It is about 100 KB for a small server and 200 KB for `apps/stockroom`. `strip`
+  takes it out: deploy the small one and keep the other for `tygin trace`. What walks
+  the stack stays, some 40 KB. `--cflags
+  "-O2 -g0"` leaves it out from the start, and then only the names of functions are known.
+- The paths in it are as you gave them to `tygin build`, with nothing about your machine.
+- A call that is the last thing a function does may have replaced it, so it
+  is missing from the trace. Functions that were inlined are not missing. An instance of
+  a generic has the name of the generic, and of a stack overflow you see the
+  innermost calls.
+- `TYGIN_TRACE=off` in the environment of the program leaves the line out, and
+  `TYGIN_TRACE=FILE` appends it to a file.
+- A deadlock and `exit` have no trace, and neither has a program for Windows
+  or one built with `zig cc`. On macOS `tygin build` gives names without lines,
+  as the table would be a directory beside the program; `--cflags "-O2 -g1"` makes it.
+
 ## Profiling
 
-A binary built with `-g` and `--cflags "-O2 -g"` is as fast as an ordinary
-one and has the line numbers that a profiler needs. On Linux, with `perf`:
+On Linux an ordinary binary has the line numbers that a profiler needs. With `perf`:
 
 ```sh
-tygin build -g --cflags "-O2 -g" app.tgn -o app
+tygin build app.tgn -o app
 perf record -g ./app
 perf report --no-children
 ```

@@ -7,9 +7,7 @@ in detail today is in [docs/limitations.md](docs/limitations.md).
 
 What is missing to run services in production that an LLM wrote:
 
-1. **Failures in a server.** An `abort` or a failed runtime check in one HTTP
-   handler stops all of them, and prints a line but no backtrace. Needs a design.
-2. **Evals**: three runs of the hard tier on the language of today, and a task
+1. **Evals**: three runs of the hard tier on the language of today, and a task
    of the size of `apps/stockroom`.
 
 The checker is fuzzed by hand for now: `make fuzz` after each change to it.

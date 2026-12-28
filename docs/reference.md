@@ -596,6 +596,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | `tygin check [-json] [FILE...]` | verify the files, or without one the package (a file without `fn main` is checked as a library); exit 1 if any fails; `-json` prints one object per diagnostic and a summary ([Tooling](tooling.md#checking)); `-v` prints the solver's version and the [invariants it inferred](language/loops.md#what-you-need-not-write) for each loop |
 | `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones; the errors of a plain check are shown too (exit 1) ([Tooling](tooling.md#proof-stability)) |
 | `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `abort`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`, `todo`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
+| `tygin trace PROGRAM [LOG]` | name the functions and lines of the `tygin: trace` lines that a program prints when it stops on an error ([Traces](tooling.md#traces)); LOG is standard input if left out |
 | `tygin mutate [-run PATTERN] [-proofs] [-deny] [-json] [FILE...]` | change the functions of the files (or the package) in small ways and list the changes that no contract and no `test fn` notices, and the `pub` functions without an `ensures`; `-proofs` leaves tests out, `-deny` exits 1 if there are any ([Tooling](tooling.md#what-contracts-leave-open)) |
 | `tygin version`, `-v`, `--version` | tygin's version (built from a checkout: that of the commit's tag, or one with the commit in it), the solver's version and the version tested |
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
@@ -627,6 +628,6 @@ Environment: `TYGIN_SMT` (solver binary; default: `z3` beside the `tygin` execut
 `TYGIN_SMT_ONESHOT` (a solver per query), `TYGIN_STD` (standard library
 directory), `TYGIN_PKG` (module cache of [packages](packages.md), default
 `~/.cache/tygin/pkg`), `TYGIN_PKG_GIT` (fetch package `PATH` from
-`$TYGIN_PKG_GIT/PATH` instead of `https://PATH`), and for compiled programs `TYGIN_WORKERS` (task threads, besides `main`'s; 1: one thread for all; also the threads of a parallel loop, the caller included),
+`$TYGIN_PKG_GIT/PATH` instead of `https://PATH`), and for compiled programs `TYGIN_TRACE` (a file for the [trace](tooling.md#traces) of a stop instead of stderr, or `off`), `TYGIN_WORKERS` (task threads, besides `main`'s; 1: one thread for all; also the threads of a parallel loop, the caller included),
 `TYGIN_STACK` (main's stack, default `1G`), `TYGIN_TASK_STACK` (each
 task's, default `64M`). Details: [Getting started](getting-started.md#the-tygin-command).

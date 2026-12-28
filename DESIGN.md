@@ -3565,6 +3565,34 @@ Goose suite (trees, arenas, interpreters):
 - What formats the message of a failed check is out of line (`TL_COLD`), so
   its buffers are not in the frame of every function that tests something.
 
+### Traces
+
+A program that stops prints addresses, and `tygin trace` makes names and lines of
+them from the line table that the C compiler put into the program (`-g1` and
+`#line`). A program in which something is wrong then does the least: it walks its stack
+with the unwinder of the C compiler, linked statically so that a small container
+needs nothing, writes one line, and allocates nothing, which matters
+when the reason is that there is no memory. Until then it costs nothing: no frame pointers,
+and the same instructions as without a line table. The price is size: a small server
+grew from 114 KB to 239 KB, or stripped from 103 KB to 139 KB.
+
+A table of names in the program would need no second step. It was tried:
+it doubled the program, and it was wrong where it mattered, since what had been inlined had
+the name of whatever stood before it in the file. The line table knows inlined calls.
+
+The number in the line is a hash of the C, the flags and the linked files.
+Without it a trace read with the program of another day would give names that
+look right. The paths in the table are those of messages, so that the program
+says nothing of the machine that built it.
+
+`debug/dwarf` finds a line only in a table that is in the order of the addresses.
+gcc's is not: it moves code that seldom runs to another section, and a program
+stops just there. So `cmd/tygin/trace.go` searches the pieces itself.
+
+A stack overflow writes its message first and then walks the innermost 64
+frames, in the signal handler. If the fault came while the C library held a lock,
+that could wait for ever, so an alarm ends the program after five seconds.
+
 ## Tooling
 
 Imports are resolved before checking (`std/...` paths come from the

@@ -195,7 +195,7 @@ func (g *gen) closure(e *syntax.ClosureE) string {
 	body := g.expr(e.Body)
 	fmt.Fprintf(&g.closures, "\n%sstatic %s %s(%s) {\n\t(void)self; %s\n\treturn %s;\n}\n",
 		g.line(e.Pos), g.ctype(rt.Elem), name, strings.Join(ps, ", "), unpack.String(), body)
-	if g.debug {
+	if g.lines {
 		g.closures.WriteString(resetMarker + "\n")
 	}
 	g.env, g.loops = savedEnv, savedLoops

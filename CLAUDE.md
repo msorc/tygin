@@ -33,6 +33,7 @@ go build -o tygin ./cmd/tygin
 ./tygin emit-derive FILE.tgn  # the impls that `derive` items stand for
 ./tygin audit FILE...         # what the files rely on beyond proofs
 ./tygin mutate [FILE...]      # small changes that no contract or test notices
+./tygin trace BIN [LOG]       # functions and lines of the traces that programs print
 ./tygin doc [MODULE] [NAME]   # std and package APIs (-search WORDS)
 ./tygin init [DIR] | lsp | pkg get|tidy|verify | version
 tests/run.sh                  # the main suite: must stay at 0 failures (SHARD=1/4: one of four parts)
@@ -61,7 +62,7 @@ line references in all Markdown files.
 
 Env vars: `TYGIN_SMT`, `TYGIN_CACHE` (dir or `off`: use `off` when
 debugging the solver bridge), `TYGIN_STD`, `TYGIN_PKG`, `TYGIN_PKG_GIT`,
-`TYGIN_WORKERS`, `TYGIN_STACK`, `TYGIN_TASK_STACK`, `TYGIN_SMT_ONESHOT`,
+`TYGIN_WORKERS`, `TYGIN_STACK`, `TYGIN_TASK_STACK`, `TYGIN_TRACE`, `TYGIN_SMT_ONESHOT`,
 `CC` (all in docs/reference.md).
 
 `TYGIN_TEST_POSTGRES=URL` lets `tests/test/postgres_server.tgn` run against that

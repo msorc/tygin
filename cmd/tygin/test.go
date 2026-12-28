@@ -72,12 +72,14 @@ func (c *checkCmd) runTests(prog *syntax.Program, file string, r *jsonFile) bool
 	}
 	defer os.RemoveAll(tmp)
 	bin := hostTarget.exe(filepath.Join(tmp, "tests"))
-	if err := compileC(cgen.GenerateTests(prog, file, opt.debug), bin, opt.cflags, prog.Links, opt.ldflags); err != nil {
+	if err := compileC(cgen.GenerateTests(prog, file, linesFor(opt.debug, cgen.TraceLines)), bin, opt.cflags, prog.Links, opt.ldflags); err != nil {
 		return c.testError(r, "%v", err)
 	}
 	for _, name := range names {
 		ctx, cancel := context.WithTimeout(context.Background(), opt.timeout)
-		out, err := exec.CommandContext(ctx, bin, name).CombinedOutput()
+		c1 := exec.CommandContext(ctx, bin, name)
+		told := traceTo(c1, tmp)
+		out, err := c1.CombinedOutput()
 		timedOut := ctx.Err() != nil
 		cancel()
 		if err == nil {
@@ -93,6 +95,7 @@ func (c *checkCmd) runTests(prog *syntax.Program, file string, r *jsonFile) bool
 			continue
 		}
 		*r.Failed++
+		out = append(out, told(bin)...)
 		why := ""
 		var ee *exec.ExitError
 		switch {

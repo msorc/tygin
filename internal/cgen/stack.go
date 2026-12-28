@@ -129,6 +129,7 @@ static void tl_on_segv(int sig, siginfo_t *si, void *uc) {
 	if (a + ((uintptr_t)1 << 20) >= lo && a < lo + TL_GUARD) {
 		static const char msg[] = "tygin: stack overflow (set TYGIN_STACK to a larger size, e.g. TYGIN_STACK=4G)\n";
 		if (write(2, msg, sizeof msg - 1) < 0) {}
+		tl_trace_overflow(sig);
 	}
 	signal(sig, SIG_DFL); /* returning re-runs the access, which now kills the program */
 }

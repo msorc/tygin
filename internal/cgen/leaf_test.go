@@ -59,7 +59,7 @@ fn main() {
 			t.Errorf("%s: leaf calls %v, want %v", fn, got, want)
 		}
 	}
-	if strings.Contains(cgen.GenerateDebug(res.Prog, path), "tlq_") {
+	if strings.Contains(cgen.GenerateFile(res.Prog, path, cgen.DebugLines), "tlq_") {
 		t.Error("-g has leaf calls")
 	}
 }

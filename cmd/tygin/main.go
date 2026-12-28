@@ -39,6 +39,8 @@ usage:
                                    each in its own process
   tygin audit  [-deny KINDS] [-json] [-baseline FILE] FILE...  list by source line what
                                    the files rely on beyond proofs
+  tygin trace PROGRAM [LOG]        name the functions and lines of the traces that PROGRAM
+                                   printed when it stopped ('tygin trace -h')
   tygin mutate [-run PATTERN] [-proofs] [-deny] [-json] [FILE...]  change the functions in
                                    small ways and list what no contract or test notices
   tygin fmt    [-check] FILE...    format files in place (-check: list files
@@ -87,6 +89,8 @@ func main() {
 			os.Exit(runFmt(os.Args[2:]))
 		case "audit":
 			os.Exit(runAudit(os.Args[2:], os.Stdout, os.Stderr)) // audit.go
+		case "trace":
+			os.Exit(runTrace(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)) // trace.go
 		case "mutate":
 			os.Exit(runMutate(os.Args[2:], os.Stdout, os.Stderr)) // mutate.go
 		case "init":
@@ -213,6 +217,9 @@ func main() {
 		if !given {
 			flags = defaultCFlags(cc, *debug)
 		}
+		if cmd == "run" || cmd == "test" || cmd == "build" && builtFor.os != "darwin" {
+			flags = traceCFlags(builtFor, flags)
+		}
 	}
 	if several {
 		c := &checkCmd{cmd: cmd, files: files, json: *asJSON, color: color, verbose: *verbose, stability: *stability, hardened: *hardened,
@@ -264,14 +271,16 @@ func main() {
 			}
 		}
 		bin = builtFor.exe(bin)
-		if err := compileFor(builtFor, cc, generate(prog, file, *debug), bin, flags, prog.Links, *ldflags); err != nil {
+		if err := compileFor(builtFor, cc, traceable(prog, file, *debug), bin, flags, prog.Links, *ldflags); err != nil {
 			fmt.Fprintln(os.Stderr, "tygin:", err)
 			os.Exit(1)
 		}
 		if cmd == "run" {
 			c := exec.Command(bin, progArgs...)
 			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+			told := traceTo(c, filepath.Dir(bin))
 			if err := c.Run(); err != nil {
+				os.Stderr.WriteString(told(bin))
 				if ee, ok := err.(*exec.ExitError); ok {
 					os.Exit(ee.ExitCode())
 				}
@@ -468,6 +477,12 @@ func compileFor(t target, cc []string, csrc, bin, cflags string, links []syntax.
 	if brew != "" {
 		args = append(args, "-I"+filepath.Join(brew, "include"))
 	}
+	if strings.Contains(csrc, "#define TL_TRACE 1\n") {
+		args = append(args, traceBuild(t, cc, csrc, args, links, ldflags)...)
+		if wd, err := os.Getwd(); err == nil && !strings.Contains(csrc, "#line 1 \""+wd) {
+			args = append(args, "-fdebug-prefix-map="+tmp.Name()+"=generated.c", "-fdebug-prefix-map="+wd+"=.")
+		}
+	}
 	args = append(args, "-o", bin, tmp.Name())
 	for _, ln := range links {
 		if ln.IsFile() && ln.Src == "" { // a Src is in csrc already
@@ -565,9 +580,17 @@ func isTerminal() bool {
 // directives that point at the .tgn files.
 func generate(prog *syntax.Program, file string, debug bool) string {
 	if debug {
-		return fixLines(cgen.GenerateDebug(prog, file))
+		return fixLines(cgen.GenerateFile(prog, file, cgen.DebugLines))
 	}
-	return cgen.GenerateFile(prog, file)
+	return cgen.GenerateFile(prog, file, cgen.NoLines)
+}
+
+// traceable is generate for a program that says where it stops.
+func traceable(prog *syntax.Program, file string, debug bool) string {
+	if debug {
+		return generate(prog, file, true)
+	}
+	return cgen.GenerateFile(prog, file, cgen.TraceLines)
 }
 
 // lineFix maps the #line paths of package files (their display names

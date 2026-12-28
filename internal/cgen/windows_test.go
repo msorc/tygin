@@ -81,7 +81,7 @@ fn main() {
 			if c.want == "" && got != "" || !strings.HasPrefix(got, c.want) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
-			if guarded := strings.HasPrefix(cgen.GenerateFile(res.Prog, file), "#ifdef _WIN32\n#error"); guarded != (c.want != "") {
+			if guarded := strings.HasPrefix(cgen.GenerateFile(res.Prog, file, cgen.NoLines), "#ifdef _WIN32\n#error"); guarded != (c.want != "") {
 				t.Errorf("the C has an #error for Windows: %v", guarded)
 			}
 		})

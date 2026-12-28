@@ -68,6 +68,11 @@ typedef struct { int64_t len; bool *data; int64_t cap; } tl_arr_bool;
    the task runtime (TL_TASKS) that is tlrt_fatal, which every other stop
    (failed checks, deadlock) also takes, and which writes the buffered
    task output first. */
+#ifdef TL_TRACE
+static void tl_trace(int code, const char *msg); /* trace.go */
+#else
+#define tl_trace(code, msg) ((void)0)
+#endif
 #ifdef TL_TASKS
 static _Noreturn void tlrt_fatal(int code, const char *msg);
 static _Noreturn void tl_stop(int code, const char *msg) { tlrt_fatal(code, msg); }
@@ -80,6 +85,7 @@ static _Noreturn void tl_stop(int code, const char *msg) {
 	}
 	fflush(stdout);
 	fputs(msg, stderr);
+	tl_trace(code, msg);
 	tl_exit(code);
 }
 #endif
@@ -136,7 +142,8 @@ type gen struct {
 	libm         bool          // ... and calls a math built-in
 	edecls       map[string]*syntax.EnumDecl
 	handles      map[string]bool // extern types (ffi.go)
-	debug        bool            // emit #line directives that point at the Tygin source
+	debug        bool            // for a debugger: a C function for each fn, and lines
+	lines        bool            // emit #line directives that point at the Tygin source
 	root         string          // the root file's path, for positions with Pos.File == ""
 	paths        map[string]string
 	keeps        []string // the copies cstr makes in the built-in call being written
@@ -186,14 +193,19 @@ type gen struct {
 const resetMarker = "#line TLRESET"
 
 // line is a #line directive (on its own lines, so it also works inside a
-// statement expression) for a position, or "" when not debugging.
+// statement expression) for a position, or "" when there are no lines. A
+// debugger opens the files, so it gets their absolute paths; a trace names
+// them as messages do, and nothing of this machine gets into the program.
 func (g *gen) line(p diag.Pos) string {
-	if !g.debug || p.Line <= 0 {
+	if !g.lines || p.Line <= 0 {
 		return ""
 	}
 	f := p.File
 	if f == "" {
 		f = g.root
+	}
+	if !g.debug {
+		return fmt.Sprintf("\n#line %d %s\n", p.Line, cstring(f))
 	}
 	abs, ok := g.paths[f]
 	if !ok {
@@ -626,39 +638,44 @@ func cid(name string) string {
 // maxCID is how much of a long name cid keeps before its hash.
 const maxCID = 48
 
+// Lines says what the C tells of the Tygin source with #line directives, at
+// each function and statement.
+type Lines int
+
+const (
+	NoLines Lines = iota
+	// TraceLines is for a program that says where it stopped (trace.go).
+	TraceLines
+	// DebugLines is for debuggers: also a C function for each fn, as written.
+	DebugLines
+)
+
 // Generate returns a complete C translation unit.
-func Generate(prog *syntax.Program) string { return generate(prog, "", false) }
+func Generate(prog *syntax.Program) string { return generate(prog, "", NoLines, false, false) }
 
 // GenerateFile is Generate for a program whose root file is root, which
-// runtime check messages name (gradual.go).
-func GenerateFile(prog *syntax.Program, root string) string { return generate(prog, root, false) }
-
-// GenerateDebug is Generate plus #line directives at each function and
-// statement, so debuggers and compiler messages show Tygin source lines.
-// root is the path of the root file (the positions of the main file).
-func GenerateDebug(prog *syntax.Program, root string) string { return generate(prog, root, true) }
+// runtime check messages and lines name.
+func GenerateFile(prog *syntax.Program, root string, lines Lines) string {
+	return generate(prog, root, lines, false, false)
+}
 
 // GenerateTests is Generate for 'tygin test': the tests of the root file
 // are compiled in and C main runs the one named by its first argument.
 // A program without 'fn main' is fine.
-func GenerateTests(prog *syntax.Program, root string, debug bool) string {
-	return generateWith(prog, root, debug, true, false)
+func GenerateTests(prog *syntax.Program, root string, lines Lines) string {
+	return generate(prog, root, lines, true, false)
 }
 
 // GenerateBench is Generate for 'tygin bench': the benchmarks of the root
 // file are compiled in and C main times the one named by its first
 // argument for the milliseconds given by its second (bench.go).
-func GenerateBench(prog *syntax.Program, root string, debug bool) string {
-	return generateWith(prog, root, debug, true, true)
+func GenerateBench(prog *syntax.Program, root string, lines Lines) string {
+	return generate(prog, root, lines, true, true)
 }
 
-func generate(prog *syntax.Program, root string, debug bool) string {
-	return generateWith(prog, root, debug, false, false)
-}
-
-func generateWith(prog *syntax.Program, root string, debug, tests, bench bool) string {
-	out := generate1(prog, root, debug, tests, bench)
-	if !debug {
+func generate(prog *syntax.Program, root string, how Lines, tests, bench bool) string {
+	out := generate1(prog, root, how, tests, bench)
+	if how == NoLines {
 		return out + stdGlue(prog)
 	}
 	// Map every line after user code back to the C file.
@@ -698,8 +715,8 @@ func declsByName(prog *syntax.Program) map[string]*syntax.FnDecl {
 	return m
 }
 
-func generate1(prog *syntax.Program, root string, debug, tests, bench bool) string {
-	g := &gen{debug: debug, tests: tests, bench: bench, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
+func generate1(prog *syntax.Program, root string, how Lines, tests, bench bool) string {
+	g := &gen{debug: how == DebugLines, lines: how != NoLines, tests: tests, bench: bench, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
 		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: declsByName(prog), thunked: map[string]bool{}, convs: map[string]string{}, leaves: map[*syntax.FnDecl][]syntax.Expr{}, flats: map[*syntax.FnDecl]string{}}
 	g.externTypes(prog.Externs) // ffi.go
 	for _, ed := range prog.Enums {
@@ -865,7 +882,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 		if d.Extern {
 			// The wrapper maps to the extern fn's declaration under -g.
 			g.b.WriteString(g.line(d.Pos) + g.externWrapper(d)) // ffi.go
-			if g.debug {
+			if g.lines {
 				g.b.WriteString(resetMarker + "\n")
 			}
 			continue
@@ -891,9 +908,13 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 		}
 		g.setTails(d) // tail.go
 		body := g.expr(d.Body)
-		fmt.Fprintf(&g.b, "\n%s%s\n\treturn %s;\n}\n", g.line(d.Pos), open+g.again(), body)
+		at := "\n"
+		if g.lines { // the header may be several lines of C
+			at = g.line(d.Body.Info().Pos)
+		}
+		fmt.Fprintf(&g.b, "\n%s%s%s\treturn %s;\n}\n", g.line(d.Pos), open+g.again(), at, body)
 		g.b.WriteString(flat)
-		if g.debug {
+		if g.lines {
 			g.b.WriteString(resetMarker + "\n")
 		}
 	}
@@ -911,14 +932,14 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 		// main runs tf_main on a large stack (stack.go).
 		g.b.WriteString(strings.ReplaceAll(mainPlain, "tf_main()", entry+"()"))
 		body := g.b.String()
-		return g.winError() + prelude + stackC + g.parSupport() + ioPlain + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
+		return g.winError() + g.traceDefine() + prelude + stackC + traceC + g.parSupport() + ioPlain + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 			body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; " + entry + "(); }\n#ifdef _WIN32\nint main(void) { tl_win_start(); tlrt_run(tlrt_main_task); tl_exit(0); }\n#else\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n#endif\n")
 	body := g.b.String()
-	return g.winError() + "#define TL_TASKS 1\n" + prelude + stackC + runtimeC + g.parSupport() + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
+	return g.winError() + g.traceDefine() + "#define TL_TASKS 1\n" + prelude + stackC + traceC + runtimeC + g.parSupport() + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 		body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 }
 

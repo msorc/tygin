@@ -107,7 +107,7 @@ func (g *gen) parallelFor(b *strings.Builder, s *syntax.ForS) {
 		}
 		g.closures.WriteString("\t}\n}\n")
 	}
-	if g.debug {
+	if g.lines {
 		g.closures.WriteString(resetMarker + "\n")
 	}
 	g.env, g.loops = savedEnv, savedLoops

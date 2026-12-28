@@ -777,6 +777,9 @@ See [Concurrency](language/concurrency.md),
   and SQLite need the target's own libraries. On macOS `errno`
   codes are its own, and libm may round a result such as
   `atan2f(0, -1)` the other way.
+- [Traces](tooling.md#traces): none on Windows, in a program built with `zig
+  cc`, or for a deadlock (which task would it be of?). On macOS `tygin build` gives the
+  names of functions without lines.
 - Windows: x86-64 only, and with a C compiler that has the mingw-w64
   libraries (`zig`, llvm-mingw), not Microsoft's. [Programs
   there](tooling.md#programs-for-windows) have no

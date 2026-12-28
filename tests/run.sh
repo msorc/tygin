@@ -90,7 +90,8 @@ for f in tests/test/*.tgn; do
   lacks "$f" && continue
   base=${f%.tgn}
   code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
-  out=$($TYGIN_BIN test "$f" $hard --no-color $(flags "$f") </dev/null 2>"$ERRF"); got=$?
+  # Without traces: what was inlined, and so the lines, depends on the C compiler.
+  out=$(TYGIN_TRACE=off $TYGIN_BIN test "$f" $hard --no-color $(flags "$f") </dev/null 2>"$ERRF"); got=$?
   if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ]; then pass=$((pass+1)); elif refused; then :; else echo "FAIL (tygin test, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 for f in tests/fail/*.tgn; do
