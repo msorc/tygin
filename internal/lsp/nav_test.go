@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -379,6 +380,21 @@ func TestRenameEverywhere(t *testing.T) {
 	files, _ := filepath.Glob("../../examples/*.tgn")
 	more, _ := filepath.Glob("../../apps/*.tgn")
 	files = append(files, more...)
+	const groups = 8 // side by side, each with a server of its own
+	for g := range groups {
+		var mine []string
+		for i := g; i < len(files); i += groups {
+			mine = append(mine, files[i])
+		}
+		t.Run(strconv.Itoa(g), func(t *testing.T) {
+			t.Parallel()
+			renameEverywhere(t, mine)
+		})
+	}
+}
+
+// renameEverywhere renames each name of the files, one at a time.
+func renameEverywhere(t *testing.T, files []string) {
 	c, _ := startServer(t)
 	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
 	for _, f := range files {
