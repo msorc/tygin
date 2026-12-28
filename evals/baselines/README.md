@@ -16,6 +16,7 @@ their totals.
 | `claude-sonnet-5-5-hard` | hard | claude-sonnet-5-5 | see below | 2.1.353 | 1 |
 | `claude-sonnet-5-5-5eda52d-hard` | hard, with `bookings` and `enrol` | claude-sonnet-5-5 | 5eda52d, `enrol` see below | 2.1.358 | 3 |
 | `claude-sonnet-5-5-ddd9655-enrol` | `enrol` | claude-sonnet-5-5 | ddd9655 | 2.1.358 | 3 |
+| `claude-sonnet-5-5-75184f0-enrol` | `enrol` | claude-sonnet-5-5 | 75184f0 | 2.1.358 | 3 |
 
 46187e5 is the tree before `std/text`, `tygin doc` and the import hints, with
 `tygin audit` and the evals added. To compare with a baseline, use the same
@@ -187,6 +188,7 @@ $4.06: **1/3 passed**, against 3/3 before.
 |---|---|---|---|---|---|
 | 5eda52d and the task | 3/3 | 29 | 50921 | $1.263 | 470 |
 | ddd9655 | 1/3 | 36 | 58787 | $1.452 | 648 |
+| 75184f0 | 3/3 | 34 | 56054 | $1.387 | 772 |
 
 - What the two changes were for is gone: all three sessions wrote `<==>` and none had an error
   from it, and all three ran `tygin init -service` where they used to search the disk. It made
@@ -199,7 +201,12 @@ $4.06: **1/3 passed**, against 3/3 before.
   tries gives a -2.
 - Three runs a side do not prove a cause, but one is likely: the skill had a new sentence, "say when
   it succeeds in both directions: `ensures r == Ok <==> n <= free`", which speaks of the
-  result first. It now says to split the cases on the inputs. That is not measured yet.
+  result first. It now says to split the cases on the inputs.
+- With that (75184f0, the only change that a session sees) 3 of 3 pass, and all three split
+  `roll_resize` on the inputs. It fits the cause, and is still only three runs a side.
+- Since then `tygin mutate` looks for results that no case of a contract is about. On the
+  `roll.tgn` of these nine sessions it names the two that failed and no other. No session
+  has run with it yet.
 
 ## The hard tier: first runs
 

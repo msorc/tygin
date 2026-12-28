@@ -1,0 +1,49 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "75184f0",
+  "started": "2026-12-28T16:11:45Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 9,
+    "multiline": 66,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 33,
+  "tool_calls": {
+    "Bash": 29,
+    "Read": 1,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 19,
+  "check_errors": [
+    "roll 'r3' is never used up",
+    "precondition of 'roll_leave' may not hold",
+    "this temporary health would be leaked; bind it with 'let' first",
+    "'token' would leak if this '?' returns early"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 62,
+    "cache_read": 2326017,
+    "cache_write": 102620,
+    "output": 44912
+  },
+  "cost_usd": 1.0923256999999997,
+  "wall_seconds": 439.936772925
+}

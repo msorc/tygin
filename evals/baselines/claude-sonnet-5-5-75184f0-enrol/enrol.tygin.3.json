@@ -1,0 +1,53 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "75184f0",
+  "started": "2026-12-28T16:11:45Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 6,
+    "multiline": 138,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 43,
+  "tool_calls": {
+    "Bash": 38,
+    "Skill": 1,
+    "Write": 2
+  },
+  "denied": null,
+  "checks": 34,
+  "check_errors": [
+    "unknown escape \\u",
+    "only functions inside 'impl nc' can create a nc",
+    "this temporary nc would be leaked; bind it with 'let' first",
+    "text 'j' is never freed",
+    "postcondition may not hold",
+    "'n' would leak if this '?' returns early",
+    "cannot show this loop terminates",
+    "cannot tell which 'result' this 'Ok' is"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 84,
+    "cache_read": 3876368,
+    "cache_write": 139152,
+    "output": 71304
+  },
+  "cost_usd": 1.6574528,
+  "wall_seconds": 793.568039521
+}

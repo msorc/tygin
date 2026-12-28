@@ -1,0 +1,53 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "75184f0",
+  "started": "2026-12-28T16:11:45Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 8,
+    "multiline": 91,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 38,
+  "tool_calls": {
+    "Bash": 34,
+    "Read": 1,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 35,
+  "check_errors": [
+    "this temporary option[roll] would be leaked; bind it with 'let' first",
+    "postcondition may not hold",
+    "only functions inside 'impl course' can create a course",
+    "array index may be out of bounds",
+    "cannot tell which 'result' this 'Ok' is",
+    "expected an expression, found '['",
+    "argument 'title' should be str, found text",
+    "this temporary text would be leaked; bind it with 'let' first"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 70,
+    "cache_read": 3210247,
+    "cache_write": 126378,
+    "output": 56054
+  },
+  "cost_usd": 1.3872167000000002,
+  "wall_seconds": 771.690539284
+}
