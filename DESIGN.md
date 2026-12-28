@@ -3530,7 +3530,8 @@ a later operand could tell the difference: both may have an effect
 (input or output, a channel, a runtime check that may stop the program,
 a call of a function value, trait object, non-`parallel` extern fn or a
 fn that does one of these, or that may not end), or one may write a
-variable the other reads. With no global state a call writes only what
+variable the other reads. A record is lent as the address of its place, and
+where finding that has an effect (`f(v[pick()], g())`) the address is bound. With no global state a call writes only what
 it is lent or moved, and a lent array passes a struct that no borrow can
 change, so `f(g(x), h(y))` with pure fns `g` and `h`, `x + read_int()`
 and `f(a, g(a))` lending an array stay as they are. Tuples, records, payloads and `spawn` arguments were

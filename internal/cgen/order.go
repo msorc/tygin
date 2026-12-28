@@ -343,9 +343,10 @@ func lentFx(e syntax.Expr) *fx {
 	return f
 }
 
-// order binds the operands ops (but those marked keep) that must be
-// evaluated before later ones: it returns their declarations, "" if
-// none is needed. Until done is called, g.expr gives the bound
+// order binds the operands ops that must be evaluated before later ones: it
+// returns their declarations, "" if none is needed. An operand marked keep is
+// a place: it is bound only if finding it has an effect, as in 'r[pick()]',
+// and then by its address. Until done is called, g.expr gives the bound
 // operands' temporaries.
 //
 // temps are the temporaries that operands are parts of (temp.go). They are
@@ -362,7 +363,7 @@ func (g *gen) order(ops []syntax.Expr, keep, lent []bool, temps ...syntax.Expr) 
 	bind := make([]bool, n)
 	any := len(temps) > 0
 	for i := 0; i < n-1; i++ {
-		if keep != nil && keep[i] {
+		if keep != nil && keep[i] && !fxs[i].eff {
 			continue
 		}
 		for j := i + 1; j < n; j++ {
@@ -377,27 +378,31 @@ func (g *gen) order(ops []syntax.Expr, keep, lent []bool, temps ...syntax.Expr) 
 	}
 	var b strings.Builder
 	var bound []syntax.Expr
-	hold := func(x syntax.Expr) {
+	hold := func(x syntax.Expr, place bool) {
 		if _, ok := g.bound[x]; ok {
 			return // around e already (withTemps)
 		}
-		c := g.expr(x)
+		var c, use string
+		if place && isPlace(x) {
+			c, use = "&("+g.lvalue(x)+")", "(*o_%d)"
+		} else {
+			c, use = g.expr(x), "o_%d"
+		}
 		g.counter++
-		tmp := fmt.Sprintf("o_%d", g.counter)
-		fmt.Fprintf(&b, "__auto_type %s = %s; ", tmp, c)
+		fmt.Fprintf(&b, "__auto_type o_%d = %s; ", g.counter, c)
 		if g.bound == nil {
 			g.bound = map[syntax.Expr]string{}
 		}
-		g.bound[x] = tmp
+		g.bound[x] = fmt.Sprintf(use, g.counter)
 		bound = append(bound, x)
 	}
 	for i, x := range ops {
 		t := tempRoot(x)
 		if slices.Contains(temps, t) {
-			hold(t)
+			hold(t, false)
 		}
 		if bind[i] {
-			hold(x)
+			hold(x, keep != nil && keep[i])
 		}
 	}
 	return b.String(), func() {

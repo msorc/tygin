@@ -38,6 +38,13 @@ impl pt {
   fn mk_read() -> pt = pt { x: t(3), y: t(4) }
 }
 
+fn zero() -> int(0) {
+  print("zero ");
+  0
+}
+
+fn plus_x(p: &pt, k: int) -> int = p.x * 10 + k
+
 enum shape {
   Rect(w: int, h: int),
   Dot,
@@ -77,6 +84,12 @@ fn main() {
   println(f(a[0], bump(a)));
   println(bump(a) + a[0]);
   free(a);
+  // a record lent from a place that a call finds
+  var ps = arr_empty[T = pt](1);
+  ps = arr_push(ps, mk(3, 4));
+  println(plus_x(ps[zero()], t(5)));
+  println(plus_x(ps[zero()], len(int_to_text(t(6)))));
+  free(ps);
   free(p);
   free(q);
 }
