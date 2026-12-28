@@ -1,0 +1,14 @@
+// expect: the text of 'get(n)?' would leak if this '?' returns early
+// The first text has no name, so the message shows what it is.
+fn get(n: int) -> result[text, int] = if n > 0 { Ok(text_of("x")) } else { Err(n) }
+
+fn both(n: int) -> result[int, int] {
+  let (a, b) = (get(n)?, get(9)?);
+  free(a);
+  free(b);
+  Ok(1)
+}
+
+fn main() {
+  println(both(1) == Ok);
+}

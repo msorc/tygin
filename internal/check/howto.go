@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/msorc/tygin/internal/diag"
@@ -56,7 +57,28 @@ func (fs *fstate) bindFirst(val string, t Ty) string {
 func (fs *fstate) tempLeak(e syntax.Expr, t Ty) *diag.Error {
 	return fs.c.archLinear(diag.Errorf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t)).
 		Note("it is only borrowed here, so nothing would free it").
-		Note("%s", fs.bindFirst(srcText(e), t)), t)
+		Note("%s", fs.bindFirst(fs.written(e), t)), t)
+}
+
+// written is srcText with each value of a '?' as the program has it
+// (try.go), not under the name that the checker gave it.
+func (fs *fstate) written(e syntax.Expr) string {
+	src := map[string]string{}
+	var names []string
+	walkExpr(e, func(x syntax.Expr) {
+		if v, ok := x.(*syntax.VarE); ok && strings.Contains(v.Name, "?") {
+			if b := fs.lookupOwn(v.Name); b != nil && b.src != "" && src[v.Name] == "" {
+				src[v.Name] = b.src
+				names = append(names, v.Name)
+			}
+		}
+	})
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) }) // 'get?2' before 'get?'
+	s := srcText(e)
+	for _, n := range names {
+		s = strings.ReplaceAll(s, n, src[n])
+	}
+	return s
 }
 
 // ownInstead is the note for a '&' parameter that is moved: how to copy

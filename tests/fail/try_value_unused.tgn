@@ -1,0 +1,8 @@
+// expect: the text of 'get(n)?' would be leaked; bind it with 'let' first
+fn get(n: int) -> result[text, int] = if n > 0 { Ok(text_of("x")) } else { Err(n) }
+
+fn size(n: int) -> result[int, int] = Ok(len(get(n)?))
+
+fn main() {
+  println(size(1) == Ok);
+}

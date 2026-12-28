@@ -418,6 +418,8 @@ type TryInfo struct {
 	// Early is set when the Err (None) arm is a block that returns from
 	// the function at once (ReturnS), so it has no value.
 	Early bool
+	// Value is 'e?' as written, for a value that the program has not named.
+	Value string
 }
 
 // CtorRef tells the code generator which variant a constructor builds.

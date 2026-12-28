@@ -1,6 +1,7 @@
 package check
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -207,6 +208,7 @@ type tryBind struct {
 	pos     diag.Pos
 	let     bool
 	cleanup []syntax.Stmt // what the early return runs first (defer.go)
+	src     string        // the '?' as written
 }
 
 // tail rewrites the '?'s of e, an expression in tail position.
@@ -452,9 +454,10 @@ func (ds *desugarer) hoist(e syntax.Expr, bs *[]tryBind) syntax.Expr {
 		return &syntax.VarE{Node: syntax.Node{Pos: b.pos}, Name: b.name}
 	}
 	if x, ok := e.(*syntax.TryE); ok {
+		src := srcText(x)
 		op, returns := ds.written(ds.hoist(x.X, bs))
 		name := ds.fresh(op)
-		*bs = append(*bs, tryBind{name: name, x: op, pos: x.Pos, cleanup: x.Cleanup})
+		*bs = append(*bs, tryBind{name: name, x: op, pos: x.Pos, cleanup: x.Cleanup, src: src})
 		if returns {
 			// There is no value, so one of any type fits: what follows is
 			// checked like the code after an abort, and never runs.
@@ -588,6 +591,21 @@ func (ds *desugarer) fresh(x syntax.Expr) string {
 	return base
 }
 
+// unnamed tells whether b is a part of an expression that a '?' split:
+// its name (fresh) is none that a program can write.
+func (b *binding) unnamed() bool { return strings.Contains(b.name, "?") }
+
+// written is the source of an unnamed value, "..." if that is long.
+func (b *binding) written() string { return cmp.Or(b.src, "...") }
+
+// called names an unnamed value in a message.
+func (b *binding) called() string {
+	if b.src == "" {
+		return "this " + shape(b.ty)
+	}
+	return fmt.Sprintf("the %s of '%s'", shape(b.ty), b.src)
+}
+
 // wrap puts body inside the matches of bs, the first outermost.
 func (ds *desugarer) wrap(bs []tryBind, body syntax.Expr) syntax.Expr {
 	ok, bad := "Ok", "Err"
@@ -611,7 +629,7 @@ func (ds *desugarer) wrap(bs []tryBind, body syntax.Expr) syntax.Expr {
 			errArm.Body = &syntax.CallE{Node: syntax.Node{Pos: b.pos}, Name: bad,
 				Args: []syntax.Expr{&syntax.VarE{Node: syntax.Node{Pos: b.pos}, Name: "error?"}}}
 		}
-		info := &syntax.TryInfo{Kind: ds.kind, Pos: b.pos}
+		info := &syntax.TryInfo{Kind: ds.kind, Pos: b.pos, Value: b.src}
 		if ds.early {
 			// The rest of the function is not this match's arm: return now.
 			info.Early = true
@@ -721,7 +739,10 @@ func (fs *fstate) tryCheck(e *syntax.MatchE, et TyEnum) {
 			continue
 		}
 		e := diag.Errorf(t.Pos, "'%s' would leak if this '?' returns early", b.name)
-		if fs.loop != nil && outsideLoop(fs.loop, b) {
+		if b.unnamed() {
+			e = diag.Errorf(t.Pos, "%s would leak if this '?' returns early", b.called())
+			e.Note("name it first, so that it is freed then too: write 'let tmp = %s; errdefer %s' before this statement, and use 'tmp' here", b.written(), dropCode(b.ty, "tmp"))
+		} else if fs.loop != nil && outsideLoop(fs.loop, b) {
 			e.Note("a '?' in a loop returns from the whole function, and '%s' (declared on line %d, before the loop) is linear and still owned there", b.name, b.pos.Line).
 				Note("free it on every exit with 'defer free(%s);' after its declaration, or 'errdefer free(%s);' to free it only when a '?' returns early", b.name, b.name)
 		} else {

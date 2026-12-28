@@ -148,6 +148,7 @@ error: array index may be out of bounds
 | `a spawned function must return nothing, but 'f' returns int` | The statement `spawn f(x);` would drop a result | `let t = spawn f(x);` and later `join(t)` |
 | `'recv' needs a channel endpoint, but 't' is a task[int]` | Channel operations (`recv`, `close`, `select` arms) on a task handle | `join(t)`; to wait with a timeout, send the result over a channel and `select` on it |
 | `'buf' would leak if this '?' returns early` | An owned linear value is alive where `?` may return `Err`/`None` | `defer free(buf);` right after `buf` is made (`errdefer free(buf);` if it is returned on success), or use it up before the `?` |
+| `the text of 'get(n)?' would leak if this '?' returns early` | A value that a `?` gave has no name yet when a later `?` of the statement may return: `pair { a: get(n)?, b: get(m)? }` | Name it first: `let a = get(n)?; errdefer free(a);`, then `pair { a: a, b: get(m)? }` |
 | `session 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
 
 ## Structure and types

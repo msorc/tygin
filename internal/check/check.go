@@ -553,6 +553,9 @@ type binding struct {
 	// scope; ofText is the place as written.
 	of     *binding
 	ofText string
+	// src: for a value that the program has not named (try.go), the
+	// expression that it is.
+	src string
 }
 
 func (b *binding) linear() bool {
@@ -1527,6 +1530,10 @@ func paramLeakErr(b *binding) *diag.Error {
 }
 
 func leakErr(b *binding) *diag.Error {
+	if b.unnamed() {
+		return diag.Errorf(b.pos, "%s would be leaked; bind it with 'let' first", b.called()).
+			Note("it is only borrowed here, so nothing would free it: write 'let tmp = %s;' before this statement, use 'tmp' here, and '%s' after its last use", b.written(), dropCode(b.ty, "tmp"))
+	}
 	if ch, ok := b.ty.(TyChan); ok && ch.Task {
 		return diag.Errorf(b.pos, "task '%s' (%s) is never joined", b.name, ch).
 			Note("a task handle is linear: join(%s) waits for the task and gives its result (also for a task[unit]), or pass it to a function that joins it", b.name)

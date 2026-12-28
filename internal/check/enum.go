@@ -1347,6 +1347,9 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				seen[b] = true
 				mark := len(fs.vars)
 				fs.letBind(b, fs.aliasPayload(b, et, fs.fieldTyIn(vmaps[v.Tag], v.Fields[i], b)), arm.BindPos[i], mark)
+				if e.Try != nil {
+					fs.scope.b.src = e.Try.Value
+				}
 				if borrowed && isLinear(fs.scope.b.ty) {
 					fs.scope.b.borrowed, fs.scope.b.lent, fs.scope.b.loan = true, lent, loan
 					fs.scope.b.view = true
