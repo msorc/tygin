@@ -498,7 +498,9 @@ See [Gradual verification](language/gradual.md).
   what its small changes find: a list that is empty does not prove
   that a contract says everything. A change that breaks only a loop
   invariant counts as noticed, even if the `ensures` alone would allow it.
-  There is no baseline of lines you have accepted.
+  There is no baseline of lines you have accepted. A result that no case of
+  a contract is about is found only for ints compared with literals, and only
+  where the end of the body gives them itself: not in a tuple that comes from a call.
 
 ## Standard library
 

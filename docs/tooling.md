@@ -1030,6 +1030,27 @@ noticed. A change is also noticed when only a loop invariant fails, or
 the solver runs out of time. Generic functions are checked as the files given use them;
 those that nothing uses are named at the end.
 
+It also looks for a result that the contract allows although none of its cases
+is about it. `room` below verifies, and its tests may well pass, but for a caller
+`r` can be -2 where `n <= free`:
+
+```tygin
+pub fn room(n: int, free: int) -> (r: int)
+  requires 0 <= n && 0 <= free && free <= 500
+  ensures n > free <==> r == -1
+  ensures r >= 0 ==> r == free - n
+= if n > free { -1 } else { free - n }
+```
+
+```text
+src/room.tgn:1:5: room: the 'ensures' allow 'r' to be -2, and none of their cases is about it: split the cases on the parameters, or bound 'r'
+```
+
+With `n > free ==> r == -1` and `n <= free ==> r == free - n` there is nothing to
+list. Tests do not count here, since callers see only the contract. The search is
+for int results that a contract compares with literals in at least two different conditions.
+A result that means "cannot tell", as the 0 of a sign that is not certain, is right as it is.
+
 A function without an `ensures` gets one line, since every change says the
 same. A `pub` one is listed even if tests notice all changes: its callers
 can rely on nothing. A result type with an index, as `int(n)`, counts as
@@ -1040,7 +1061,7 @@ an `ensures`.
 | `-run PATTERN` | only functions whose name (`point.show` for a method) matches |
 | `-proofs` | contracts only: tests do not count, and are not run |
 | `-deny` | exit 1 if there is anything in the list |
-| `-json` | an object with `entries` (`kind`: `change` or `no-ensures`, `file`, `line`, `col`, `function`, and for a change `what`: `line`, `statement` or `body`, `old`, `new`) and the counts |
+| `-json` | an object with `entries` (`kind`: `change`, `no-ensures` or `open-result`, `file`, `line`, `col`, `function`, for a change `what`: `line`, `statement` or `body`, `old`, `new`, and for an open result `result` and `value`) and the counts |
 | `-j N` | N changes at once |
 
 The tests are those of the files you name, so name the test file too: `tygin

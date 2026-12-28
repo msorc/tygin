@@ -37,7 +37,8 @@ with the checker: its notes usually name the fix.
    arguments. `tygin fmt prog.tgn` formats in place.
 6. `tygin audit prog.tgn` lists what the program relies on beyond proofs.
 7. `tygin mutate prog.tgn` (with the test files, if there are any) makes small
-   changes to the code and lists those that no contract or test notices.
+   changes to the code and lists those that no contract or test notices, and
+   results that the contract allows although none of its cases is about them.
 
 Done means:
 

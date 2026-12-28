@@ -38,7 +38,8 @@ import (
 
 const mutateUsage = `usage: tygin mutate [flags] [FILE...]
 Changes the functions of the files (or of the package) in small ways and lists
-the changes that neither a contract nor a 'test fn' of these files notices.
+the changes that neither a contract nor a 'test fn' of these files notices, and
+the results that a contract allows although none of its cases is about them.
   -run PATTERN     only functions whose name matches this regular expression
   -proofs          contracts only: do not run tests
   -deny            exit 1 if there is anything to list
@@ -49,8 +50,9 @@ the changes that neither a contract nor a 'test fn' of these files notices.
 
 // The kinds of entries.
 const (
-	mutateChange = "change"     // a change that nothing notices
-	mutateSilent = "no-ensures" // a pub fn that says nothing about its result
+	mutateChange = "change"      // a change that nothing notices
+	mutateSilent = "no-ensures"  // a pub fn that says nothing about its result
+	mutateGap    = "open-result" // a result that no case of the contract is about
 )
 
 // mutateVersion is the version of the -json format.
@@ -67,6 +69,9 @@ type mutateEntry struct {
 	Old  string `json:"old,omitempty"`
 	New  string `json:"new,omitempty"`
 	What string `json:"what,omitempty"` // "line", "statement" or "body"
+	// Of an open result: its name and the value.
+	Result string `json:"result,omitempty"`
+	Value  *int64 `json:"value,omitempty"`
 }
 
 type mutateReport struct {
@@ -76,6 +81,7 @@ type mutateReport struct {
 	Changes   int           `json:"changes"` // tried
 	Unnoticed int           `json:"unnoticed"`
 	Silent    int           `json:"no_ensures"`
+	Gaps      int           `json:"open_results"`
 	Skipped   []string      `json:"skipped"` // generic functions that nothing instantiates
 }
 
@@ -187,7 +193,11 @@ func runMutate(args []string, stdout, stderr io.Writer) int {
 		if r.Silent > 0 {
 			silent = fmt.Sprintf("; %s without an 'ensures'", count(r.Silent, "pub function"))
 		}
-		fmt.Fprintf(stdout, "%d of %s to %s unnoticed%s\n", r.Unnoticed, count(r.Changes, "change"), count(r.Functions, "function"), silent)
+		gaps := ""
+		if r.Gaps > 0 {
+			gaps = fmt.Sprintf("; %s that no case is about", count(r.Gaps, "result"))
+		}
+		fmt.Fprintf(stdout, "%d of %s to %s unnoticed%s%s\n", r.Unnoticed, count(r.Changes, "change"), count(r.Functions, "function"), silent, gaps)
 	}
 	if *deny && len(r.Entries) > 0 {
 		return 1
@@ -391,6 +401,7 @@ func (m *mutateCmd) file(b *mutateBase) error {
 	if err := try(inside); err != nil {
 		return err
 	}
+	gaps := m.gaps(b, slices.DeleteFunc(slices.Clone(fns), func(f *mutate.Fn) bool { return open[f] }))
 	m.report.Functions += len(fns)
 	trials = append(trials, inside...)
 	for _, f := range fns {
@@ -406,8 +417,47 @@ func (m *mutateCmd) file(b *mutateBase) error {
 		}
 		slices.SortStableFunc(un, func(a, b mutate.Change) int { return cmp.Compare(a.From, b.From) })
 		m.add(b, f, tried, un)
+		m.addGaps(b, f, gaps[f])
 	}
 	return nil
+}
+
+// gaps finds the results that the contracts of fns allow although no case
+// is about them, one for each result. Tests do not count: a caller sees
+// the contract, and a test only shows that this body does not do it.
+func (m *mutateCmd) gaps(b *mutateBase, fns []*mutate.Fn) map[*mutate.Fn][]mutate.Gap {
+	type trial struct {
+		fn  *mutate.Fn
+		gap mutate.Gap
+		c   mutate.Change
+		ok  bool
+	}
+	var ts []*trial
+	for _, f := range fns {
+		for _, g := range f.Gaps {
+			for _, c := range g.Changes {
+				ts = append(ts, &trial{fn: f, gap: g, c: c})
+			}
+		}
+	}
+	each(len(ts), m.jobs, func(i int) { ts[i].ok = m.verifies(b, ts[i].c.Apply(b.res.Root.Src)) })
+	out := map[*mutate.Fn][]mutate.Gap{}
+	for _, t := range ts {
+		if t.ok && !slices.ContainsFunc(out[t.fn], func(g mutate.Gap) bool { return g.Result == t.gap.Result }) {
+			out[t.fn] = append(out[t.fn], t.gap)
+		}
+	}
+	return out
+}
+
+// addGaps puts the open results of f into the report.
+func (m *mutateCmd) addGaps(b *mutateBase, f *mutate.Fn, gaps []mutate.Gap) {
+	path, p := auditPath(b.res.Root), f.Decl.Pos
+	m.report.Gaps += len(gaps)
+	for _, g := range gaps {
+		m.report.Entries = append(m.report.Entries, mutateEntry{Kind: mutateGap, File: path, Line: p.Line, Col: p.Col, Function: f.Name, Result: g.Result, Value: &g.Value})
+		m.lines = append(m.lines, fmt.Sprintf("%s:%d:%d: %s: the 'ensures' allow '%s' to be %d, and none of their cases is about it: split the cases on the parameters, or bound '%s'", path, p.Line, p.Col, f.Name, g.Result, g.Value, g.Result))
+	}
 }
 
 // each calls f(0), ..., f(n-1), jobs at a time.
@@ -430,18 +480,24 @@ func each(n, jobs int, f func(i int)) {
 	wg.Wait()
 }
 
+// verifies tells whether the file does with the text src.
+func (m *mutateCmd) verifies(b *mutateBase, src string) bool {
+	res, lerr := load.LoadSource(b.file, src, load.Options{})
+	if lerr != nil {
+		return false
+	}
+	errs, facts := check.CheckMutant(res.Prog, m.solver)
+	// Not with one more test at run time, in a checked fn.
+	return len(withoutMainError(errs)) == 0 && facts != nil && facts.Runtime <= b.facts.Runtime
+}
+
 // unnoticed tells whether the program with the change verifies and passes
 // the tests.
 func (m *mutateCmd) unnoticed(b *mutateBase, c mutate.Change) (bool, error) {
 	root := b.res.Root
 	src := c.Apply(root.Src)
-	res, lerr := load.LoadSource(b.file, src, load.Options{})
-	if lerr != nil {
+	if !m.verifies(b, src) {
 		return false, nil
-	}
-	errs, facts := check.CheckMutant(res.Prog, m.solver)
-	if len(withoutMainError(errs)) > 0 || facts == nil || facts.Runtime > b.facts.Runtime {
-		return false, nil // with one more test at run time, in a checked fn
 	}
 	opt := load.Options{ReadFile: func(path string) ([]byte, error) {
 		if abs, err := filepath.Abs(path); err == nil && abs == root.Abs {

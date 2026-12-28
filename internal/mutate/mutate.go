@@ -38,6 +38,7 @@ type Fn struct {
 	Says bool
 	// Bodies replace the whole body, Changes are inside it.
 	Bodies, Changes []Change
+	Gaps            []Gap
 }
 
 // Fns lists the functions of the file src, parsed as prog, that run as part
@@ -89,6 +90,7 @@ func Fns(src string, prog *syntax.Program, all []*syntax.Program) []*Fn {
 		f.Bodies, m.out = m.out, nil
 		m.expr(d.Body)
 		f.Changes = m.out
+		f.Gaps = m.gaps(d)
 		out = append(out, f)
 	}
 	for _, it := range prog.Items {
@@ -201,6 +203,7 @@ type mutator struct {
 	starts   []int           // of the lines, in src
 	at       map[int]int     // the token that starts at an offset
 	ghost    map[string]bool // the lemmas and axioms
+	stop     int             // the token after the body, for gaps
 	out      []Change
 }
 

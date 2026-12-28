@@ -3680,6 +3680,16 @@ same as another (`x < 6` beside `x <= 5`) are not made. It fails nothing
 by default: some changes are as right as the code, and a gate would
 be met with clauses that repeat the body.
 
+A gap between the cases of a contract is looked for separately, since a small change
+of right code seldom falls into it: `full <==> r == -1` and `r >= 0 ==> ..` leave
+-2 open where there is room, and no change of `free - n` is just that. Two of three agents wrote just that for
+one function of the `enrol` task, with a test that hid it from `mutate`
+(`evals/baselines/README.md`). So the values come from the contract: those
+next to its literals that make every condition on the result false, put where the body
+ends. That the body still verifies is the proof that the contract allows it, with no
+new kind of obligation, and tests do not count. One condition alone is not a
+gap: with only `r >= 0 ==> ..` the reader sees that the rest means "none".
+
 `tygin check -json` prints JSON lines, not one document: a tool can show
 the first error while the rest is checked, and an output cut short still
 parses line by line; the summary comes last, so a missing one means the

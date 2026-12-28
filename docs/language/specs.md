@@ -291,6 +291,7 @@ fn room(n: int, free: int) -> (r: int)
 
 With `ensures n > free ==> r == -1` and `ensures n <= free ==> r == free - n`
 each call has its result.
+[`tygin mutate`](../tooling.md#what-contracts-leave-open) finds such a gap.
 
 `<==>` takes conditions only; ints, texts and whole values are compared with
 `==`. On two bools `==` means the same, but it binds tighter than `&&`, so

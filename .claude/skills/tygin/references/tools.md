@@ -107,6 +107,13 @@ f.tgn:31:5: total: pub, but has no 'ensures', and nothing notices that 's += x;'
 
 Answer each with a stronger `ensures` (`r == balance - amount`; `r == -1 ==>
 (forall k :: 0 <= k && k < n ==> a[k] != key)`), else with a `test fn`, else tell the user. A change that is as right as
-the code (another way to split the range) needs nothing. `-run RE` tries one
+the code (another way to split the range) needs nothing.
+
+`the 'ensures' allow 'r' to be -2, and none of their cases is about it` means that
+callers must reckon with that result, even if your tests pass: split the
+cases on the parameters (`n > free ==> r == -1`, `n <= free ==> r == free - n`), or bound
+`r`. Only a result that means "cannot tell" is right as it is.
+
+`-run RE` tries one
 function again; `-proofs` ignores tests. Tests that use a fixed port or
 path disturb each other here.
