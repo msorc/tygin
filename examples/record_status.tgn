@@ -31,7 +31,7 @@ fn stop(jobs: &arr(job, n), code: int)
   for i in 0..n
     invariant forall k :: 0 <= k && k < i ==> jobs[k].st != Running
     invariant forall k :: 0 <= k && k < i && old(jobs)[k].st == Running ==> jobs[k].st == Failed && jobs[k].st.code == code
-    invariant forall k :: i <= k && k < n ==> (jobs[k].st == Running) == (old(jobs)[k].st == Running)
+    invariant forall k :: i <= k && k < n ==> (jobs[k].st == Running <==> old(jobs)[k].st == Running)
   {
     if jobs[i].st == Running {
       jobs[i].st = Failed(code);

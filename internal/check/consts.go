@@ -485,7 +485,7 @@ func finite(e syntax.Expr, v constVal) constVal {
 
 func (c *constEnv) binary(e *syntax.BinE, l, r constVal) constVal {
 	if l.kind != r.kind {
-		err := diag.Errorf(e.Pos, "'%s' on %s and %s", e.Op, l.name(), r.name())
+		err := diag.Errorf(e.Pos, "'%s' on %s and %s", e.Sym(), l.name(), r.name())
 		switch {
 		case l.kind == "int" && r.kind == "float", l.kind == "float" && r.kind == "int":
 			err.Note("ints and floats do not mix: write the int as a float, like 2.0, or convert it with to_float(...)")
@@ -500,8 +500,11 @@ func (c *constEnv) binary(e *syntax.BinE, l, r constVal) constVal {
 		throw(diag.Errorf(e.Pos, "'%s' on %s and %s", e.Op, l.name(), r.name()).Note("convert the u64 with to_i128(...)"))
 	}
 	bad := func() constVal {
-		errf(e.Pos, "'%s' does not apply to %s in a constant", e.Op, aType(l.kind))
+		errf(e.Pos, "'%s' does not apply to %s in a constant", e.Sym(), aType(l.kind))
 		return constVal{}
+	}
+	if e.Iff && l.kind != "bool" {
+		return bad()
 	}
 	compare := func(cmp int) constVal {
 		v := constVal{kind: "bool"}

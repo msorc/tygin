@@ -123,7 +123,7 @@ pub fn vec2f_normalize(v: vec2f) -> (r: vec2f)
 // one with a NaN or infinite component, or one so long that its squared
 // length overflows.
 pub fn vec2f_try_normalize(v: vec2f) -> (o: option[vec2f])
-  ensures (o == Some) == (v.x * v.x + v.y * v.y > 0.0f32 && is_finite(v.x * v.x + v.y * v.y))
+  ensures o == Some <==> v.x * v.x + v.y * v.y > 0.0f32 && is_finite(v.x * v.x + v.y * v.y)
   ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y)
 {
   let l2 = v.x * v.x + v.y * v.y;
@@ -190,7 +190,7 @@ pub fn vec2f_clamp(v: vec2f, lo: vec2f, hi: vec2f) -> (r: vec2f)
 // component (false when a component is NaN). A finite vector is near
 // itself for every eps >= 0.
 pub fn vec2f_near(a: vec2f, b: vec2f, eps: f32) -> (r: bool)
-  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps)
+  ensures r <==> fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps
 = fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps
 
 // vec2f_rotate turns v counter-clockwise by angle (radians): (x cos a - y
@@ -207,6 +207,6 @@ pub fn vec2f_rotate(v: vec2f, angle: f32) -> (r: vec2f) {
 // vec2f_angle is the direction of v, atan2(y, x), counter-clockwise from
 // the +x axis: in -pi..pi, and NaN exactly when a component is.
 pub fn vec2f_angle(v: vec2f) -> (r: f32)
-  ensures is_nan(r) == (is_nan(v.x) || is_nan(v.y))
+  ensures is_nan(r) <==> is_nan(v.x) || is_nan(v.y)
   ensures !is_nan(v.x) && !is_nan(v.y) ==> -to_f32(pi()) <= r && r <= to_f32(pi())
 = atan2(v.y, v.x)

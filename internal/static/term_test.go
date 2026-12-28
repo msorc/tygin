@@ -25,6 +25,11 @@ func TestStringPrecedence(t *testing.T) {
 		{Bin("*", Int(-1), n), "-1 * n"},
 		{Eq(Bin("distinct", n, Int(0)), Bool(true)), "n != 0"},
 		{Eq(b, Bool(false)), "!b"},
+		{Eq(b, &Var{ID: "c1", Display: "c", S: SBool}), "b == c"},
+		{Eq(b, Bin("<", i, n)), "b <==> i < n"},
+		{Eq(Bin("=", i, n), And(b, b)), "i == n <==> b && b"},
+		{Implies(b, Eq(b, Bin("<", i, n))), "b ==> (b <==> i < n)"},
+		{Eq(b, Eq(b, Bin("<", i, n))), "b <==> (b <==> i < n)"},
 	}
 	for _, c := range cases {
 		if got := c.t.String(); got != c.want {

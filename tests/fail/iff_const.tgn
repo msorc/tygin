@@ -1,0 +1,3 @@
+// expect: '<==>' does not apply to an int in a constant
+const A: bool = 1 <==> 1
+fn main() {}

@@ -189,13 +189,13 @@ pub fn aabb3_from_points(a: &arr(vec3, n)) -> (r: aabb3)
 // aabb3_contains tells whether p is in b, faces included (false when a
 // value compared is NaN).
 pub fn aabb3_contains(b: aabb3, p: vec3) -> (r: bool)
-  ensures r == (b.lo.x <= p.x && p.x <= b.hi.x && b.lo.y <= p.y && p.y <= b.hi.y && b.lo.z <= p.z && p.z <= b.hi.z)
+  ensures r <==> b.lo.x <= p.x && p.x <= b.hi.x && b.lo.y <= p.y && p.y <= b.hi.y && b.lo.z <= p.z && p.z <= b.hi.z
 = b.lo.x <= p.x && p.x <= b.hi.x && b.lo.y <= p.y && p.y <= b.hi.y && b.lo.z <= p.z && p.z <= b.hi.z
 
 // aabb3_overlaps tells whether a and b have a point in common, for boxes
 // with lo <= hi. Boxes that only touch do.
 pub fn aabb3_overlaps(a: aabb3, b: aabb3) -> (r: bool)
-  ensures r == (a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z)
+  ensures r <==> a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z
 = a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z
 
 // aabb3_union is the smallest box that contains a and b.
@@ -307,7 +307,7 @@ pub fn segment3_closest(a: vec3, b: vec3, p: vec3) -> (r: vec3)
 // ray3_accept is Some(t) when t is a place on a ray: finite and not
 // negative. (fabs changes only -0.0, to 0.0.)
 fn ray3_accept(t: float) -> (o: option[float])
-  ensures (o == Some) == (t >= 0.0 && is_finite(t))
+  ensures o == Some <==> t >= 0.0 && is_finite(t)
   ensures o == Some ==> o.value == t
 = if t >= 0.0 && is_finite(t) {
   Some(fabs(t))
@@ -473,7 +473,7 @@ pub fn ray3_hit_triangle(r: ray3, a: vec3, b: vec3, c: vec3) -> (o: option[ray3_
 // ray3_tri_accept is Some when t is a place on a ray and (u, v) is in a
 // triangle.
 fn ray3_tri_accept(t: float, u: float, v: float) -> (o: option[ray3_tri_hit])
-  ensures (o == Some) == (t >= 0.0 && is_finite(t) && u >= 0.0 && v >= 0.0 && u + v <= 1.0)
+  ensures o == Some <==> t >= 0.0 && is_finite(t) && u >= 0.0 && v >= 0.0 && u + v <= 1.0
   ensures o == Some ==> o.value.t == t && o.value.u == u && o.value.v == v
   ensures o == Some ==> o.value.u + o.value.v <= 1.0
   ensures o == Some ==> o.value.u <= 1.0 && o.value.v <= 1.0

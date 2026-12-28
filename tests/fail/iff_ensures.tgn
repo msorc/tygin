@@ -1,0 +1,3 @@
+// expect: '<==>' stands between two conditions, and 'r' is not one
+fn half(n: int) -> (r: option[int]) ensures r <==> n % 2 == 0 = None
+fn main() {}

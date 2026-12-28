@@ -77,7 +77,7 @@ pub fn segments_cross(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: 
   requires coord_in(bx, ORIENT2D_MAX) && coord_in(by, ORIENT2D_MAX)
   requires coord_in(cx, ORIENT2D_MAX) && coord_in(cy, ORIENT2D_MAX)
   requires coord_in(dx, ORIENT2D_MAX) && coord_in(dy, ORIENT2D_MAX)
-  ensures r == (pred_opposite(orient2d_det(ax, ay, bx, by, cx, cy), orient2d_det(ax, ay, bx, by, dx, dy)) && pred_opposite(orient2d_det(cx, cy, dx, dy, ax, ay), orient2d_det(cx, cy, dx, dy, bx, by)) || on_segment2d(ax, ay, bx, by, cx, cy) || on_segment2d(ax, ay, bx, by, dx, dy) || on_segment2d(cx, cy, dx, dy, ax, ay) || on_segment2d(cx, cy, dx, dy, bx, by))
+  ensures r <==> pred_opposite(orient2d_det(ax, ay, bx, by, cx, cy), orient2d_det(ax, ay, bx, by, dx, dy)) && pred_opposite(orient2d_det(cx, cy, dx, dy, ax, ay), orient2d_det(cx, cy, dx, dy, bx, by)) || on_segment2d(ax, ay, bx, by, cx, cy) || on_segment2d(ax, ay, bx, by, dx, dy) || on_segment2d(cx, cy, dx, dy, ax, ay) || on_segment2d(cx, cy, dx, dy, bx, by)
 {
   let c = orient2d(ax, ay, bx, by, cx, cy);
   let d = orient2d(ax, ay, bx, by, dx, dy);
@@ -97,9 +97,9 @@ pub fn point_in_triangle(px: int, py: int, ax: int, ay: int, bx: int, by: int, c
   requires coord_in(ax, ORIENT2D_MAX) && coord_in(ay, ORIENT2D_MAX)
   requires coord_in(bx, ORIENT2D_MAX) && coord_in(by, ORIENT2D_MAX)
   requires coord_in(cx, ORIENT2D_MAX) && coord_in(cy, ORIENT2D_MAX)
-  ensures orient2d_det(ax, ay, bx, by, cx, cy) > 0 ==> r == (orient2d_det(ax, ay, bx, by, px, py) >= 0 && orient2d_det(bx, by, cx, cy, px, py) >= 0 && orient2d_det(cx, cy, ax, ay, px, py) >= 0)
-  ensures orient2d_det(ax, ay, bx, by, cx, cy) < 0 ==> r == (orient2d_det(ax, ay, bx, by, px, py) <= 0 && orient2d_det(bx, by, cx, cy, px, py) <= 0 && orient2d_det(cx, cy, ax, ay, px, py) <= 0)
-  ensures orient2d_det(ax, ay, bx, by, cx, cy) == 0 ==> r == (on_segment2d(ax, ay, bx, by, px, py) || on_segment2d(bx, by, cx, cy, px, py) || on_segment2d(cx, cy, ax, ay, px, py))
+  ensures orient2d_det(ax, ay, bx, by, cx, cy) > 0 ==> (r <==> orient2d_det(ax, ay, bx, by, px, py) >= 0 && orient2d_det(bx, by, cx, cy, px, py) >= 0 && orient2d_det(cx, cy, ax, ay, px, py) >= 0)
+  ensures orient2d_det(ax, ay, bx, by, cx, cy) < 0 ==> (r <==> orient2d_det(ax, ay, bx, by, px, py) <= 0 && orient2d_det(bx, by, cx, cy, px, py) <= 0 && orient2d_det(cx, cy, ax, ay, px, py) <= 0)
+  ensures orient2d_det(ax, ay, bx, by, cx, cy) == 0 ==> (r <==> on_segment2d(ax, ay, bx, by, px, py) || on_segment2d(bx, by, cx, cy, px, py) || on_segment2d(cx, cy, ax, ay, px, py))
 {
   let area = orient2d(ax, ay, bx, by, cx, cy);
   let ab = orient2d(ax, ay, bx, by, px, py);

@@ -68,7 +68,7 @@ fn main() {
 Three new pieces of notation:
 
 - `forall k :: P ==> Q` is a quantifier over all ints, and `==>` is
-  implication. Quantifiers only appear in erased code.
+  implication (`P <==> Q` is both directions). Quantifiers only appear in erased code.
 - `old(a)[i := v]` is an *update*: the contents of `old(a)` with element
   `i` replaced by `v`. `a == b` between contents means "equal at every
   index". So `put`'s single `ensures` says both "`a[i]` is now `v`" and

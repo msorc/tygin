@@ -225,7 +225,7 @@ condition over the call's arguments:
   argument (and the indices they carry), the variant of a simple enum
   (`s != Shipped`);
 - `+`, `-`, `*`, unary `-`, comparisons, `==`/`!=`, `&&`, `||`, `!`,
-  `==>` and `if c { x } else { y }`.
+  `==>`, `<==>` and `if c { x } else { y }`.
 
 The arguments are evaluated once, left to right, into temporaries; each
 failed part is tested on those values; then the function is called.

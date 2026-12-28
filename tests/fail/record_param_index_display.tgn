@@ -1,4 +1,4 @@
-// expect: cannot prove: (a.x == b.x) == (a.x == b.x && a.y == b.y)
+// expect: cannot prove: a.x == b.x <==> a.x == b.x && a.y == b.y
 // The indices of '&' record parameters print through the parameter.
 type pt(x, y) {
   x: int(x),

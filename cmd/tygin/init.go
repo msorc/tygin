@@ -16,13 +16,17 @@ import (
 
 // 'tygin init' (docs/tooling.md, "Starting a project").
 
-const initUsage = `usage: tygin init [-name NAME] [-skill] [DIR]
+const initUsage = `usage: tygin init [-name NAME] [-service] [DIR]
+       tygin init -skill [DIR]
   Starts a project in DIR (default: the current directory, made if it does
   not exist): the manifest tygin.pkg, main.tgn with a test, .gitignore, and
   in .claude/skills/tygin the skill that teaches a coding agent the Tygin of
   this compiler. Files that exist are left alone.
   -name NAME  the package's name, such as github.com/you/project
               (default: the directory's name)
+  -service    in place of main.tgn, a whole REST service over SQLite with its
+              tests, to change into your own: domain.tgn, store.tgn,
+              handlers.tgn, config.tgn, main.tgn, e2e_test.tgn
   -skill      write only the skill, replacing files of an older version
 `
 
@@ -59,6 +63,13 @@ test fn largest_is_an_element() {
 // initIgnore names the binary that 'tygin build main.tgn' writes.
 const initIgnore = "/main\n"
 
+// serviceIgnore also names the database that the service makes, with the
+// files that SQLite keeps beside it.
+const serviceIgnore = initIgnore + "/stockroom.db*\n"
+
+// A newFile is one that 'tygin init' writes where there is none.
+type newFile struct{ name, text string }
+
 // runInit implements 'tygin init': exit status 1 if a file cannot be
 // written, 2 for bad usage.
 func runInit(args []string, stdout, stderr io.Writer) int {
@@ -67,13 +78,14 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	fset.Usage = func() { fmt.Fprint(stderr, initUsage) }
 	name := fset.String("name", "", "")
 	skillOnly := fset.Bool("skill", false, "")
+	service := fset.Bool("service", false, "")
 	if err := fset.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-	if fset.NArg() > 1 || *skillOnly && *name != "" {
+	if fset.NArg() > 1 || *skillOnly && (*name != "" || *service) {
 		fset.Usage()
 		return 2
 	}
@@ -85,7 +97,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	if *skillOnly {
 		err = updateSkill(dir, stdout)
 	} else {
-		err = initProject(dir, *name, stdout)
+		err = initProject(dir, *name, *service, stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "tygin init:", err)
@@ -94,10 +106,16 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func initProject(dir, name string, out io.Writer) error {
+func initProject(dir, name string, service bool, out io.Writer) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return err
+	}
+	files := []newFile{{"main.tgn", initMain}, {".gitignore", initIgnore}}
+	if service {
+		if files, err = serviceFiles(dir); err != nil {
+			return err
+		}
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -114,9 +132,9 @@ func initProject(dir, name string, out io.Writer) error {
 		}
 		fmt.Fprintf(out, "wrote %s for package %s\n", manifest, name)
 	}
-	for _, f := range []struct{ name, text string }{{"main.tgn", initMain}, {".gitignore", initIgnore}} {
+	for _, f := range files {
 		file := filepath.Join(dir, f.name)
-		if exists(file) {
+		if exists(file) && !(service && isStarter(file)) {
 			fmt.Fprintf(out, "kept  %s\n", file)
 			continue
 		}
@@ -131,6 +149,39 @@ func initProject(dir, name string, out io.Writer) error {
 		return nil
 	}
 	return updateSkill(dir, out)
+}
+
+// serviceFiles gives the files of the service. They import each other, so
+// half of them beside other files of the same names is no program: it is an
+// error if dir has one that differs, except for the main.tgn of a plain
+// 'tygin init', which nobody has changed.
+func serviceFiles(dir string) ([]newFile, error) {
+	src := tygin.Service()
+	names, err := fs.Glob(src, "*.tgn")
+	if err != nil {
+		return nil, err
+	}
+	files := []newFile{{".gitignore", serviceIgnore}}
+	for _, name := range names {
+		text, err := fs.ReadFile(src, name)
+		if err != nil {
+			return nil, err
+		}
+		file := filepath.Join(dir, name)
+		if exists(file) && !isStarter(file) {
+			if got, err := os.ReadFile(file); err != nil || !bytes.Equal(got, text) {
+				return nil, fmt.Errorf("%s exists, and the service has a file of that name; nothing was written: name another directory", file)
+			}
+		}
+		files = append(files, newFile{name, string(text)})
+	}
+	return files, nil
+}
+
+// isStarter tells whether file is the main.tgn of a plain 'tygin init'.
+func isStarter(file string) bool {
+	got, err := os.ReadFile(file)
+	return err == nil && string(got) == initMain
 }
 
 // updateSkill writes the skill's files where they differ from this

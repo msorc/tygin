@@ -1419,8 +1419,8 @@ func (p *printer) exprWrap(e syntax.Expr) {
 		p.write(s)
 		return
 	}
-	prec := precedence[be.Op]
-	if prec == 0 || prec == 3 {
+	prec := precedence[be.Sym()]
+	if prec <= precedence["==>"] || prec == syntax.PrecCmp {
 		p.expr(e)
 		return
 	}
@@ -1430,7 +1430,7 @@ func (p *printer) exprWrap(e syntax.Expr) {
 	cur := syntax.Expr(be)
 	for {
 		b, ok := cur.(*syntax.BinE)
-		if !ok || p.lay.Parens[cur] || precedence[b.Op] != prec {
+		if !ok || p.lay.Parens[cur] || precedence[b.Sym()] != prec {
 			break
 		}
 		operands = append(operands, b.R)
@@ -1447,7 +1447,7 @@ func (p *printer) exprWrap(e syntax.Expr) {
 	needs := func(x syntax.Expr, left bool) bool {
 		switch x := x.(type) {
 		case *syntax.BinE:
-			xp := precedence[x.Op]
+			xp := precedence[x.Sym()]
 			if left {
 				return xp < prec
 			}
@@ -1660,24 +1660,24 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.VarE:
 		p.write(e.Name)
 	case *syntax.BinE:
-		prec := precedence[e.Op]
+		prec := precedence[e.Sym()]
 		needL, needR := false, false
 		switch l := e.L.(type) {
 		case *syntax.BinE:
-			lp := precedence[l.Op]
-			needL = lp < prec || (lp == prec && (e.Op == "==>" || prec == 3))
+			lp := precedence[l.Sym()]
+			needL = lp < prec || (lp == prec && (e.Op == "==>" || prec == syntax.PrecCmp || e.Iff))
 		case *syntax.QuantE, *syntax.ClosureE:
 			needL = true
 		}
 		switch r := e.R.(type) {
 		case *syntax.BinE:
-			rp := precedence[r.Op]
+			rp := precedence[r.Sym()]
 			needR = rp < prec || (rp == prec && e.Op != "==>")
 		case *syntax.QuantE, *syntax.ClosureE:
 			needR = true
 		}
 		p.paren(e.L, needL)
-		p.write(" " + e.Op + " ")
+		p.write(" " + e.Sym() + " ")
 		p.paren(e.R, needR)
 	case *syntax.UnE:
 		p.write(e.Op)

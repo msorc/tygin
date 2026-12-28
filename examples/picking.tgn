@@ -333,7 +333,7 @@ fn check_ball(r: ray3, center: vec3) -> (hit: int)
       expect(fabs(vec3_distance(ray3_at(r, t), center) - 1.0) <= 1e-9);
       for k in 0..10 {
         let p = ray3_at(r, t * to_float(k) / 10.0);
-        expect((vec3_distance(p, center) > 1.0) == outside);
+        expect(vec3_distance(p, center) > 1.0 <==> outside);
       }
       1
     }

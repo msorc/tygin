@@ -39,7 +39,7 @@ impl Iter for range_iter {
   type Item = int;
   fn left(r: &range_iter) -> (k: nat) ensures k == r.hi - r.pos = r.hi - r.pos
   fn next(r: &range_iter) -> (o: option[int])
-    ensures (o != None) == (old(r.pos) < r.hi)
+    ensures o != None <==> old(r.pos) < r.hi
     ensures o != None ==> o.value == old(r.pos) && r.pos == old(r.pos) + 1
     ensures o == None ==> r.pos == old(r.pos)
   {
@@ -87,7 +87,7 @@ impl[T: Copy] Iter for arr_iter[T] {
   fn left(it: &arr_iter[T](n)) -> (k: nat) ensures k == it.hi - it.pos =
     it.hi - it.pos
   fn next(it: &arr_iter[T](n)) -> (o: option[T])
-    ensures (o != None) == (old(it.pos) < it.hi)
+    ensures o != None <==> old(it.pos) < it.hi
     ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.items[old(it.pos)])
     ensures o == None ==> it.pos == old(it.pos)
   {
@@ -128,7 +128,7 @@ impl[T: Copy] Iter for vec_iter[T] {
   fn left(it: &vec_iter[T](n, c)) -> (k: nat) ensures k == n - it.pos =
     vec_len(it.src) - it.pos
   fn next(it: &vec_iter[T](n, c)) -> (o: option[T])
-    ensures (o != None) == (old(it.pos) < n)
+    ensures o != None <==> old(it.pos) < n
     ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.src.data[old(it.pos)])
     ensures o == None ==> it.pos == old(it.pos)
   {
@@ -239,7 +239,7 @@ impl[K: Ord + Copy, V: type] Iter for map_keys_iter[K, V] {
   fn left(it: &map_keys_iter[K, V](n)) -> (k: nat) ensures k == n - it.pos =
     map_size(it.src) - it.pos
   fn next(it: &map_keys_iter[K, V](n)) -> (o: option[K])
-    ensures (o != None) == (old(it.pos) < n)
+    ensures o != None <==> old(it.pos) < n
     ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.src.keys[old(it.pos)])
     ensures o == None ==> it.pos == old(it.pos)
   {
@@ -259,7 +259,7 @@ impl[K: Ord, V: Copy] Iter for map_vals_iter[K, V] {
   fn left(it: &map_vals_iter[K, V](n)) -> (k: nat) ensures k == n - it.pos =
     map_size(it.src) - it.pos
   fn next(it: &map_vals_iter[K, V](n)) -> (o: option[V])
-    ensures (o != None) == (old(it.pos) < n)
+    ensures o != None <==> old(it.pos) < n
     ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.src.vals[old(it.pos)])
     ensures o == None ==> it.pos == old(it.pos)
   {
@@ -304,7 +304,7 @@ impl[T: Ord + Copy] Iter for set_iter[T] {
   fn left(it: &set_iter[T](n)) -> (k: nat) ensures k == n - it.pos =
     set_size(it.src) - it.pos
   fn next(it: &set_iter[T](n)) -> (o: option[T])
-    ensures (o != None) == (old(it.pos) < n)
+    ensures o != None <==> old(it.pos) < n
     ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.src.items.keys[old(it.pos)])
     ensures o == None ==> it.pos == old(it.pos)
   {

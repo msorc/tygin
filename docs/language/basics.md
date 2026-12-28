@@ -235,7 +235,8 @@ fn f(x: int) -> int {
 - `let` cannot be reassigned; write `let x = ...` again to shadow it, or
   use a `var` ([Loops](loops.md)).
 - Operators: `+ - * / %` (C semantics: division truncates toward zero, and
-  the divisor must be proved non-zero), `== != < <= > >=`, `&& || !`, and
+  the divisor must be proved non-zero), `== != < <= > >=`, `&& || !`,
+  `==>` and `<==>` ([implication and equivalence](specs.md#quantifiers--and-)), and
   on ints the bitwise `& | ^ ~ << >> >>>` ([Bitwise operators](overflow.md#bitwise-operators)).
   Comparisons do not chain. Int literals may be hex or binary
   (`0xff`, `0o644`, `0b1010`). On floats, `+ - * /` and comparisons are IEEE and

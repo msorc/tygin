@@ -165,7 +165,8 @@ a runtime check, and all used `derive Json`.
   grader.
 - `enrol` ran on 4bd8cec, 5eda52d with this task and a fix of `tygin test` added (squashed since).
 
-What went wrong on the way, for whoever improves the language next:
+What went wrong on the way. The first two are mended since: `<==>` is an operator, and `tygin init
+-service` writes the stockroom.
 
 - **`<==>`**: the first error in all four sessions of `enrol`. The agent writes `ensures (r ==
   Some) <==> P`, as in Dafny. Tygin has `==>` but no `<==>`, and the messages

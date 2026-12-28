@@ -31,7 +31,7 @@ fn board(h: nat, w: nat) -> (g: arr(arr(bool), h))
 // Flips one cell; every other one stays.
 fn flip(g: &arr(arr(bool), h), y: int, x: int)
   requires 0 <= y && y < h && 0 <= x && x < len(g[y])
-  ensures g[y][x] == !old(g)[y][x]
+  ensures g[y][x] <==> !old(g)[y][x]
   ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < len(g[i]) && !(i == y && j == x) ==> g[i][j] == old(g)[i][j]
 {
   g[y][x] = !g[y][x];

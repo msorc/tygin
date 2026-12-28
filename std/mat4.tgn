@@ -149,7 +149,7 @@ pub fn mat4_mul_dir(m: mat4, p: vec3) -> (r: vec3)
 // resulting w, as the GPU does after a perspective projection: None
 // when that w is 0, infinite or NaN.
 pub fn mat4_project(m: mat4, p: vec3) -> (o: option[vec3])
-  ensures (o == Some) == (m.c0.w * p.x + m.c1.w * p.y + m.c2.w * p.z + m.c3.w != 0.0 && is_finite(m.c0.w * p.x + m.c1.w * p.y + m.c2.w * p.z + m.c3.w))
+  ensures o == Some <==> m.c0.w * p.x + m.c1.w * p.y + m.c2.w * p.z + m.c3.w != 0.0 && is_finite(m.c0.w * p.x + m.c1.w * p.y + m.c2.w * p.z + m.c3.w)
 {
   let w = m.c0.w * p.x + m.c1.w * p.y + m.c2.w * p.z + m.c3.w;
   if w != 0.0 && is_finite(w) {
@@ -478,5 +478,5 @@ pub fn mat4_near(a: mat4, b: mat4, eps: float) -> (r: bool)
 // vec4_near tells whether a and b differ by at most eps in every
 // component (false when a component is NaN).
 pub fn vec4_near(a: vec4, b: vec4, eps: float) -> (r: bool)
-  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps)
+  ensures r <==> fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps
 = fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps

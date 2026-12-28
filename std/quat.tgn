@@ -116,7 +116,7 @@ pub fn quat_length(q: quat) -> (r: float)
 // overflows. The result has no NaN; that its length is 1 up to rounding
 // is not proved.
 pub fn quat_try_normalize(q: quat) -> (o: option[quat])
-  ensures (o == Some) == (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.0 && is_finite(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w))
+  ensures o == Some <==> q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.0 && is_finite(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
   ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
 {
   let l2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
@@ -133,7 +133,7 @@ pub fn quat_try_normalize(q: quat) -> (o: option[quat])
 // quat_try_normalize is. For a unit q use quat_conjugate, which is exact
 // and cheaper.
 pub fn quat_try_inverse(q: quat) -> (o: option[quat])
-  ensures (o == Some) == (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.0 && is_finite(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w))
+  ensures o == Some <==> q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.0 && is_finite(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
   ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
 {
   let l2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
@@ -149,7 +149,7 @@ pub fn quat_try_inverse(q: quat) -> (o: option[quat])
 // length. None when vec3_try_normalize(axis) is (a zero axis, a value
 // that is not finite) and when the angle is not finite.
 pub fn quat_from_axis_angle(axis: vec3, angle: float) -> (o: option[quat])
-  ensures (o == Some) == (is_finite(angle) && axis.x * axis.x + axis.y * axis.y + axis.z * axis.z > 0.0 && is_finite(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z))
+  ensures o == Some <==> is_finite(angle) && axis.x * axis.x + axis.y * axis.y + axis.z * axis.z > 0.0 && is_finite(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
   ensures o == Some ==> -1.0 <= o.value.w && o.value.w <= 1.0
   ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z)
 {
@@ -384,13 +384,13 @@ pub fn quat_from_to(a: vec3, b: vec3) -> (o: option[quat])
 // quat_near tells whether a and b differ by at most eps in every
 // component (false when a component is NaN). It tells q and -q apart.
 pub fn quat_near(a: quat, b: quat, eps: float) -> (r: bool)
-  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps)
+  ensures r <==> fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps
 = fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps
 
 // quat_same_rotation tells whether a and b are the same rotation up to
 // eps: a is near b or near -b.
 pub fn quat_same_rotation(a: quat, b: quat, eps: float) -> (r: bool)
-  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps || fabs(a.x + b.x) <= eps && fabs(a.y + b.y) <= eps && fabs(a.z + b.z) <= eps && fabs(a.w + b.w) <= eps)
+  ensures r <==> fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps || fabs(a.x + b.x) <= eps && fabs(a.y + b.y) <= eps && fabs(a.z + b.z) <= eps && fabs(a.w + b.w) <= eps
 {
   let minus = fabs(a.x + b.x) <= eps && fabs(a.y + b.y) <= eps
     && fabs(a.z + b.z) <= eps && fabs(a.w + b.w) <= eps;

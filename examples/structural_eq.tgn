@@ -22,11 +22,11 @@ impl pt {
 
 // The meaning of '==' and '<' on pt, stated in its fields.
 fn same(a: &pt, b: &pt) -> bool
-  ensures result == (a.x == b.x && a.y == b.y)
+  ensures result <==> a.x == b.x && a.y == b.y
 = a == b
 
 fn before(a: &pt, b: &pt) -> bool
-  ensures result == (a.x < b.x || a.x == b.x && a.y < b.y)
+  ensures result <==> a.x < b.x || a.x == b.x && a.y < b.y
 = a < b
 
 // A record moved in and handed back is the same value.
@@ -131,7 +131,7 @@ extern struct cell {
 }
 
 fn earlier(a: cell, b: cell) -> bool
-  ensures result == (a.row < b.row || a.row == b.row && a.col < b.col)
+  ensures result <==> a.row < b.row || a.row == b.row && a.col < b.col
 = a < b
 
 fn main() {

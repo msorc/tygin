@@ -34,7 +34,7 @@ lemma quotient_fits(w: i128, a: int, b: int, c: int)
 // Is p/q below r/s? Cross-multiplied, so there is no rounding.
 fn less(p: int, q: int, r: int, s: int) -> (b: bool)
   requires q > 0 && s > 0
-  ensures b == (p * s < r * q)
+  ensures b <==> p * s < r * q
 = mul(p, s) < mul(r, q)
 
 // The exact sum of any array of fewer than 2^62 ints.

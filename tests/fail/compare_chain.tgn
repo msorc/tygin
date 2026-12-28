@@ -1,0 +1,4 @@
+// expect: comparisons do not chain
+fn main() {
+  println((1 == 1) == 2 < 3);
+}

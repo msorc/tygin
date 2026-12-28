@@ -528,7 +528,8 @@ func sf(format string, args ...any) string { return fmt.Sprintf(format, args...)
 
 func recWrites(r string, v int) []string {
 	return []string{sf("%s.k = %d;", r, v), sf("pokeg(%s, %d);", r, v), sf("zap(%s, %d);", r, v), sf("zap2(%s, %d);", r, v),
-		sf("if len(%s.g) > 0 { %s.g[0] = %d; }", r, r, v), sf("{ let z1 = c == %d && { %s.k = %d; true }; }", v, r, v)}
+		sf("if len(%s.g) > 0 { %s.g[0] = %d; }", r, r, v), sf("{ let z1 = c == %d && { %s.k = %d; true }; }", v, r, v),
+		sf("{ let z1 = %s.k == %d <==> { %s.k = %d; true }; }", r, v, r, v+1)}
 }
 
 // holdWrites are the ways to write into an array of records that own things.
@@ -552,7 +553,8 @@ func (g *gen) arrWrites(a string, v int) []string {
 	o := []string{sf("write_first(%s, %d);", a, v), sf("put2(%s, %d);", a, v),
 		sf("{ let k1: fn(&arr(int), int) -> int = write_ret; let z1 = k1(%s, %d); }", a, v),
 		sf("{ let k1 = |y: &arr(int, m), y2: int| -> int { if len(y) > 0 { y[0] = y2; } 0 }; let z1 = k1(%s, %d); }", a, v),
-		sf("{ let z1 = c == %d && { write_first(%s, %d); true }; }", g.val(), a, v)}
+		sf("{ let z1 = c == %d && { write_first(%s, %d); true }; }", g.val(), a, v),
+		sf("{ let z1 = { write_first(%s, %d); true } <==> c == %d; }", a, v, g.val())}
 	o = append(o, g.viewWrites(a, v)...)
 	if strings.Contains(a, ".0") {
 		return o // a parallel loop owns arrays in vars and records

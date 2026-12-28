@@ -134,7 +134,7 @@ pub type stock
 impl stock {
   // stock_of makes a stock of two numbers from outside, if they are one.
   pub fn stock_of(on_hand: int, reserved: int) -> (r: option[stock])
-    ensures (r == Some) == in_stock(on_hand, reserved)
+    ensures r == Some <==> in_stock(on_hand, reserved)
     ensures r == Some ==> r.value.on_hand == on_hand && r.value.reserved == reserved
   {
     if 0 <= reserved && reserved <= on_hand && on_hand <= MAX_UNITS {
@@ -147,7 +147,7 @@ impl stock {
   // stock_receive puts delivered units on the shelf.
   pub fn stock_receive(s: stock, units: int) -> (r: result[stock, refusal])
     requires is_units(units)
-    ensures (r == Ok) == (s.on_hand + units <= MAX_UNITS)
+    ensures r == Ok <==> s.on_hand + units <= MAX_UNITS
     ensures r == Ok ==> r.value.on_hand == s.on_hand + units && r.value.reserved == s.reserved
   {
     let stock { on_hand, reserved } = s;
@@ -162,7 +162,7 @@ impl stock {
   // that nobody else was promised.
   pub fn stock_reserve(s: stock, units: int) -> (r: result[stock, refusal])
     requires is_units(units)
-    ensures (r == Ok) == (units <= s.on_hand - s.reserved)
+    ensures r == Ok <==> units <= s.on_hand - s.reserved
     ensures r == Ok ==> r.value.on_hand == s.on_hand && r.value.reserved == s.reserved + units
   {
     let stock { on_hand, reserved } = s;

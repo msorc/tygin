@@ -43,7 +43,8 @@ Done means:
 
 - **`ensures` states what a caller needs.** Callers, tests and later proofs
   see only the contract. A function that merely verifies may still promise
-  nothing. Do not weaken a contract, or add a `requires` the task does not
+  nothing. Say when it succeeds in both directions: `ensures r == Ok <==> n <= free`
+  (true together or false together). Do not weaken a contract, or add a `requires` the task does not
   allow, to make an error go away.
 - `tygin check`, `tygin test` and `tygin fmt -check` pass.
 - `tygin mutate` was run on what you wrote. For each line it prints, say it in
@@ -444,7 +445,7 @@ module whose names you write.
 | data formats | `json` (a record or enum: write `derive Json for order;`, [references/std.md](references/std.md#parsing-and-printing-json)), `csv`, `hex`, `base64`, `bytes`, `url` |
 | services | `log`, `metrics` (Prometheus), `sha256` (HMAC), `time`, `tz`, `errors` (context on `?`), `files` |
 | HTTP services and clients | `http`, `http_server`, `http_client`: [references/http.md](references/http.md) |
-| a whole service over SQLite | copy `apps/stockroom/` of the Tygin repository: [references/http.md](references/http.md#a-whole-service) |
+| a whole service over SQLite | start from the one that `tygin init -service DIR` writes: [references/http.md](references/http.md#a-whole-service) |
 | databases | `sqlite`: [references/sqlite.md](references/sqlite.md); `postgres`: [references/postgres.md](references/postgres.md) |
 | iterators, defaults, hashing | `iter`, `default`, `hash` |
 | numbers and geometry | `math`, `vec2`, `vec3`, `mat3`, `mat4`, `quat`, `geom`, `bvh`, `grid3`, `predicates` (f32: `mathf`, `vec3f`, ...) |

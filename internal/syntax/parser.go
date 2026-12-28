@@ -1695,16 +1695,27 @@ func isBlockLike(e Expr) bool {
 }
 
 // Precedence gives the binding strength of each binary operator, from
-// '==>' (loosest) to '*' (tightest). The bitwise operators sit between
+// '<==>' (loosest) to '*' (tightest). The bitwise operators sit between
 // comparisons and '+', as in Rust, so 'x & 1 == 0' is '(x & 1) == 0'
-// and 'a + b << 2' is '(a + b) << 2'. Comparisons are level 3 (they do
-// not chain). The formatter reads the same table.
+// and 'a + b << 2' is '(a + b) << 2'. Comparisons (PrecCmp) and '<==>' do
+// not chain. The formatter reads the same table.
 var Precedence = map[string]int{
-	"==>": 0, "||": 1, "&&": 2,
-	"==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3,
-	"|": 4, "^": 5, "&": 6, "<<": 7, ">>": 7, ">>>": 7,
-	"+": 8, "-": 8,
-	"*": 9, "/": 9, "%": 9,
+	"<==>": 0, "==>": 1, "||": 2, "&&": 3,
+	"==": PrecCmp, "!=": PrecCmp, "<": PrecCmp, "<=": PrecCmp, ">": PrecCmp, ">=": PrecCmp,
+	"|": 5, "^": 6, "&": 7, "<<": 8, ">>": 8, ">>>": 8,
+	"+": 9, "-": 9,
+	"*": 10, "/": 10, "%": 10,
+}
+
+// PrecCmp is the binding strength of the comparisons.
+const PrecCmp = 4
+
+// Sym is the operator as it is written.
+func (e *BinE) Sym() string {
+	if e.Iff {
+		return "<==>"
+	}
+	return e.Op
 }
 
 // compoundOps are the operators that a '=' right after them turns into
@@ -1732,11 +1743,18 @@ func (p *parser) binary(minPrec int) Expr {
 			next = prec // right-associative: a ==> b ==> c is a ==> (b ==> c)
 		}
 		right := p.binary(next)
-		left = &BinE{Node: Node{Pos: left.Info().Pos}, Op: t.Text, OpPos: t.Pos, L: left, R: right}
-		if prec == 3 {
-			if nt := p.peek(); nt.Kind == Punct && Precedence[nt.Text] == 3 {
-				p.fail(nt, "comparisons do not chain; write 'a < b && b < c'")
+		bin := &BinE{Node: Node{Pos: left.Info().Pos}, Op: t.Text, OpPos: t.Pos, L: left, R: right}
+		left = bin
+		nt := p.peek()
+		switch {
+		case prec == PrecCmp && nt.Kind == Punct && Precedence[nt.Text] == PrecCmp:
+			panic(bail{diag.Errorf(nt.Pos, "comparisons do not chain; write 'a < b && b < c'").
+				Note("that two conditions are both true or both false is 'P <==> Q': 'x == 0 <==> y < z'")})
+		case t.Text == "<==>":
+			if nt.Kind == Punct && nt.Text == "<==>" {
+				p.fail(nt, "'<==>' does not chain; write '(P <==> Q) && (Q <==> R)'")
 			}
+			bin.Op, bin.Iff = "==", true
 		}
 	}
 }

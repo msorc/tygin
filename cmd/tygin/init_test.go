@@ -129,9 +129,58 @@ func TestInitErrors(t *testing.T) {
 	if status, out := initIn(t, "-name", "github.com/you/demo", dir); status != 0 || !strings.Contains(out, "for package github.com/you/demo\n") {
 		t.Errorf("status %d\n%s", status, out)
 	}
-	for _, args := range [][]string{{"a", "b"}, {"-nope"}, {"-skill", "-name", "x"}} {
+	for _, args := range [][]string{{"a", "b"}, {"-nope"}, {"-skill", "-name", "x"}, {"-skill", "-service"}} {
 		if status, out := initIn(t, args...); status != 2 || !strings.Contains(out, "usage: tygin init") {
 			t.Errorf("%q: status %d\n%s", args, status, out)
 		}
+	}
+}
+
+// The service replaces an untouched starter, and nothing else.
+func TestInitService(t *testing.T) {
+	dir := t.TempDir()
+	if status, out := initIn(t, "-name", "example.com/shop", dir); status != 0 {
+		t.Fatalf("status %d\n%s", status, out)
+	}
+	if err := os.Remove(filepath.Join(dir, ".gitignore")); err != nil {
+		t.Fatal(err)
+	}
+	status, out := initIn(t, "-service", dir)
+	if status != 0 || strings.Count(out, "wrote ") != 7 || strings.Count(out, "kept ") != 2 {
+		t.Fatalf("status %d\n%s", status, out)
+	}
+	names, err := fs.Glob(tygin.Service(), "*.tgn")
+	if err != nil || len(names) != 6 {
+		t.Fatalf("%q, %v", names, err)
+	}
+	for _, name := range names {
+		want, err := fs.ReadFile(tygin.Service(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s differs from the service's (%v)", name, err)
+		}
+		// Its imports are found in a directory of any name.
+		if _, err := load.Load(filepath.Join(dir, name), load.Options{}); err != nil {
+			t.Error(err)
+		}
+	}
+	if status, out = initIn(t, "-service", dir); status != 0 || strings.Contains(out, "wrote ") {
+		t.Errorf("again: status %d\n%s", status, out)
+	}
+
+	// A file of the user's stops it before it writes any.
+	dir = t.TempDir()
+	mine := filepath.Join(dir, "store.tgn")
+	if err := os.WriteFile(mine, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	status, out = initIn(t, "-service", dir)
+	if status != 1 || !strings.Contains(out, "store.tgn exists") {
+		t.Errorf("status %d\n%s", status, out)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
+		t.Errorf("%v, %v", left, err)
 	}
 }

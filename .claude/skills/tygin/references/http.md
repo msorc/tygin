@@ -65,7 +65,7 @@ server with all its requests. Test with `if` or `try_get` and answer
 Limit the depth of recursion over what a request holds. For the rest (no memory,
 a bug) the service is restarted from outside: `Restart=always` in systemd, with
 `listen_inherited()` before `listen_tcp` so that clients wait and are not refused
-(`listen` in `apps/stockroom/main.tgn`).
+(`listen` in the `main.tgn` of `tygin init -service`).
 
 ## A client
 
@@ -78,8 +78,9 @@ per task). `url_resolve(base, u)`
 
 ## A whole service
 
-Start from a copy of `apps/stockroom/` in the Tygin repository;
-`docs/service.md` there explains it. Its shape:
+`tygin init -service DIR` writes one that verifies, with its tests: the
+stockroom, which keeps stock and reservations. Write it into an empty
+directory, read it, and make it yours or copy from it. Its shape:
 
 - `domain.tgn`: the rules, as invariants of records and pure functions with
   contracts; input becomes one of these types at the border, or an error.

@@ -19,7 +19,21 @@ $ tygin init
 wrote tygin.pkg for package myapp
 kept  main.tgn
 wrote .gitignore
-wrote .claude/skills/tygin (23 files)
+wrote .claude/skills/tygin (24 files)
+```
+
+`tygin init -service [DIR]` starts with a whole program in place of the small
+`main.tgn`: the [stockroom](service.md), a REST service over SQLite in five files with
+an end-to-end test, to change into your own. Its files import each other, so
+all are written or none: if `DIR` has a different file of one of these names,
+that is an error. Only the `main.tgn` of a plain `tygin init` is replaced, and
+only if nobody has changed it.
+
+```sh
+tygin init -service shop
+cd shop
+tygin test
+tygin run main.tgn -- --port 8080
 ```
 
 The skill is embedded in the compiler, so it describes the language and the
@@ -1005,7 +1019,7 @@ What it changes:
 - the whole body, into `0`, `-1`, `false`, `true`, `None`, an empty text or a
   parameter of the result's type. Where one of these passes, nothing else is
   tried in that function: the contract hardly says a thing;
-- `<` and `<=`, `>` and `>=`, `==` and `!=`, `+` and `-`, `&&` and `||`;
+- `<` and `<=`, `>` and `>=`, `==` and `!=`, `+` and `-`, `&&` and `||`, and `<==>` into `==>`;
 - an int literal, plus one; `true` and `false`;
 - an assignment, or a call made for its effect, left out.
 

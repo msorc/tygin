@@ -63,7 +63,7 @@ Expressions: blocks `{ s; s; e }` (last expression is the value),
 `select { ... }`, calls, `a[i]`, `r.f`, `len(a)`, `e?` (propagate Err/None),
 `+ - * / %` (C truncation; divisor proved `!= 0`), `== != < <= > >=`,
 `x == V` (is `x` the variant `V`, with or without fields: `r == Ok`),
-`&& || !`, `==>`, bitwise on ints `& | ^ ~ << >> >>>` (Rust precedence:
+`&& || !`, `==>`, `P <==> Q` (both or none: binds loosest, conditions only, does not chain), bitwise on ints `& | ^ ~ << >> >>>` (Rust precedence:
 tighter than comparisons, looser than `+`, so `x & 1 == 0` is `(x & 1)
 == 0`; shift amounts proved in `0..63`; `>>` keeps the sign, `>>>` is
 the logical shift of the 64 bits (`-1 >>> 60 == 15`; on u64 the same as

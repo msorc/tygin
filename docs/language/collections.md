@@ -777,8 +777,8 @@ proves what one with int keys does.
 `hashmap_insert` gives `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`
 and the old value for every other key; `hashmap_remove` gives `dom(r)
 == dom(m)[k := false]` and keeps the values of the keys left; both
-say whether the size changed (`(p == n) == dom(m)[k]` for an insert,
-`(p == n - 1) == dom(m)[k]` for a removal), so sizes are exact;
+say whether the size changed (`p == n <==> dom(m)[k]` for an insert,
+`p == n - 1 <==> dom(m)[k]` for a removal), so sizes are exact;
 `hashmap_has`, `hashmap_index` and `hashmap_get` (`Some` or not) answer
 `dom(m)[k]`, and `hashmap_get`'s `Some` holds `at(m)[k]` (`o.value`), so
 do `hashmap_put`'s and `hashmap_take`'s for the value they give back;
@@ -846,7 +846,7 @@ and values are dropped, and only sizes are proved, and not
 exactly: an insert adds at most one entry (`n <= p <= n + 1`), but
 "exactly when the key is new" is stated through `dom`. (`hashmap_put`
 and `hashmap_take` still say through their `option` whether the key
-was there: `(o != None) == (p == n)`.)
+was there: `o != None <==> p == n`.)
 
 | Function | Type | Notes |
 |---|---|---|
@@ -857,7 +857,7 @@ was there: `(o != None) == (p == n)`.)
 | `hashmap_remove(m, k)` | `hashmap[K, V](n, c), &K -> hashmap[K, V](p, c)` | `p == n` or `p == n - 1`, `p == n - 1` exactly when `dom(m)[k]`; `dom(r) == dom(m)[k := false]`, values kept |
 | `hashmap_take(m, k)` | `hashmap[K, V](n, c), &K -> (option[V], hashmap[K, V](p, c))` | as `hashmap_remove`, moving the value out |
 | `hashmap_take_entry(m, k)` | `-> (option[K], option[V], hashmap[K, V](p, c))` | the stored key too |
-| `hashmap_index(m, k)` | `&hashmap[K, V](n, c), &K -> int` | the entry of `k` (`m.keys[i] == k`), or -1; `(i >= 0) == dom(m)[k]` |
+| `hashmap_index(m, k)` | `&hashmap[K, V](n, c), &K -> int` | the entry of `k` (`m.keys[i] == k`), or -1; `i >= 0 <==> dom(m)[k]` |
 | `hashmap_get(m, k)` | `&hashmap[K, V](n, c), &K -> option[V]` | `V: Copy`; `Some` exactly when `dom(m)[k]`, holding `at(m)[k]` (`o.value`) |
 | `hashmap_get_or(m, k, d)` | `&hashmap[K, V](n, c), &K, V -> V` | `V: Copy`; `at(m)[k]` for a key, `d` when `k` is missing |
 | `hashmap_has(m, k)` | `&hashmap[K, V](n, c), &K -> bool` | `dom(m)[k]` |

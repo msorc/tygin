@@ -94,7 +94,8 @@ A function's *contract* says what it needs and what it promises:
 
 The result is named in the signature, `-> (r: int)`, or called
 `result` when it has no name. Several `ensures` (or `requires`) clauses
-are joined with "and". `P ==> Q` means "if `P` then `Q`".
+are joined with "and". `P ==> Q` means "if `P` then `Q`",
+and `P <==> Q` "`P` exactly when `Q`".
 
 ```tygin
 // Price rules for an online shop. All amounts are in cents.

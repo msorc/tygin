@@ -154,6 +154,8 @@ error: array index may be out of bounds
 
 | Message | Meaning | Usual fix |
 |---|---|---|
+| `comparisons do not chain` | `(r == Ok) == n < 9`, `a < b < c` | `r == Ok <==> n < 9`; `a < b && b < c` |
+| `'<==>' stands between two conditions, and 'r' is not one` | `r <==> n > 0` with an option or an int `r` | `r == Some <==> n > 0`; compare values with `==` |
 | `expected an expression, found '&'` | `f(&x)`: a call does not mark what it borrows | `f(x)`; the `&` is in the parameter's type |
 | `an array type needs a length here: arr(T, n)` | A named result or parameter `r: arr(int)` | `-> (r: arr(int, m))`, and say what is known of `m` in `ensures` |
 | `in a static expression, '.0' names an index of an enum or record variable` | `result.0` in a contract of a function that returns a tuple | Name the parts: `-> (a: int, b: int) ensures a == ..` |

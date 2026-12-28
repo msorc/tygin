@@ -307,7 +307,7 @@ func kind(t syntax.TypeExpr) string {
 
 // swaps are the operators and what stands for each. A type error is no
 // loss: the change is then one that is noticed.
-var swaps = map[string]string{"<": "<=", "<=": "<", ">": ">=", ">=": ">", "==": "!=", "!=": "==", "+": "-", "-": "+", "&&": "||", "||": "&&"}
+var swaps = map[string]string{"<": "<=", "<=": "<", ">": ">=", ">=": ">", "==": "!=", "!=": "==", "+": "-", "-": "+", "&&": "||", "||": "&&", "<==>": "==>"}
 
 // noContract are functions whose effect no contract can speak of
 // (log_end ends a line of std/log), or that the checker asks for anyway.
@@ -346,8 +346,8 @@ func (m *mutator) expr(e syntax.Expr) {
 		if !literalInt(e.L) || e.Op != "<=" && e.Op != ">" {
 			m.expr(e.L)
 		}
-		if to := swaps[e.Op]; to != "" {
-			m.swap(e.OpPos, e.Op, to)
+		if to := swaps[e.Sym()]; to != "" {
+			m.swap(e.OpPos, e.Sym(), to)
 		}
 		if !literalInt(e.R) || e.Op != "<" && e.Op != ">=" {
 			m.expr(e.R)

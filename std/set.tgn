@@ -29,7 +29,7 @@ impl set {
   pub fn set_add[T: Ord](s: set[T](n), x: T) -> (r: set[T](p))
     ensures n <= p && p <= n + 1 && p > 0
     ensures map_in_keys(r.items.keys, p, x)
-    ensures map_in_keys(s.items.keys, n, x) == (p == n)
+    ensures map_in_keys(s.items.keys, n, x) <==> p == n
     ensures forall i :: 0 <= i && i < n ==> map_in_keys(r.items.keys, p, s.items.keys[i])
   {
     let set { items: m } = s;
@@ -40,7 +40,7 @@ impl set {
   pub fn set_remove[T: Ord](s: set[T](n), x: &T) -> (r: set[T](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.items.keys, p, x)
-    ensures map_in_keys(s.items.keys, n, x) == (p == n - 1)
+    ensures map_in_keys(s.items.keys, n, x) <==> p == n - 1
     ensures forall i :: 0 <= i && i < n && s.items.keys[i] != x ==> map_in_keys(r.items.keys, p, s.items.keys[i])
   {
     let set { items: m } = s;

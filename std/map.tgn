@@ -62,7 +62,7 @@ impl map {
   pub fn map_insert[K: Ord, V: Copy](m: map[K, V](n), k: K, v: V) -> (r: map[K, V](p))
     ensures n <= p && p <= n + 1 && p > 0
     ensures map_in_keys(r.keys, p, k)
-    ensures map_in_keys(m.keys, n, k) == (p == n)
+    ensures map_in_keys(m.keys, n, k) <==> p == n
     ensures exists i :: 0 <= i && i < p && r.keys[i] == k && same_value(r.vals[i], v)
     ensures forall i :: 0 <= i && i < n ==> map_in_keys(r.keys, p, m.keys[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && same_value(r.vals[j], m.vals[i]))
@@ -84,8 +84,8 @@ impl map {
   pub fn map_put[K: Ord, V: type](m: map[K, V](n), k: K, v: V) -> (o: option[V], r: map[K, V](p))
     ensures n <= p && p <= n + 1 && p > 0
     ensures map_in_keys(r.keys, p, k)
-    ensures map_in_keys(m.keys, n, k) == (p == n)
-    ensures (o != None) == (p == n)
+    ensures map_in_keys(m.keys, n, k) <==> p == n
+    ensures o != None <==> p == n
     ensures forall i :: 0 <= i && i < n ==> map_in_keys(r.keys, p, m.keys[i])
     ensures forall i :: 0 <= i && i < p && r.keys[i] == k ==> len(r.vals[i]) == len(v)
     ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> len(o.value) == len(m.vals[i])
@@ -135,7 +135,7 @@ impl map {
   pub fn map_remove[K: Ord, V: type](m: map[K, V](n), k: &K) -> (r: map[K, V](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.keys, p, k)
-    ensures map_in_keys(m.keys, n, k) == (p == n - 1)
+    ensures map_in_keys(m.keys, n, k) <==> p == n - 1
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && same_value(r.vals[j], m.vals[i]))
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && len(r.vals[j]) == len(m.vals[i]))
@@ -151,8 +151,8 @@ impl map {
   pub fn map_take[K: Ord, V: type](m: map[K, V](n), k: &K) -> (o: option[V], r: map[K, V](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.keys, p, k)
-    ensures map_in_keys(m.keys, n, k) == (p == n - 1)
-    ensures (o != None) == (p == n - 1)
+    ensures map_in_keys(m.keys, n, k) <==> p == n - 1
+    ensures o != None <==> p == n - 1
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && same_value(r.vals[j], m.vals[i]))
     ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(o.value, m.vals[i])
@@ -170,9 +170,9 @@ impl map {
   pub fn map_take_entry[K: Ord, V: type](m: map[K, V](n), k: &K) -> (key: option[K], o: option[V], r: map[K, V](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.keys, p, k)
-    ensures map_in_keys(m.keys, n, k) == (p == n - 1)
-    ensures (key != None) == (p == n - 1)
-    ensures (o != None) == (p == n - 1)
+    ensures map_in_keys(m.keys, n, k) <==> p == n - 1
+    ensures key != None <==> p == n - 1
+    ensures o != None <==> p == n - 1
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && same_value(r.vals[j], m.vals[i]))
     ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(o.value, m.vals[i])
@@ -311,7 +311,7 @@ pub fn map_new[K: Ord, V: type](k0: K, v0: V) -> map[K, V](0) {
 // its key is m.keys[i].
 pub fn map_index[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
   ensures -1 <= i && i < n
-  ensures (i >= 0) == map_in_keys(m.keys, n, k)
+  ensures i >= 0 <==> map_in_keys(m.keys, n, k)
   ensures i >= 0 ==> m.keys[i] == k
 {
   let i = map_find(m, k);
@@ -321,7 +321,7 @@ pub fn map_index[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
 // map_get gives the value of k, or None. For int, bool, float or
 // simple-enum values o.value (the value inside Some) is k's value.
 pub fn map_get[K: Ord, V: Copy](m: &map[K, V](n), k: &K) -> (o: option[V])
-  ensures (o != None) == map_in_keys(m.keys, n, k)
+  ensures o != None <==> map_in_keys(m.keys, n, k)
   ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(o.value, m.vals[i])
 {
   let i = map_find(m, k);

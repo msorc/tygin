@@ -1,9 +1,9 @@
 // needs: sqlite3.h
 // args: --help
 // The stockroom: a small REST service over SQLite, as a template for others.
-// docs/service.md walks through it.
+// docs/service.md of the Tygin repository walks through it.
 //
-//   tygin run apps/stockroom/main.tgn -- --port 8080 --db /tmp/stock.db
+//   tygin run main.tgn -- --port 8080 --db /tmp/stock.db
 //   curl -d '{"sku": "PEN", "name": "A pen"}' localhost:8080/items
 //   curl -d '{"units": 10}' localhost:8080/items/PEN/receipts
 //   curl -d '{"sku": "PEN", "units": 3}' localhost:8080/reservations
@@ -54,7 +54,7 @@ fn main() {
 const NONE_PASSED = 2  // ENOENT
 
 // The socket that systemd passed, or else one of our own. With one that was
-// passed, clients wait while the service starts again (docs/service.md).
+// passed, clients wait while the service starts again (docs/service.md there).
 fn listen(c: &config) -> listened(false) =
   match listen_inherited() {
     Listening(l) => Listening(l),

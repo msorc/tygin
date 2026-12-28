@@ -25,8 +25,9 @@ import (
 const usageText = `tygin %s — the Tygin compiler
 
 usage:
-  tygin init   [-name NAME] [-skill] [DIR]  start a project: tygin.pkg, main.tgn with a
-                                   test, .gitignore, and the skill for coding agents
+  tygin init   [-name NAME] [-service] [DIR]  start a project: tygin.pkg, main.tgn with a
+                                   test (-service: a REST service over SQLite), .gitignore,
+                                   and the skill for coding agents (-skill: only that)
   tygin check  [-json] [FILE...]  type-check and prove (no output); without
                                    FILE, the whole package (tygin.pkg)
   tygin emit-c FILE.tgn          print generated C

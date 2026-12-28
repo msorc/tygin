@@ -1,0 +1,4 @@
+// expect: postcondition may not hold
+// The other direction: a function that always refuses.
+fn half(n: int) -> (r: option[int]) ensures r == Some <==> n % 2 == 0 = None
+fn main() {}

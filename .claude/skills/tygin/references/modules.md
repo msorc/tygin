@@ -39,7 +39,7 @@ Diagnostics name package files `github.com/you/geom@v1.2.0/shapes.tgn`.
   re-exports `x`. In a library file mark the API `pub` and leave helpers
   private.
 - `tygin init [DIR]` writes `tygin.pkg`, a `main.tgn` with a test, a
-  `.gitignore` and this skill, and leaves files that exist alone (`-skill`:
+  `.gitignore` and this skill, and leaves files that exist alone (`-service`: a REST service over SQLite to start from; `-skill`:
   update only the skill to the one in this compiler).
 - "not in the module cache" or "has no lock file": run `tygin pkg get`; "do not
   match tygin.lock": the cached copy changed. `tygin pkg tidy` drops unused

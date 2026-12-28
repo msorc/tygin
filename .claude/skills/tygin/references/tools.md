@@ -6,7 +6,7 @@ or clang).
 
 | Command | What it does |
 |---|---|
-| `tygin init [DIR]` | start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and this skill; files that exist are kept. `tygin init -skill` updates only the skill |
+| `tygin init [DIR]` | start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and this skill; files that exist are kept. `tygin init -service [DIR]` writes a whole REST service over SQLite in place of `main.tgn`. `tygin init -skill` updates only the skill |
 | `tygin doc [MODULE] [NAME]`, `tygin doc -search WORDS` | signatures, contracts and comments of std, of your own file (`tygin doc lib/x.tgn`) or of a package |
 | `tygin check [-json] [FILE...]` | prove; without a file, the package of `tygin.pkg`. `-j N` parallel, `-stability 5` finds slow and brittle proofs |
 | `tygin run FILE [-- ARGS]`, `tygin build FILE [-o OUT]` | compile with `cc -O2`; `-g` builds for gdb/lldb with breakpoints on `.tgn` lines. `--cflags`, `--ldflags`. `--hardened` (also for `test`, `bench`, `emit-c`) tests indices, views, divisors and `match`es at run time although they are proved: for programs that take input from strangers or call C; it slows vectorized loops. `build -target linux/arm64` (`linux/amd64`, `darwin/arm64`, `windows/amd64`) builds for another platform with `$CC`, a cross compiler or `zig`; for Windows, sockets, TLS, child processes, signals and `chmod` are errors |

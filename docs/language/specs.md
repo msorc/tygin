@@ -256,15 +256,32 @@ fn main() {
 }
 ```
 
-## Quantifiers and `==>`
+## Quantifiers, `==>` and `<==>`
 
 `forall x, y :: body` and `exists x :: body` range over all ints. A
 variable may have another type that proofs know: `x: bool`, `x: float`,
 `x: f32`, `x: real`, an extern struct without a `str` field (its body
 names the fields, `v.x`, or compares the whole with `same_value`), or a
 type parameter `T` of a generic. `p ==> q` is implication; it binds looser than
-`||` and groups to the right. Quantifiers are erased-only, while `==>`
-also works at runtime as `!p || q`.
+`||` and groups to the right. `p <==> q` says that both are true or both
+are false; it binds looser than `==>` and does not chain. Quantifiers are
+erased-only, while both arrows also work at runtime, as `!p || q` and
+`p == q`.
+
+Say with `<==>` when a function succeeds. With `==>` alone, one that always
+gives `None` would keep to this contract:
+
+```tygin
+fn half(n: int) -> (r: option[int])
+  ensures r == Some <==> n % 2 == 0
+  ensures r == Some ==> r.value * 2 == n
+= if n % 2 == 0 { Some(n / 2) } else { None }
+```
+
+`<==>` takes conditions only; ints, texts and whole values are compared with
+`==`. On two bools `==` means the same, but it binds tighter than `&&`, so
+`(r == Some) == (n % 2 == 0)` needs its parentheses
+([`examples/iff.tgn`](../../examples/iff.tgn)).
 
 Keep quantifiers *guarded*, as in `forall k :: 0 <= k && k < n ==> ...`:
 the solver instantiates them from the terms it sees, and guarded,

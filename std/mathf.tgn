@@ -9,11 +9,11 @@
 link "m"
 
 pub extern fn math_c_acosf(x: f32) -> (r: f32)
-  ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  ensures is_nan(r) <==> !(-1.0f32 <= x && x <= 1.0f32)
   parallel
   = "acosf"
 pub extern fn math_c_asinf(x: f32) -> (r: f32)
-  ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  ensures is_nan(r) <==> !(-1.0f32 <= x && x <= 1.0f32)
   parallel
   = "asinf"
 pub extern fn math_c_atanf(x: f32) -> (r: f32)
@@ -45,14 +45,14 @@ pub fn math_clampf(r: f32, lo: f32, hi: f32) -> (s: f32)
 
 // acosf is the angle in 0..pi whose cosine is x; NaN unless -1 <= x <= 1.
 pub fn acosf(x: f32) -> (r: f32)
-  ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  ensures is_nan(r) <==> !(-1.0f32 <= x && x <= 1.0f32)
   ensures is_nan(r) || 0.0f32 <= r && r <= to_f32(pi())
 = math_clampf(math_c_acosf(x), 0.0f32, to_f32(pi()))
 
 // asinf is the angle in -pi/2..pi/2 whose sine is x; NaN unless
 // -1 <= x <= 1.
 pub fn asinf(x: f32) -> (r: f32)
-  ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  ensures is_nan(r) <==> !(-1.0f32 <= x && x <= 1.0f32)
   ensures is_nan(r) || -to_f32(pi()) / 2.0f32 <= r && r <= to_f32(pi()) / 2.0f32
 = math_clampf(math_c_asinf(x), -to_f32(pi()) / 2.0f32, to_f32(pi()) / 2.0f32)
 
@@ -99,7 +99,7 @@ pub fn cbrtf(x: f32) -> (r: f32)
 // is exact, has the sign of x and is smaller than y. NaN if x is
 // infinite or y is 0. The % operator on floats calls the same C function.
 pub extern fn fmodf(x: f32, y: f32) -> (r: f32)
-  ensures is_nan(r) == (!is_finite(x) || is_nan(y) || y == 0.0f32)
+  ensures is_nan(r) <==> !is_finite(x) || is_nan(y) || y == 0.0f32
   ensures is_nan(r) || fabs(r) < fabs(y) && fabs(r) <= fabs(x)
   ensures x >= 0.0f32 && !is_nan(r) ==> r >= 0.0f32
   ensures x <= 0.0f32 && !is_nan(r) ==> r <= 0.0f32

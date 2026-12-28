@@ -2,11 +2,11 @@
 // At every call inside a cycle the checker proves that the callee's
 // 'decreases' measure is smaller than the caller's (and the caller's >= 0).
 
-fn is_even(n: nat) -> (r: bool) ensures r == (n % 2 == 0) decreases n {
+fn is_even(n: nat) -> (r: bool) ensures r <==> n % 2 == 0 decreases n {
   if n == 0 { true } else { is_odd(n - 1) }
 }
 
-fn is_odd(n: nat) -> (r: bool) ensures r == (n % 2 == 1) decreases n {
+fn is_odd(n: nat) -> (r: bool) ensures r <==> n % 2 == 1 decreases n {
   if n == 0 { false } else { is_even(n - 1) }
 }
 

@@ -16,7 +16,7 @@
 // rooted ("/.." is "/"), and only "/" ends in a '/'. An empty p is ".".
 pub fn path_clean(p: &text(n)) -> (r: text)
   ensures len(r) >= 1 && (n > 0 ==> len(r) <= n)
-  ensures n > 0 ==> (r[0] == 47) == (p[0] == 47)
+  ensures n > 0 ==> (r[0] == 47 <==> p[0] == 47)
 {
   if len(p) == 0 {
     text_of(".")
@@ -30,8 +30,8 @@ pub fn path_clean(p: &text(n)) -> (r: text)
     while i < len(p)
       invariant root <= keep && keep <= w && w <= i && i <= n
       invariant w <= root || w < i || i == n
-      invariant rooted == (p[0] == 47) && root == (if rooted { 1 } else { 0 })
-      invariant w > 0 ==> (out[0] == 47) == rooted
+      invariant (rooted <==> p[0] == 47) && root == (if rooted { 1 } else { 0 })
+      invariant w > 0 ==> (out[0] == 47 <==> rooted)
       decreases n - i
     {
       let j = element_end(p, i);
@@ -57,7 +57,7 @@ pub fn path_clean(p: &text(n)) -> (r: text)
         }
         for k in i..j
           invariant keep <= w && w <= k && w >= k - i
-          invariant w > 0 ==> (out[0] == 47) == rooted
+          invariant w > 0 ==> (out[0] == 47 <==> rooted)
         {
           out[w] = p[k];
           w = w + 1;
@@ -126,7 +126,7 @@ fn last_start(p: &text(n)) -> (r: int)
 // argument adds nothing, and two of them give an empty text. b is put
 // below a also when it starts with a '/': "a" and "/b" give "a/b".
 pub fn path_join(a: &text(n), b: &text(m)) -> (r: text)
-  ensures (len(r) == 0) == (n == 0 && m == 0)
+  ensures len(r) == 0 <==> n == 0 && m == 0
 {
   if len(a) == 0 && len(b) == 0 {
     text_of("")

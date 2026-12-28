@@ -1122,7 +1122,7 @@ pub fn json_outside[T: type](range: str) -> result[T, decode_error] =
 
 // json_rule is an error unless ok is true: the test of an invariant.
 pub fn json_rule(ok: bool, rule: str) -> (r: result[unit, decode_error])
-  ensures (r == Ok) == ok
+  ensures r == Ok <==> ok
 {
   if ok {
     Ok(())

@@ -48,14 +48,14 @@ fn stats(a: &arr(int, n)) -> (lo: int, sum: int, all_small: bool)
   requires n <= 1_000_000
   requires forall k :: 0 <= k && k < n ==> -1000 <= a[k] && a[k] <= 1000
   ensures -1000 * n <= sum && sum <= 1000 * n
-  ensures all_small == (forall k :: 0 <= k && k < n ==> a[k] < 100)
+  ensures all_small <==> (forall k :: 0 <= k && k < n ==> a[k] < 100)
 {
   var lo = 0;
   var sum = 0;
   var small = true;
   parallel for i in 0..n reduce lo with min, sum with +, small with &&
     ensures -1000 <= sum && sum <= 1000
-    ensures small == (a[i] < 100)
+    ensures small <==> a[i] < 100
   {
     lo = min(lo, a[i]);
     sum += a[i];

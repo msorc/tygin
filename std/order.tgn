@@ -113,7 +113,7 @@ pub fn is_sorted[T: Ord](a: &arr(T, n)) -> (r: bool)
 {
   var ok = true;
   for i in 1..n
-    invariant no_nan(a, n) ==> ok == (forall p, q :: 0 <= p && p <= q && q < i ==> !(a[q] < a[p]))
+    invariant no_nan(a, n) ==> (ok <==> (forall p, q :: 0 <= p && p <= q && q < i ==> !(a[q] < a[p])))
   {
     if a[i] < a[i - 1] {
       ok = false;

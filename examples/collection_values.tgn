@@ -63,7 +63,7 @@ fn hashmap_sizes() {
 fn vec_values() {
   var flags = vec_new(false);
   for i in 0..4
-    invariant flags.n == i && (forall k :: 0 <= k && k < i ==> flags.data[k] == (k % 2 == 0))
+    invariant flags.n == i && (forall k :: 0 <= k && k < i ==> (flags.data[k] <==> k % 2 == 0))
   {
     flags = vec_push(flags, i % 2 == 0);
   }

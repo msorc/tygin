@@ -128,7 +128,8 @@ From loosest to tightest:
 
 | Operators | Meaning |
 |---|---|
-| `==>` | implication (static expressions only) |
+| `<==>` | both conditions are true or both are false: `==` on two bools that binds loosest, so its sides need no parentheses (`ensures r == Ok <==> n > 0 && n < 9`); both sides are evaluated ([Specifications](language/specs.md#quantifiers--and-)) |
+| `==>` | implication; `a ==> b ==> c` is `a ==> (b ==> c)` |
 | `\|\|` | or (the right side is checked knowing the left is false) |
 | `&&` | and (the right side is checked knowing the left is true) |
 | `==` `!=` `<` `<=` `>` `>=` | comparisons; `==`/`print` work structurally on records and enums ([Equality](language/enums.md#equality-and-printing)); `<` needs `Ord`; texts compare by bytes (`a == b`, `a < b`, borrowed), records with `<` field by field; the checker knows both through the tracked parts (`if a == b` gives `a.x == b.x`; [Records](language/records.md#structural-equality-and-order)) |
@@ -145,7 +146,7 @@ From loosest to tightest:
 | `f(a[i..j])` | lends elements `i..j-1` of an array or text in place to a `&` parameter (`0 <= i <= j <= len(a)` proved; two views in a call that writes are proved apart) ([Lending a part](language/arrays.md#lending-a-part-aij)) |
 
 The table goes from loosest to tightest. Comparisons do not chain (`a <
-b && b < c`); bitwise operators bind tighter than comparisons and looser
+b && b < c`), nor does `<==>`; bitwise operators bind tighter than comparisons and looser
 than arithmetic, as in Rust (`x & 1 == 0` is `(x & 1) == 0`).
 Operands and call arguments are evaluated left to right (`&&` and `||`
 skip their right side when the left decides;
@@ -593,6 +594,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | Command | Does |
 |---|---|
 | `tygin init [-name NAME] [DIR]` | start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and the skill for coding agents; keeps files that exist ([Tooling](tooling.md#starting-a-project)) |
+| `tygin init -service [DIR]` | the same with a REST service over SQLite and its tests in place of the small `main.tgn` ([A service](service.md)); an error if a file of one of its names exists and differs |
 | `tygin init -skill [DIR]` | write or update only the skill, `.claude/skills/tygin/` |
 | `tygin check [-json] [FILE...]` | verify the files, or without one the package (a file without `fn main` is checked as a library); exit 1 if any fails; `-json` prints one object per diagnostic and a summary ([Tooling](tooling.md#checking)); `-v` prints the solver's version and the [invariants it inferred](language/loops.md#what-you-need-not-write) for each loop |
 | `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones; the errors of a plain check are shown too (exit 1) ([Tooling](tooling.md#proof-stability)) |

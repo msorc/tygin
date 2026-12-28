@@ -198,6 +198,11 @@ func (t *execTest) holds(e syntax.Expr, neg bool) syntax.Expr {
 		case "==>":
 			return join(or, t.holds(e.L, !neg), t.holds(e.R, neg))
 		case "==", "!=", "<", "<=", ">", ">=":
+			if e.Iff { // both, or none
+				return join("||",
+					join("&&", t.holds(e.L, false), t.holds(e.R, neg)),
+					join("&&", t.holds(e.L, true), t.holds(e.R, !neg)))
+			}
 			return t.compare(e, neg)
 		}
 	case *syntax.IfE:

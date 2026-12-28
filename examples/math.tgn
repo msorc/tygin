@@ -75,12 +75,13 @@ test fn bits_round_trip() {
 // special values and on random bit patterns.
 fn libm_keeps(x: float, y: float) -> bool {
   let unit = -1.0 <= x && x <= 1.0;
-  let arcs = is_nan(math_c_acos(x)) == !unit && is_nan(math_c_asin(x)) == !unit;
+  let arcs = (is_nan(math_c_acos(x)) <==> !unit)
+    && (is_nan(math_c_asin(x)) <==> !unit);
   let nans = is_nan(math_c_atan(x)) == is_nan(x)
     && is_nan(math_c_cbrt(x)) == is_nan(x);
   let sides = is_nan(x) || is_nan(y) || !is_nan(math_c_hypot(x, y));
   let m = fmod(x, y);
-  let no_rest = is_nan(m) == (!is_finite(x) || is_nan(y) || y == 0.0);
+  let no_rest = is_nan(m) <==> !is_finite(x) || is_nan(y) || y == 0.0;
   let small = is_nan(m) || fabs(m) < fabs(y) && fabs(m) <= fabs(x);
   let sign = is_nan(m) || (x < 0.0 || m >= 0.0) && (x > 0.0 || m <= 0.0);
   arcs && nans && sides && no_rest && small && sign
@@ -88,13 +89,13 @@ fn libm_keeps(x: float, y: float) -> bool {
 
 fn libm_keeps_f32(x: f32, y: f32) -> bool {
   let unit = -1.0f32 <= x && x <= 1.0f32;
-  let arcs = is_nan(math_c_acosf(x)) == !unit
-    && is_nan(math_c_asinf(x)) == !unit;
+  let arcs = (is_nan(math_c_acosf(x)) <==> !unit)
+    && (is_nan(math_c_asinf(x)) <==> !unit);
   let nans = is_nan(math_c_atanf(x)) == is_nan(x)
     && is_nan(math_c_cbrtf(x)) == is_nan(x);
   let sides = is_nan(x) || is_nan(y) || !is_nan(math_c_hypotf(x, y));
   let m = fmodf(x, y);
-  let no_rest = is_nan(m) == (!is_finite(x) || is_nan(y) || y == 0.0f32);
+  let no_rest = is_nan(m) <==> !is_finite(x) || is_nan(y) || y == 0.0f32;
   let small = is_nan(m) || fabs(m) < fabs(y) && fabs(m) <= fabs(x);
   let sign = is_nan(m)
     || (x < 0.0f32 || m >= 0.0f32) && (x > 0.0f32 || m <= 0.0f32);

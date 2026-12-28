@@ -68,7 +68,7 @@ this compiler has it. Files that exist are kept
 
 | Command | What it does |
 |---|---|
-| `tygin init [DIR]` | Start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and the skill for coding agents; `-skill` updates only the skill ([Starting a project](tooling.md#starting-a-project)) |
+| `tygin init [DIR]` | Start a project: `tygin.pkg`, `main.tgn` with a test, `.gitignore` and the skill for coding agents; `-service` starts with a [REST service over SQLite](service.md); `-skill` updates only the skill ([Starting a project](tooling.md#starting-a-project)) |
 | `tygin check [FILE...]` | Type-check and prove the files, or without one every file of the [package](packages.md); prints how many proof obligations went to the solver ([Checking](tooling.md#checking)) |
 | `tygin emit-c FILE.tgn` | Print the generated C |
 | `tygin emit-derive FILE.tgn` | Print the impls that `derive` lines stand for ([JSON](language/json.md#records-and-enums)) |

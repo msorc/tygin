@@ -1,0 +1,4 @@
+// expect: '<==>' stands between two conditions, and this is int
+fn main() {
+  println(1 <==> 1);
+}

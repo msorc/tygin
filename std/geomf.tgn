@@ -179,13 +179,13 @@ pub fn aabb3f_from_points(a: &arr(vec3f, n)) -> (r: aabb3f)
 // aabb3f_contains tells whether p is in b, faces included (false when a
 // value compared is NaN).
 pub fn aabb3f_contains(b: aabb3f, p: vec3f) -> (r: bool)
-  ensures r == (b.lo.x <= p.x && p.x <= b.hi.x && b.lo.y <= p.y && p.y <= b.hi.y && b.lo.z <= p.z && p.z <= b.hi.z)
+  ensures r <==> b.lo.x <= p.x && p.x <= b.hi.x && b.lo.y <= p.y && p.y <= b.hi.y && b.lo.z <= p.z && p.z <= b.hi.z
 = b.lo.x <= p.x && p.x <= b.hi.x && b.lo.y <= p.y && p.y <= b.hi.y && b.lo.z <= p.z && p.z <= b.hi.z
 
 // aabb3f_overlaps tells whether a and b have a point in common, for boxes
 // with lo <= hi. Boxes that only touch do.
 pub fn aabb3f_overlaps(a: aabb3f, b: aabb3f) -> (r: bool)
-  ensures r == (a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z)
+  ensures r <==> a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z
 = a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z
 
 // aabb3f_union is the smallest box that contains a and b.
@@ -297,7 +297,7 @@ pub fn segment3f_closest(a: vec3f, b: vec3f, p: vec3f) -> (r: vec3f)
 // ray3f_accept is Some(t) when t is a place on a ray: finite and not
 // negative. (fabs changes only -0.0f32, to 0.0f32.)
 fn ray3f_accept(t: f32) -> (o: option[f32])
-  ensures (o == Some) == (t >= 0.0f32 && is_finite(t))
+  ensures o == Some <==> t >= 0.0f32 && is_finite(t)
   ensures o == Some ==> o.value == t
 = if t >= 0.0f32 && is_finite(t) {
   Some(fabs(t))
@@ -463,7 +463,7 @@ pub fn ray3f_hit_triangle(r: ray3f, a: vec3f, b: vec3f, c: vec3f) -> (o: option[
 // ray3f_tri_accept is Some when t is a place on a ray and (u, v) is in a
 // triangle.
 fn ray3f_tri_accept(t: f32, u: f32, v: f32) -> (o: option[ray3f_tri_hit])
-  ensures (o == Some) == (t >= 0.0f32 && is_finite(t) && u >= 0.0f32 && v >= 0.0f32 && u + v <= 1.0f32)
+  ensures o == Some <==> t >= 0.0f32 && is_finite(t) && u >= 0.0f32 && v >= 0.0f32 && u + v <= 1.0f32
   ensures o == Some ==> o.value.t == t && o.value.u == u && o.value.v == v
   ensures o == Some ==> o.value.u + o.value.v <= 1.0f32
   ensures o == Some ==> o.value.u <= 1.0f32 && o.value.v <= 1.0f32

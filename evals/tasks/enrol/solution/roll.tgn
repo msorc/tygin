@@ -28,7 +28,7 @@ impl roll {
   = roll { seats: seats, enrolled: 0, waiting: 0 }
 
   pub fn roll_of(seats: int, enrolled: int, waiting: int) -> (r: option[roll])
-    ensures (r == Some) == is_roll(seats, enrolled, waiting)
+    ensures r == Some <==> is_roll(seats, enrolled, waiting)
     ensures r == Some ==> r.value.seats == seats && r.value.enrolled == enrolled && r.value.waiting == waiting
   = if 0 <= enrolled && enrolled <= seats && seats <= MAX_SEATS && 0 <= waiting && waiting <= MAX_WAITING && (waiting == 0 || enrolled == seats) {
     Some(roll { seats: seats, enrolled: enrolled, waiting: waiting })
@@ -37,8 +37,8 @@ impl roll {
   }
   // roll_join: a student comes.
   pub fn roll_join(r: roll) -> (next: roll, got: place)
-    ensures (got == Seated) == (r.enrolled < r.seats)
-    ensures (got == Full) == (r.enrolled == r.seats && r.waiting == MAX_WAITING)
+    ensures got == Seated <==> r.enrolled < r.seats
+    ensures got == Full <==> r.enrolled == r.seats && r.waiting == MAX_WAITING
     ensures next.seats == r.seats
     ensures next.enrolled == r.enrolled + (if got == Seated { 1 } else { 0 })
     ensures next.waiting == r.waiting + (if got == Queued { 1 } else { 0 })
@@ -56,7 +56,7 @@ impl roll {
   // roll_leave: a student goes, from a seat or from the waiting list.
   pub fn roll_leave(r: roll, seated: bool) -> (next: roll, promoted: bool)
     requires if seated { r.enrolled > 0 } else { r.waiting > 0 }
-    ensures promoted == (seated && r.waiting > 0)
+    ensures promoted <==> seated && r.waiting > 0
     ensures next.seats == r.seats
     ensures next.enrolled == r.enrolled - (if seated && !promoted { 1 } else { 0 })
     ensures next.waiting == r.waiting - (if seated && !promoted { 0 } else { 1 })
@@ -73,7 +73,7 @@ impl roll {
   // the ones who wait.
   pub fn roll_resize(r: roll, seats: int) -> (next: roll, promoted: int)
     requires 0 <= seats && seats <= MAX_SEATS
-    ensures (promoted == -1) == (r.enrolled > seats)
+    ensures promoted == -1 <==> r.enrolled > seats
     ensures promoted == -1 ==> next.seats == r.seats && next.enrolled == r.enrolled && next.waiting == r.waiting
     ensures promoted != -1 ==> promoted == least(seats - r.enrolled, r.waiting)
     ensures promoted != -1 ==> next.seats == seats && next.enrolled == r.enrolled + promoted && next.waiting == r.waiting - promoted

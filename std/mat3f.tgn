@@ -132,7 +132,7 @@ pub fn mat3f_determinant(a: mat3f) -> (r: f32)
 // not specified; test a result at run time with mat3f_near(a * inv,
 // mat3f_identity(), eps). For a rotation, mat3f_transpose is cheaper.
 pub fn mat3f_inverse(a: mat3f) -> (o: option[mat3f])
-  ensures (o == Some) == (a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y) + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z) + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x) != 0.0f32 && is_finite(a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y) + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z) + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x)))
+  ensures o == Some <==> a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y) + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z) + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x) != 0.0f32 && is_finite(a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y) + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z) + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x))
 {
   let det = a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y)
     + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z)
@@ -190,7 +190,7 @@ pub fn mat3f_to_mat4(a: mat3f) -> (r: mat4f)
 // model is flattened). For a rotation, with or without a translation,
 // mat3f_from_mat4(m) is the same matrix up to rounding.
 pub fn mat3f_normal_matrix(m: mat4f) -> (o: option[mat3f])
-  ensures (o == Some) == (m.c0.x * (m.c1.y * m.c2.z - m.c1.z * m.c2.y) + m.c0.y * (m.c1.z * m.c2.x - m.c1.x * m.c2.z) + m.c0.z * (m.c1.x * m.c2.y - m.c1.y * m.c2.x) != 0.0f32 && is_finite(m.c0.x * (m.c1.y * m.c2.z - m.c1.z * m.c2.y) + m.c0.y * (m.c1.z * m.c2.x - m.c1.x * m.c2.z) + m.c0.z * (m.c1.x * m.c2.y - m.c1.y * m.c2.x)))
+  ensures o == Some <==> m.c0.x * (m.c1.y * m.c2.z - m.c1.z * m.c2.y) + m.c0.y * (m.c1.z * m.c2.x - m.c1.x * m.c2.z) + m.c0.z * (m.c1.x * m.c2.y - m.c1.y * m.c2.x) != 0.0f32 && is_finite(m.c0.x * (m.c1.y * m.c2.z - m.c1.z * m.c2.y) + m.c0.y * (m.c1.z * m.c2.x - m.c1.x * m.c2.z) + m.c0.z * (m.c1.x * m.c2.y - m.c1.y * m.c2.x))
 {
   // Not mat3f_from_mat4(m): its contract leaves a NaN entry open, and the
   // ensures needs the entries themselves.

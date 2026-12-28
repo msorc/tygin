@@ -1961,7 +1961,13 @@ one forgets its indices, keeping the type's invariant. In invariants
 
 `spec fn`s are static-only functions: defined ones expand by
 substitution, undefined ones are uninterpreted functions, constrained by
-axioms. Quantifiers, `==>`, `old(a)`, array updates `a[i := v]` and
+axioms. `P <==> Q` is the `==` of two bools with a precedence of its own,
+below `==>`: the parser marks the comparison (`BinE.Iff`), so that proofs, C and
+derived parsers treat both alike, and the checker asks for bools on both sides. It
+exists because agents write it unasked, from Dafny, and because
+`(a == b) == (c < d)` hides what it says. The checker prints a goal that way
+if a side is more than a name. It does not chain: `P <==> Q <==> R` reads as "all three alike", which
+is not what associativity makes of it. Quantifiers, `old(a)`, array updates `a[i := v]` and
 equality of contents are allowed only in erased positions. Lemmas take
 array *contents* as arguments, not arrays, so they can be called on
 `old(a)` or on an update without moving anything. The multiset library
@@ -3636,7 +3642,9 @@ the repository embeds it, because `go:embed` does not reach out of a
 package's directory. The skill is kept or replaced as a whole (`-skill`),
 since its files refer to each other. Its `SKILL.md` holds only what every
 task needs, and each file in `references/` one topic, because an agent
-pays for what it loads; signatures stay in `tygin doc`. `tygin init` is
+pays for what it loads; signatures stay in `tygin doc`. `tygin init
+-service` writes `apps/stockroom` the same way: the skill used to say to copy it from the
+repository, which an agent at work elsewhere does not have. `tygin init` is
 also the only command that creates a manifest.
 
 `tygin audit` lists what a verified program relies on beyond proofs. It

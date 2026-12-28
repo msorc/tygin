@@ -134,7 +134,7 @@ pub spec fn utf8_count_from(t: arr(int), n: int, i: int) -> int
 
 pub axiom utf8_valid_step(t: arr(int), n: int, i: int)
   requires 0 <= i && i <= n
-  ensures utf8_valid_from(t, n, i) == (i == n || utf8_width(t, n, i) > 0 && utf8_valid_from(t, n, i + utf8_width(t, n, i)))
+  ensures utf8_valid_from(t, n, i) <==> i == n || utf8_width(t, n, i) > 0 && utf8_valid_from(t, n, i + utf8_width(t, n, i))
 
 pub axiom utf8_count_step(t: arr(int), n: int, i: int)
   requires 0 <= i && i <= n
@@ -271,7 +271,7 @@ pub fn utf8_check(t: &text(n)) -> bool(utf8_valid(t, n)) {
   var i = 0;
   var ok = true;
   while ok && i < n
-    invariant utf8_valid(t, n) == (ok && utf8_valid_from(t, n, i))
+    invariant utf8_valid(t, n) <==> ok && utf8_valid_from(t, n, i)
     decreases n - i, if ok { 1 } else { 0 }
   {
     utf8_valid_step(t, n, i);

@@ -315,7 +315,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	case *syntax.BinE:
 		_, vl := fs.viewPlace(e.L) // 't[i..j] == u' of two texts compares them in place
 		_, vr := fs.viewPlace(e.R)
-		if !(vl || vr) && (e.Op == "==" || e.Op == "!=") && (fs.contents(e.L, true) || fs.contents(e.R, true)) {
+		if !(vl || vr) && !e.Iff && (e.Op == "==" || e.Op == "!=") && (fs.contents(e.L, true) || fs.contents(e.R, true)) {
 			return fs.staticOnly(e, "comparing array contents")
 		}
 		return fs.binary(e)
@@ -1324,6 +1324,12 @@ func (fs *fstate) bareVariant(e syntax.Expr) bool {
 	return ok && fs.c.genVariants[v.Name] != nil && fs.lookupBinding(v.Name) == nil
 }
 
+// noCond is the error for x, a side of '<==>' that is no bool.
+func noCond(x syntax.Expr, what string) *diag.Error {
+	return diag.Errorf(x.Info().Pos, "'<==>' stands between two conditions, and %s", what).
+		Note("compare values with '=='; 'x == V' tests which variant of its enum x is")
+}
+
 func (fs *fstate) binary(e *syntax.BinE) Ty {
 	if e.Op == "&&" || e.Op == "||" || e.Op == "==>" {
 		l := fs.wantBool(e.L, fs.infer(e.L))
@@ -1365,6 +1371,19 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			return TyBool{static.Implies(l, r)}
 		}
 		return TyBool{static.Bin("or", l, r)}
+	}
+	if e.Iff {
+		side := func(x syntax.Expr) static.Term {
+			t := fs.placeArg(x)
+			switch t.(type) {
+			case TyBool, TyErr, TyNever:
+			default:
+				throw(noCond(x, "this is "+shape(t)))
+			}
+			return fs.wantBool(x, t)
+		}
+		l := side(e.L)
+		return TyBool{static.Eq(l, side(e.R))}
 	}
 	if e.Op == "==" || e.Op == "!=" {
 		if fs.variantName(e.L) && !fs.variantName(e.R) {

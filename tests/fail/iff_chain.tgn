@@ -1,0 +1,5 @@
+// expect: '<==>' does not chain
+fn main() {
+  let a = true;
+  println(a <==> a <==> a);
+}

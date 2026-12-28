@@ -48,7 +48,7 @@ fn next_word(c: &cursor) -> (r: bool)
 
 fn count_down(a: &arr(int, 1)) -> (r: bool)
   requires a[0] >= 0
-  ensures r == (old(a)[0] > 0)
+  ensures r <==> old(a)[0] > 0
   ensures a[0] == (if r { old(a)[0] - 1 } else { 0 })
 {
   if a[0] > 0 {

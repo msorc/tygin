@@ -477,11 +477,12 @@ var surface = map[string]string{
 }
 
 // Terms print like Tygin source, with parentheses only where its
-// precedence needs them (as in the parser: ==> < || < && < comparisons <
+// precedence needs them (as in the parser: <==> < ==> < || < && < comparisons <
 // | < ^ < & < << >> < + - < * / % < unary). 'if' and quantifiers reach as far right as they
 // can, so they are wrapped wherever they are an operand.
 const (
 	precOpen = iota - 1
+	precIff
 	precImplies
 	precOr
 	precAnd
@@ -526,7 +527,12 @@ func prec(t Term) int {
 		return precOr
 	case "and":
 		return precAnd
-	case "=", "distinct", "<", "<=", ">", ">=", "f<", "f<=", "f>", "f>=", "f==":
+	case "=":
+		if a.iff() {
+			return precIff
+		}
+		return precCmp
+	case "distinct", "<", "<=", ">", ">=", "f<", "f<=", "f>", "f>=", "f==":
 		return precCmp
 	case "|":
 		return precBor
@@ -548,6 +554,12 @@ func prec(t Term) int {
 		return prec(a.Args[0]) // printed as its argument
 	}
 	return precAtom // select, store, const
+}
+
+// iff tells whether a, a '=', prints as '<==>': one of two conditions that
+// are more than a name.
+func (a *App) iff() bool {
+	return a.Args[0].Sort() == SBool && (prec(a.Args[0]) <= precCmp || prec(a.Args[1]) <= precCmp)
 }
 
 func (a *App) String() string {
@@ -615,6 +627,9 @@ func (a *App) String() string {
 		op = s
 	}
 	p := prec(a)
+	if p == precIff {
+		op = "<==>"
+	}
 	parts := make([]string, len(a.Args))
 	for i, x := range a.Args {
 		// Operands bind tighter than the operator; same-level operands
@@ -622,7 +637,7 @@ func (a *App) String() string {
 		// right of ==>, and anywhere in an n-ary && or ||.
 		min := p + 1
 		switch {
-		case p == precCmp:
+		case p == precCmp, p == precIff:
 		case a.Op == "=>" && i == len(a.Args)-1:
 			min = p
 		case a.Op == "and" || a.Op == "or":

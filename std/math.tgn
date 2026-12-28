@@ -16,11 +16,11 @@
 link "m"
 
 pub extern fn math_c_acos(x: float) -> (r: float)
-  ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  ensures is_nan(r) <==> !(-1.0 <= x && x <= 1.0)
   parallel
   = "acos"
 pub extern fn math_c_asin(x: float) -> (r: float)
-  ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  ensures is_nan(r) <==> !(-1.0 <= x && x <= 1.0)
   parallel
   = "asin"
 pub extern fn math_c_atan(x: float) -> (r: float)
@@ -52,14 +52,14 @@ pub fn math_clamp(r: float, lo: float, hi: float) -> (s: float)
 
 // acos is the angle in 0..pi whose cosine is x; NaN unless -1 <= x <= 1.
 pub fn acos(x: float) -> (r: float)
-  ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  ensures is_nan(r) <==> !(-1.0 <= x && x <= 1.0)
   ensures is_nan(r) || 0.0 <= r && r <= pi()
 = math_clamp(math_c_acos(x), 0.0, pi())
 
 // asin is the angle in -pi/2..pi/2 whose sine is x; NaN unless
 // -1 <= x <= 1.
 pub fn asin(x: float) -> (r: float)
-  ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  ensures is_nan(r) <==> !(-1.0 <= x && x <= 1.0)
   ensures is_nan(r) || -pi() / 2.0 <= r && r <= pi() / 2.0
 = math_clamp(math_c_asin(x), -pi() / 2.0, pi() / 2.0)
 
@@ -106,7 +106,7 @@ pub fn cbrt(x: float) -> (r: float)
 // is exact, has the sign of x and is smaller than y. NaN if x is
 // infinite or y is 0. The % operator on floats calls the same C function.
 pub extern fn fmod(x: float, y: float) -> (r: float)
-  ensures is_nan(r) == (!is_finite(x) || is_nan(y) || y == 0.0)
+  ensures is_nan(r) <==> !is_finite(x) || is_nan(y) || y == 0.0
   ensures is_nan(r) || fabs(r) < fabs(y) && fabs(r) <= fabs(x)
   ensures x >= 0.0 && !is_nan(r) ==> r >= 0.0
   ensures x <= 0.0 && !is_nan(r) ==> r <= 0.0

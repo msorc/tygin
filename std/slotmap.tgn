@@ -177,7 +177,7 @@ impl slotmap {
   // slotmap_take moves the value of h out (None and the same map if h is
   // not in it). It works for every value type.
   pub fn slotmap_take[T: type](m: slotmap[T](n, c), h: slotmap_handle[T]) -> (o: option[T], r: slotmap[T](p, c))
-    ensures (o != None) == slotmap_in(m.gens, c, h.slot, h.gen)
+    ensures o != None <==> slotmap_in(m.gens, c, h.slot, h.gen)
     ensures p == (if slotmap_in(m.gens, c, h.slot, h.gen) { n - 1 } else { n })
     ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> same_value(o.value, m.vals[m.pos[h.slot]])
     ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> slotmap_stale(r.gens, c, h.slot, h.gen)
@@ -279,7 +279,7 @@ pub fn slotmap_has[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (r: b
 // written (m.vals[i].hp = 5) in place. It is good until the next removal.
 pub fn slotmap_index[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (i: int)
   ensures -1 <= i && i < n
-  ensures (i >= 0) == slotmap_in(m.gens, c, h.slot, h.gen)
+  ensures i >= 0 <==> slotmap_in(m.gens, c, h.slot, h.gen)
   ensures i >= 0 ==> m.pos[h.slot] == i && m.ids[i] == h.slot && h.gen > 0
 {
   reveal slotmap_linked;
@@ -303,7 +303,7 @@ pub fn slotmap_at[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (i: in
 
 // slotmap_get gives the value of h, or None.
 pub fn slotmap_get[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (o: option[T])
-  ensures (o != None) == slotmap_in(m.gens, c, h.slot, h.gen)
+  ensures o != None <==> slotmap_in(m.gens, c, h.slot, h.gen)
   ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> same_value(o.value, m.vals[m.pos[h.slot]])
 {
   let i = slotmap_index(m, h);

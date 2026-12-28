@@ -138,7 +138,7 @@ pub fn vec3_normalize(v: vec3) -> (r: vec3)
 // one with a NaN or infinite component, or one so long that its squared
 // length overflows.
 pub fn vec3_try_normalize(v: vec3) -> (o: option[vec3])
-  ensures (o == Some) == (v.x * v.x + v.y * v.y + v.z * v.z > 0.0 && is_finite(v.x * v.x + v.y * v.y + v.z * v.z))
+  ensures o == Some <==> v.x * v.x + v.y * v.y + v.z * v.z > 0.0 && is_finite(v.x * v.x + v.y * v.y + v.z * v.z)
   ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z)
 {
   let l2 = v.x * v.x + v.y * v.y + v.z * v.z;
@@ -217,5 +217,5 @@ pub fn vec3_clamp(v: vec3, lo: vec3, hi: vec3) -> (r: vec3)
 // component (false when a component is NaN). A finite vector is near
 // itself for every eps >= 0.
 pub fn vec3_near(a: vec3, b: vec3, eps: float) -> (r: bool)
-  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps)
+  ensures r <==> fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps
 = fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps

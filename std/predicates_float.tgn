@@ -103,7 +103,7 @@ pub spec fn opposite_real(x: real, y: real) -> bool =
 pub fn segments_cross_float(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (r: bool)
   requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
   requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
-  ensures r == (opposite_real(orient2d_exact(ax, ay, bx, by, cx, cy), orient2d_exact(ax, ay, bx, by, dx, dy)) && opposite_real(orient2d_exact(cx, cy, dx, dy, ax, ay), orient2d_exact(cx, cy, dx, dy, bx, by)) || on_segment_float(ax, ay, bx, by, cx, cy) || on_segment_float(ax, ay, bx, by, dx, dy) || on_segment_float(cx, cy, dx, dy, ax, ay) || on_segment_float(cx, cy, dx, dy, bx, by))
+  ensures r <==> opposite_real(orient2d_exact(ax, ay, bx, by, cx, cy), orient2d_exact(ax, ay, bx, by, dx, dy)) && opposite_real(orient2d_exact(cx, cy, dx, dy, ax, ay), orient2d_exact(cx, cy, dx, dy, bx, by)) || on_segment_float(ax, ay, bx, by, cx, cy) || on_segment_float(ax, ay, bx, by, dx, dy) || on_segment_float(cx, cy, dx, dy, ax, ay) || on_segment_float(cx, cy, dx, dy, bx, by)
 {
   let c = orient2d_sign(ax, ay, bx, by, cx, cy);
   let d = orient2d_sign(ax, ay, bx, by, dx, dy);
@@ -121,9 +121,9 @@ pub fn segments_cross_float(ax: float, ay: float, bx: float, by: float, cx: floa
 pub fn point_in_triangle_float(px: float, py: float, ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (r: bool)
   requires float_coord(px) && float_coord(py) && float_coord(ax) && float_coord(ay)
   requires float_coord(bx) && float_coord(by) && float_coord(cx) && float_coord(cy)
-  ensures orient2d_exact(ax, ay, bx, by, cx, cy) > 0.0 ==> r == (orient2d_exact(ax, ay, bx, by, px, py) >= 0.0 && orient2d_exact(bx, by, cx, cy, px, py) >= 0.0 && orient2d_exact(cx, cy, ax, ay, px, py) >= 0.0)
-  ensures orient2d_exact(ax, ay, bx, by, cx, cy) < 0.0 ==> r == (orient2d_exact(ax, ay, bx, by, px, py) <= 0.0 && orient2d_exact(bx, by, cx, cy, px, py) <= 0.0 && orient2d_exact(cx, cy, ax, ay, px, py) <= 0.0)
-  ensures orient2d_exact(ax, ay, bx, by, cx, cy) == 0.0 ==> r == (on_segment_float(ax, ay, bx, by, px, py) || on_segment_float(bx, by, cx, cy, px, py) || on_segment_float(cx, cy, ax, ay, px, py))
+  ensures orient2d_exact(ax, ay, bx, by, cx, cy) > 0.0 ==> (r <==> orient2d_exact(ax, ay, bx, by, px, py) >= 0.0 && orient2d_exact(bx, by, cx, cy, px, py) >= 0.0 && orient2d_exact(cx, cy, ax, ay, px, py) >= 0.0)
+  ensures orient2d_exact(ax, ay, bx, by, cx, cy) < 0.0 ==> (r <==> orient2d_exact(ax, ay, bx, by, px, py) <= 0.0 && orient2d_exact(bx, by, cx, cy, px, py) <= 0.0 && orient2d_exact(cx, cy, ax, ay, px, py) <= 0.0)
+  ensures orient2d_exact(ax, ay, bx, by, cx, cy) == 0.0 ==> (r <==> on_segment_float(ax, ay, bx, by, px, py) || on_segment_float(bx, by, cx, cy, px, py) || on_segment_float(cx, cy, ax, ay, px, py))
 {
   let area = orient2d_sign(ax, ay, bx, by, cx, cy);
   let ab = orient2d_sign(ax, ay, bx, by, px, py);

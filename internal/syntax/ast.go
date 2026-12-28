@@ -133,6 +133,9 @@ type (
 	BinE struct {
 		Node
 		Op string
+		// Iff marks a '==' written '<==>': both sides must be conditions.
+		// It means the same and binds looser.
+		Iff bool
 		// OpPos is where the operator stands (zero in code that the
 		// compiler makes).
 		OpPos diag.Pos

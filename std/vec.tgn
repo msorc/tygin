@@ -131,7 +131,7 @@ pub fn vec_get[T: Copy](v: &vec[T](n, c), i: int) -> (r: T)
 
 // vec_try_get reads element i, or gives None when i is out of range.
 pub fn vec_try_get[T: Copy](v: &vec[T](n, c), i: int) -> (o: option[T])
-  ensures (0 <= i && i < n) == (o != None)
+  ensures 0 <= i && i < n <==> o != None
   ensures 0 <= i && i < n ==> same_value(o.value, v.data[i])
 {
   if 0 <= i && i < len(v.data) { Some(v.data[i]) } else { None }

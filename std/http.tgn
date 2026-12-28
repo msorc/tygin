@@ -52,7 +52,7 @@ pub fn http_token_ok(t: &text(n)) -> (r: bool)
 {
   var r = len(t) > 0;
   for i in 0..len(t)
-    invariant r == (n > 0 && (forall k :: 0 <= k && k < i ==> http_token_byte(t[k])))
+    invariant r <==> n > 0 && (forall k :: 0 <= k && k < i ==> http_token_byte(t[k]))
   {
     let b = t[i];
     if !(48 <= b && b <= 57 || 65 <= b && b <= 90 || 94 <= b && b <= 122 || b == 33 || 35 <= b && b <= 39 || b == 42 || b == 43 || b == 45 || b == 46 || b == 124 || b == 126) {
@@ -67,7 +67,7 @@ pub fn http_value_ok(t: &text(n)) -> (r: bool)
 {
   var r = true;
   for i in 0..len(t)
-    invariant r == (forall k :: 0 <= k && k < i ==> http_value_byte(t[k]))
+    invariant r <==> (forall k :: 0 <= k && k < i ==> http_value_byte(t[k]))
   {
     let b = t[i];
     if b < 32 && b != 9 || b == 127 {

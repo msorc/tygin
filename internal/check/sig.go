@@ -216,6 +216,17 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		wantSort(e.X, x, static.SBool)
 		return static.Not(x)
 	case *syntax.BinE:
+		if e.Iff {
+			side := func(x syntax.Expr) static.Term {
+				t := conv(x, look, implicit)
+				if t.Sort() != static.SBool {
+					throw(noCond(x, "'"+srcText(x)+"' is not one"))
+				}
+				return t
+			}
+			l := side(e.L)
+			return static.Eq(l, side(e.R))
+		}
 		if t, ok := convValueOp(e, look); ok {
 			return t // two whole records or enums (valueeq.go)
 		}

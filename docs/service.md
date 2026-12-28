@@ -1,8 +1,9 @@
 # A service, from end to end
 
 [`apps/stockroom`](../apps/stockroom/main.tgn) is a REST service over SQLite,
-written with nothing but `std`. It is meant to be copied: take the directory,
-change the domain, and keep the rest. This page walks through it.
+written with nothing but `std`. It is meant to be copied: `tygin init -service
+DIR` writes it into a new project; change the domain, and keep the rest. This
+page walks through it.
 
 It keeps the stock of a shop. A delivery puts units on the shelf, a
 reservation promises some of them to a customer, and a reservation is
@@ -49,7 +50,7 @@ says when it works and what it does to both numbers:
 ```tygin
 pub fn stock_reserve(s: stock, units: int) -> (r: result[stock, refusal])
   requires is_units(units)
-  ensures (r == Ok) == (units <= s.on_hand - s.reserved)
+  ensures r == Ok <==> units <= s.on_hand - s.reserved
   ensures r == Ok ==> r.value.on_hand == s.on_hand && r.value.reserved == s.reserved + units
 ```
 

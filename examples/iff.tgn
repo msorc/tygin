@@ -1,0 +1,96 @@
+// 'P <==> Q': both conditions are true or both are false. In an 'ensures'
+// it says when a function succeeds and also when it does not; with '==>'
+// alone, a function that always refuses would do.
+import "std/json"
+
+enum Seat { Seated, Waiting, Full }
+
+// Binds looser than '==>': no parentheses around either side.
+fn place(free_seats: int, waiting: int) -> (got: Seat)
+  requires free_seats >= 0
+  ensures got == Seated <==> free_seats > 0
+  ensures got == Full <==> free_seats == 0 && waiting >= 10
+= if free_seats > 0 {
+  Seated
+} else if waiting < 10 {
+  Waiting
+} else {
+  Full
+}
+
+fn half(n: int) -> (r: option[int])
+  ensures r == Some <==> n % 2 == 0
+  ensures r == Some ==> r.value * 2 == n
+= if n % 2 == 0 { Some(n / 2) } else { None }
+
+// With a quantifier, in both directions: true only if all are positive, and
+// false only if one is not.
+fn all_positive(a: &arr(int, n)) -> (ok: bool)
+  ensures ok <==> (forall k :: 0 <= k && k < n ==> a[k] > 0)
+{
+  var ok = true;
+  for i in 0..n invariant ok <==> (forall k :: 0 <= k && k < i ==> a[k] > 0) {
+    if a[i] <= 0 {
+      ok = false;
+    }
+  }
+  ok
+}
+
+// In an invariant; the parser that 'derive' writes tests it.
+type ticket requires paid <==> price > 0 {
+  paid: bool,
+  price: int,
+}
+
+derive Json for ticket;
+
+fn settle(paid: bool, price: int) -> int
+  requires paid <==> price > 0
+= price
+
+// A checked fn tests at run time what it cannot prove of it.
+checked fn settle_input(paid: bool, price: int) -> int = settle(paid, price)
+
+fn main() {
+  // It is an operator of running code too, on two bools.
+  let x = 3;
+  let small = x < 10;
+  println(small <==> x < 5);
+  println(small <==> x > 5);
+  println(place(0, 12));
+
+  let a = arr_new(4, 7);
+  let h = half(6);
+  assert h == Some;  // 6 is even
+  println(all_positive(a));
+  a[2] = 0;
+  println(all_positive(a));
+  free(a);
+}
+
+test fn a_ticket_that_breaks_the_rule_is_refused() {
+  match json_decode[T = ticket]("""{"paid": true, "price": 5}""") {
+    Ok(t) => {
+      expect(t.paid && t.price == 5);
+      free(t);
+    }
+    Err(e) => {
+      expect(false);
+      free(e);
+    }
+  }
+  match json_decode[T = ticket]("""{"paid": false, "price": 5}""") {
+    Ok(t) => {
+      expect(false);
+      free(t);
+    }
+    Err(e) => free(e),
+  }
+}
+
+test fn both_or_none() {
+  expect(half(4) == Some <==> true);
+  expect(half(5) == Some <==> false);
+  expect_eq(settle_input(true, 3), 3);
+}
