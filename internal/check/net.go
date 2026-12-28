@@ -25,7 +25,7 @@ var netBuiltins = map[string]bool{
 	"read_text_within": true, "wait_readable": true, "write_text_within": true, "connect_tcp_within": true,
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
-	"connect_unix": true, "listen_unix": true, "set_nodelay": true, "set_keepalive": true,
+	"connect_unix": true, "listen_unix": true, "listen_inherited": true, "set_nodelay": true, "set_keepalive": true,
 	"connect_tls_with": true, "start_tls": true, "listen_tls_with": true, "tls_alpn": true, "tls_peer_verified": true,
 }
 
@@ -49,7 +49,7 @@ var netUsers = map[string]string{
 	"read_text": "chunk", "list_dir": "listing",
 	"read_text_within": "timed_chunk", "bind_udp": "bound", "recv_from": "datagram",
 	"connect_tls": "connected", "connect_tls_ca": "connected", "listen_tls": "listened",
-	"connect_unix": "connected", "listen_unix": "listened",
+	"connect_unix": "connected", "listen_unix": "listened", "listen_inherited": "listened",
 	"connect_tcp_within": "connected", "connect_tls_with": "connected", "start_tls": "connected", "listen_tls_with": "listened", "tls_alpn": "negotiated",
 }
 
@@ -153,6 +153,11 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		if e.Name == "connect_unix" {
 			return fs.indexedEnum("connected", static.Bool(false), e)
 		}
+		return fs.indexedEnum("listened", static.Bool(false), e)
+	case "listen_inherited":
+		// The next listening socket that the program was started with
+		// (cgen/net.go), of either family.
+		fs.arity(e, 0)
 		return fs.indexedEnum("listened", static.Bool(false), e)
 	case "set_nodelay", "set_keepalive":
 		// set_nodelay(c, on): TCP_NODELAY; set_keepalive: SO_KEEPALIVE.

@@ -51,16 +51,29 @@ fn main() {
   }
 }
 
+const NONE_PASSED = 2  // ENOENT
+
+// The socket that systemd passed, or else one of our own. With one that was
+// passed, clients wait while the service starts again (docs/service.md).
+fn listen(c: &config) -> listened(false) =
+  match listen_inherited() {
+    Listening(l) => Listening(l),
+    ListenFailed(code) => if code == NONE_PASSED {
+      listen_tcp(c.host, c.port)
+    } else {
+      ListenFailed(code)
+    },
+  }
+
 fn run(c: &config, out: log_handle) -> result[unit, text] {
   let db = store_open(c.db).sql_err_text("opening the database")?;
-  match listen_tcp(c.host, c.port) {
+  match listen(c) {
     ListenFailed(code) => {
       free(db);
       Err(f"cannot listen on {c.host}:{c.port} (errno {code})")
     }
     Listening(l) => {
       out.log_info("listening")
-        .log_text("host", c.host)
         .log_int("port", local_port(l))
         .log_text("db", c.db)
         .log_end();

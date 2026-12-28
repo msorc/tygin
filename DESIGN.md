@@ -2090,6 +2090,19 @@ request, that task was the limit at a seventh of the throughput. `GET
 /metrics` goes there over the same channel, so it is answered after what was
 told before it. The channels to it exist in a server without metrics too, one
 pair for the whole server, and nothing is sent on them.
+A failed check, an `abort` or a stack overflow in a handler ends the process, and
+the service is started again from outside, with its listener kept open
+(`listen_inherited`). There is no `recover`. Going back to the server from the middle of a
+handler is easy (`longjmp`), but linear values are freed by code that the
+compiler put at each exit, and this is none of them. Memory would only leak; an open
+SQLite transaction would keep the write lock and block every later writer, a channel end
+that is never closed makes its reader wait for ever, and the state of
+`http_run_state` may be half changed while the proofs for the next request take it as whole.
+Doing it right needs a second exit from every call that frees everything in all
+functions above: that is `?`, which exists, is checked, and is visible in the code. So what
+a handler should survive is an `Err`, and after anything else nothing is known to hold. The
+process is the unit that can be thrown away whole, since the kernel gives back
+memory, files and locks.
 The client's `http_session` keeps one connection and not a pool, since a pool
 for several tasks would be a task of its own that hands connections over
 channels, which cannot carry a `conn`. It tests a kept connection for
@@ -2559,6 +2572,11 @@ a file of another kind, and `close_listener` leaves the file (the
 program may have forked, or may want it kept), as C servers do. The
 probe connect reaches a live server's accept queue; that server sees a
 connection that ends at once, which a server must tolerate anyway.
+`listen_inherited()` speaks the protocol of `sd_listen_fds`, without the
+library. A counter in C hands out each socket once, whatever task asks: a listener is
+linear, and two owners of one descriptor would close it twice. The variables stay in
+the environment, since changing it races with `getenv` in another task; `LISTEN_PID` keeps
+children from believing them.
 Socket options are two bool setters on a borrowed conn; `listen_tcp`
 already sets `SO_REUSEADDR`, so there is no setter for it.
 

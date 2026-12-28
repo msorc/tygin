@@ -156,10 +156,78 @@ The log is one line for each event on standard error, from
 [`std/log`](language/service-libraries.md#logs-stdlog):
 
 ```text
-time=2026-12-19T01:30:28Z level=info msg=listening host=127.0.0.1 port=8080 db=/tmp/stock.db
+time=2026-12-19T01:30:28Z level=info msg=listening port=8080 db=/tmp/stock.db
 time=2026-12-19T01:30:28Z level=info msg=reserved reservation=1 sku=PEN units=8
 time=2026-12-19T01:30:28Z level=info msg=request method=POST path=/reservations status=201 ms=0 sent=true
 ```
+
+## Running it
+
+Some failures end the whole process: no memory, or a bug
+([Errors](language/http.md#errors)). Something outside has to start it again, and
+the port should stay open meanwhile. Build it with `tygin build
+apps/stockroom/main.tgn -o stockroom`.
+
+**systemd** can do both. It opens the socket, `listen` in `main.tgn` takes it
+with [`listen_inherited()`](language/network.md#inherited-sockets), and it is
+still there when the process is not:
+
+```ini
+# /etc/systemd/system/stockroom.socket
+[Socket]
+ListenStream=127.0.0.1:8080
+
+[Install]
+WantedBy=sockets.target
+```
+
+```ini
+# /etc/systemd/system/stockroom.service
+[Unit]
+Description=Stockroom
+Requires=stockroom.socket
+# Give up after 20 starts in a minute: then something is broken.
+StartLimitIntervalSec=60
+StartLimitBurst=20
+
+[Service]
+ExecStart=/usr/local/bin/stockroom --db /var/lib/stockroom/stock.db
+Restart=always
+RestartSec=100ms
+DynamicUser=yes
+StateDirectory=stockroom
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+systemctl enable --now stockroom.socket stockroom.service
+journalctl -u stockroom        # the log, and why it stopped
+```
+
+If it stopped on an error, the journal has a line `tygin: trace ...`, and `journalctl -u
+stockroom | tygin trace stockroom` names the functions and lines that led there. That
+takes the very program that ran, so keep each one that you deploy
+([Traces](tooling.md#traces)).
+
+When the process ends, the requests under way are lost. Those that come
+until it is back wait. The same goes for a new version: put the program in place
+and `systemctl restart stockroom.service`. It gets SIGTERM, answers what is under way, and
+nobody is refused. A port below 1024 needs no rights in the program either. When the limit
+of starts is reached, systemd closes the port too, so a load balancer sees it.
+
+Without a `.socket` unit nothing is passed, and the service listens at `--host` and
+`--port` itself. `systemd-socket-activate -l 8080 ./stockroom --db /tmp/stock.db` tries
+it without units.
+
+**Containers.** Docker (`--restart=always`) and Kubernetes (`restartPolicy: Always`,
+which is the default) start a container again, and Kubernetes waits longer each time. The port is closed
+meanwhile, so the waiting is up to what is in front: run two or more, and have the load
+balancer ask `/healthz` (a `readinessProbe`) and try a refused connection with another one. The stockroom itself has
+its data in one file, so there can be only one of it; that takes a service whose data is in a
+database server ([PostgreSQL](language/postgres.md)).
 
 ## Tests
 

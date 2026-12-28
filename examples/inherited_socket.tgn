@@ -1,0 +1,26 @@
+// A listening socket that who started the program had opened: systemd does
+// that (a .socket unit), and so does
+//
+//   tygin build examples/inherited_socket.tgn -o hello
+//   systemd-socket-activate -l 8080 ./hello
+//
+// It stays open while the program is started again, so clients wait in the
+// meantime and are not refused (docs/service.md, "Running it").
+fn serve(l: listener) {
+  println(f"serving on port {local_port(l)}");
+  match accept(l) {
+    AcceptFailed(code) => println(f"accept failed ({code})"),
+    Accepted(c) => {
+      write_text(c, "hello\n");
+      close_conn(c);
+    }
+  }
+  close_listener(l);
+}
+
+fn main() {
+  match listen_inherited() {
+    Listening(l) => serve(l),
+    ListenFailed(code) => println(f"no socket was passed ({code})"),  // 2: ENOENT
+  }
+}

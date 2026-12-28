@@ -62,7 +62,10 @@ fn main() {
 A failed check in a `checked fn`, an `abort` or a `todo` in a handler stops the
 server with all its requests. Test with `if` or `try_get` and answer
 `Err(http_fail(400, ".."))`; `tygin audit -deny runtime,abort,todo main.tgn` must pass.
-Limit the depth of recursion over what a request holds.
+Limit the depth of recursion over what a request holds. For the rest (no memory,
+a bug) the service is restarted from outside: `Restart=always` in systemd, with
+`listen_inherited()` before `listen_tcp` so that clients wait and are not refused
+(`listen` in `apps/stockroom/main.tgn`).
 
 ## A client
 

@@ -118,6 +118,7 @@ tls_alpn(c: &conn) -> negotiated
 tls_peer_verified(c: &conn) -> bool
 connect_unix(path: str | &text) -> connected(false)
 listen_unix(path: str | &text) -> listened(false)
+listen_inherited() -> listened(false)
 set_nodelay(c: &conn, on: bool) -> bool
 set_keepalive(c: &conn, on: bool) -> bool
 spawn_process(argv: &arr(str, n) | &arr(text, n), stdin: stdio, stdout: stdio, stderr: stdio) -> spawned

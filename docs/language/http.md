@@ -118,8 +118,16 @@ So keep them out of handlers. What a `checked fn` tests, an `if` or
 `tygin audit -deny runtime,abort,todo src/main.tgn` fails if any is left that the
 program can reach, so it belongs in CI. Three things it does not see: running out of memory,
 a deadlock, and recursion as deep as a request says (`decreases` proves that it
-ends, not that it is shallow: put a limit on the depth). Let the system start the
-service again after those.
+ends, not that it is shallow: put a limit on the depth).
+
+After those, and after a bug, the system has to start the service again.
+A server that takes its socket from [`listen_inherited()`](network.md#inherited-sockets)
+keeps its port open meanwhile: the requests under way are lost, and new clients
+wait for some milliseconds. [Running it](../service.md#running-it) has the files for
+systemd, and what to do with containers. What the program wrote when it stopped says which
+handler it was, and line by line how it got there ([Traces](../tooling.md#traces)). There is no way to catch a failure inside
+the program, on purpose: what the handler owned would never be freed, such as a
+transaction that locks the database.
 
 ## State
 

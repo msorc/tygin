@@ -36,6 +36,7 @@ so a refused connection or a failed `accept` is a value, never a crash.
 | `tls_peer_verified(c)` | `bool` | the peer showed a certificate that verified |
 | `connect_unix(path)` | `connected` | a Unix domain stream socket ([Unix sockets](#unix-domain-sockets)) |
 | `listen_unix(path)` | `listened` | listens at `path`, replacing a stale socket file |
+| `listen_inherited()` | `listened` | the next listening socket that the program was started with ([Inherited sockets](#inherited-sockets)) |
 | `set_nodelay(c, on)` | `bool` | `TCP_NODELAY` on a conn ([Socket options](#socket-options)) |
 | `set_keepalive(c, on)` | `bool` | `SO_KEEPALIVE` on a conn |
 
@@ -250,6 +251,41 @@ complete program;
 an echo server in tasks and shows the failures;
 [`tests/stress/unix_echo.tgn`](../../tests/stress/unix_echo.tgn) is
 `net_echo` over a Unix socket.
+
+## Inherited sockets
+
+A server that opens its own socket closes the port when it ends, and until
+it has started again clients are refused. `listen_inherited()` takes a
+listening socket that whoever started the program had opened and keeps open:
+clients wait in its queue in the meantime. systemd passes one for a `.socket`
+unit ([Running it](../service.md#running-it) has the files).
+
+```tygin
+fn main() {
+  match listen_inherited() {
+    ListenFailed(code) => println(f"no socket was passed ({code})"),
+    Listening(l) => {
+      println(local_port(l));
+      close_listener(l);
+    }
+  }
+}
+```
+
+The result is a `listener` as from `listen_tcp` or `listen_unix`, whichever it
+is. Each call takes the next socket, in the order in which they were passed (the
+order of the `ListenStream=` lines), so none has two owners. When there is none, or no
+more, the result is `ListenFailed(2)` (`ENOENT`), and a program can open its own.
+Another code says that what was passed cannot be used: 91 (`EPROTOTYPE`) for one that is
+no stream, 22 (`EINVAL`) for a connection, as `Accept=yes` passes. A socket that
+the program does not take stays open, and its clients wait for ever: take all of them.
+
+The protocol is that of `sd_listen_fds`: descriptors from 3 on, their number in
+`LISTEN_FDS`, and this process's number in `LISTEN_PID`. So it works without systemd too.
+Child processes get neither the sockets nor, as their numbers differ, a claim to them.
+Accepted conns are plain; there is no TLS on an inherited socket yet.
+[`examples/inherited_socket.tgn`](../../examples/inherited_socket.tgn) can be tried
+from a shell.
 
 ## Socket options
 
@@ -540,5 +576,5 @@ what the server said under TLS.
 
 `connect`ed UDP sockets, broadcast and multicast options, Unix
 datagram sockets, abstract (Linux `@name`) Unix socket names, passing
-file descriptors, and socket options beyond
+file descriptors, TLS on an inherited socket, and socket options beyond
 `set_nodelay`/`set_keepalive`.

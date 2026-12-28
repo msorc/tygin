@@ -1,0 +1,8 @@
+// expect: 'l' is never closed
+// A socket that was passed is owned like one of our own.
+fn main() {
+  match listen_inherited() {
+    ListenFailed(code) => println(code),
+    Listening(l) => println(local_port(l)),
+  }
+}

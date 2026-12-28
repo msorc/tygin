@@ -1,0 +1,10 @@
+// expect: 'listen_inherited' takes 0 argument(s), got 1
+// Which socket is up to who starts the program.
+fn main() {
+  match listen_inherited(3) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      close_listener(l);
+    }
+  }
+}

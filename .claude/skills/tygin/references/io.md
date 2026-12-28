@@ -164,6 +164,9 @@ fn main() {
   the file (`remove_file(path)`). Options: `set_nodelay(c, on)`,
   `set_keepalive(c, on)` return `bool`; `listen_tcp` already sets
   `SO_REUSEADDR`.
+- `listen_inherited()` is the next listening socket that systemd (a `.socket` unit)
+  started the program with, else `ListenFailed(2)`: then `listen_tcp`. The port stays
+  open while a service restarts.
 - Walk `entries(n)` with `match` (`NoEntry`, `Entry(name, rest)`) and
   `decreases n`, freeing each `name`.
 - `make_dir(path)`, `remove_dir(path)` return `bool`.

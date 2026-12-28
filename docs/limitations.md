@@ -746,7 +746,8 @@ See [Concurrency](language/concurrency.md),
   Unix domain stream and UDP sockets: no `chown`, no byte-range locks
   (only whole-file `flock`, which a waiting task polls), no connected UDP
   sockets or multicast, no Unix datagram sockets, abstract (Linux
-  `@name`) socket names or passing file descriptors. Socket options are
+  `@name`) socket names or passing file descriptors (but a server can start
+  with its listening sockets, `listen_inherited`; without TLS on them). Socket options are
   `set_nodelay` and `set_keepalive` only (no keepalive timing, buffer
   sizes or linger). TLS has no session resumption, version/cipher
   choice, client certificate details beyond `tls_peer_verified` (no

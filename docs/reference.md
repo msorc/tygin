@@ -382,6 +382,7 @@ Page: [Texts and files](language/text-and-files.md#files).
 | `tls_alpn(c)` | `negotiated`: `Protocol(name: text)` (the ALPN protocol chosen) or `NoProtocol`; completes an accepted conn's handshake first |
 | `tls_peer_verified(c)` | `bool`: the peer showed a certificate that verified |
 | `connect_unix(path)`, `listen_unix(path)` | `connected(false)`, `listened(false)`: a Unix domain stream socket at `path`, the same `conn`/`listener`; `listen_unix` replaces a stale socket file |
+| `listen_inherited()` | `listened(false)`: the next listening socket (TCP or Unix) that the program was started with, as systemd passes them (`LISTEN_FDS`, `LISTEN_PID`); `ListenFailed(2)` when there is none, or no more |
 | `set_nodelay(c, on)`, `set_keepalive(c, on)` | `bool`: sets `TCP_NODELAY` / `SO_KEEPALIVE` on a conn; `false` if the socket refuses (a Unix conn has no `TCP_NODELAY`). `listen_tcp` always sets `SO_REUSEADDR` |
 
 Page: [Networking](language/network.md).
@@ -505,7 +506,7 @@ otherwise.
 | `maybe_f32` | `NotF32`, `IsF32(value: f32)` | `parse_f32` |
 | `env` | `Unset`, `Set(value: text)` | `get_env` |
 | `listing`, `entries(n)` | `ListFailed(code)`, `Listed(e: entries)`; `NoEntry`, `Entry(name: text, rest: entries(m))` | `list_dir` |
-| `listened(tls)` | `ListenFailed(code)`, `CertFailed(reason: text)` (only when `tls`), `Listening(l: listener)` | `listen_tcp`, `listen_unix` (`tls` false), `listen_tls`, `listen_tls_with` |
+| `listened(tls)` | `ListenFailed(code)`, `CertFailed(reason: text)` (only when `tls`), `Listening(l: listener)` | `listen_tcp`, `listen_unix`, `listen_inherited` (`tls` false), `listen_tls`, `listen_tls_with` |
 | `accepted` | `AcceptFailed(code)`, `Accepted(c: conn)` | `accept` |
 | `file_stat`, `file_kind` | `InfoFailed(code)`, `Info(size: nat, kind: file_kind, mtime_s: int)`; `RegularFile`, `Directory`, `OtherFile` | `file_info` |
 | `perms` | `PermsFailed(code)`, `Perms(mode: nat, uid: nat, gid: nat)` | `file_perms` |

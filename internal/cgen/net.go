@@ -23,7 +23,7 @@ var netBuiltins = map[string]bool{
 	"read_text_within": true, "wait_readable": true, "write_text_within": true, "connect_tcp_within": true,
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
-	"connect_unix": true, "listen_unix": true, "set_nodelay": true, "set_keepalive": true,
+	"connect_unix": true, "listen_unix": true, "listen_inherited": true, "set_nodelay": true, "set_keepalive": true,
 	"connect_tls_with": true, "start_tls": true, "listen_tls_with": true, "tls_alpn": true, "tls_peer_verified": true,
 }
 
@@ -81,6 +81,8 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 	case "listen_unix":
 		return handle("listened", "ListenFailed", "Listening",
 			fmt.Sprintf("tl_listen_unix(%s, &h_%d)", g.cstr(e.Args[0], args[0]), n))
+	case "listen_inherited":
+		return handle("listened", "ListenFailed", "Listening", fmt.Sprintf("tl_listen_inherited(&h_%d)", n))
 	case "set_nodelay":
 		return fmt.Sprintf("tl_set_sockopt(%s, IPPROTO_TCP, TCP_NODELAY, %s)", args[0], args[1])
 	case "set_keepalive":
@@ -375,6 +377,40 @@ static int tl_listen_unix(const char *path, tl_file **out) {
 	e = errno ? errno : EIO;
 	close(fd);
 	return e;
+}
+/* The number in the variable name, or -1. */
+static long tl_env_num(const char *name) {
+	const char *s = getenv(name);
+	if (!s || *s < '0' || *s > '9') return -1;
+	char *end;
+	errno = 0;
+	long n = strtol(s, &end, 10);
+	return *end || errno ? -1 : n;
+}
+/* listen_inherited(): the protocol of sd_listen_fds(3). Who started the
+   program passed LISTEN_FDS sockets, from descriptor 3 on, if LISTEN_PID
+   is this process. Each call takes the next one, so no socket has two
+   owners; ENOENT once there is none. The variables stay: a child has
+   another pid, so it does not take them for its own. */
+static int tl_listen_inherited(tl_file **out) {
+	static int64_t taken;
+	if (tl_env_num("LISTEN_PID") != (long)getpid()) return ENOENT;
+	long n = tl_env_num("LISTEN_FDS");
+	if (n < 1 || n > 1 << 20) return ENOENT;
+	int64_t i = __atomic_fetch_add(&taken, 1, __ATOMIC_RELAXED);
+	if (i >= n) return ENOENT;
+	/* Also those that nobody asks for are not for children. */
+	for (long k = i; k < n; k++) fcntl(3 + (int)k, F_SETFD, FD_CLOEXEC);
+	int fd = 3 + (int)i, v = 0;
+	socklen_t len = sizeof v;
+	if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &v, &len) != 0) return errno ? errno : ENOTSOCK;
+	if (v != SOCK_STREAM) return EPROTOTYPE;
+	len = sizeof v;
+	if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &v, &len) != 0) return errno ? errno : EINVAL;
+	if (!v) return EINVAL; /* a connection, as with Accept=yes */
+	tl_sock_init(fd);
+	*out = tl_file_new(fd, TL_LISTENER);
+	return 0;
 }
 /* set_nodelay, set_keepalive: true if the socket took the option. */
 static bool tl_set_sockopt(tl_file *f, int level, int opt, bool on) {

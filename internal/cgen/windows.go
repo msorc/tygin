@@ -28,7 +28,7 @@ import (
 // works on a conn or listener needs no entry: only these make one.
 var winMissing = map[string]string{
 	"listen_tcp": "sockets", "connect_tcp": "sockets", "connect_tcp_within": "sockets", "bind_udp": "sockets",
-	"listen_unix": "Unix sockets", "connect_unix": "Unix sockets",
+	"listen_unix": "Unix sockets", "connect_unix": "Unix sockets", "listen_inherited": "sockets",
 	"listen_tls": "TLS", "listen_tls_with": "TLS", "connect_tls": "TLS", "connect_tls_ca": "TLS", "connect_tls_with": "TLS",
 	"spawn_process": "child processes", "spawn_process_with": "child processes", "watch_signals": "signals",
 	"file_perms": "permission bits and owners of files", "chmod": "permission bits and owners of files",
@@ -612,6 +612,7 @@ const winNone = `
 #define tl_connect_tcp_until(...) ENOSYS
 #define tl_connect_unix(...) ENOSYS
 #define tl_listen_unix(...) ENOSYS
+#define tl_listen_inherited(...) ENOSYS
 #define tl_bind_udp(...) ENOSYS
 #define tl_accept(...) ENOSYS
 #define tl_recv_from(...) ENOSYS
