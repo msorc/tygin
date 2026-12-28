@@ -1,0 +1,8 @@
+// expect: argument 'db' of 'pg_step' has the wrong index
+import "std/postgres"
+
+fn f(a: &pg_db(d), b: &pg_db(e)) -> result[bool, pg_error] {
+  let q = a.pg_query("SELECT 1", 1)?;
+  defer free(q);
+  q.pg_step(b)
+}

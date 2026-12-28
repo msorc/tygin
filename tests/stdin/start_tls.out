@@ -1,0 +1,10 @@
+protocol postgresql, then 'over TLS', peer verified: true
+no protocol, then 'over TLS', peer verified: true
+TLS handshake with example.org failed: certificate verify failed: hostname mismatch
+TLS handshake with localhost failed: certificate verify failed: unable to get local issuer certificate
+a client certificate needs both its file and its key file
+TLS handshake with localhost failed
+TLS handshake with localhost failed
+timed out
+bytes in plain text arrived before the TLS handshake
+the connection has TLS already

@@ -1,0 +1,17 @@
+// expect: 'c' was already used up
+// start_tls uses the plain conn up: nothing more goes out in plain text.
+fn main() {
+  match connect_tcp("localhost", 5432) {
+    ConnectFailed(code) => println(f"{code}"),
+    Connected(c) => {
+      match start_tls(c, "localhost", "", "", "", "", 1000) {
+        ConnectFailed(code) => println(f"{code}"),
+        TlsFailed(why) => free(why),
+        Connected(t) => {
+          close_conn(t);
+        }
+      }
+      write_text(c, "secret");
+    }
+  }
+}

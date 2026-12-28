@@ -1,0 +1,219 @@
+// start_tls over loopback with the test certificates of tests/tls (run
+// from the repository root). The server agrees on TLS in plain text, as
+// PostgreSQL and SMTP do, and then hands the bytes on, unread, to a TLS
+// listener: "TLS?" is answered with a byte that says what to do.
+import "std/text"
+
+const CA = "tests/tls/ca.pem"
+const CLIENT = "tests/tls/client.pem"
+
+// The TLS server: tells the protocol that was chosen, then gives back what
+// it is sent.
+fn serve_tls(l: listener, k: nat) {
+  for i in 0..k {
+    match accept(l) {
+      AcceptFailed(code) => println(f"accept failed ({code})"),
+      Accepted(c) => {
+        match tls_alpn(c) {
+          NoProtocol => {
+            write_text(c, "no protocol\n");
+          }
+          Protocol(name) => {
+            write_text(c, f"protocol {name}\n");
+            free(name);
+          }
+        }
+        match read_text_within(c, 100, 5000) {
+          TimedData(t) => {
+            write_text(c, t);
+            free(t);
+          }
+          TimedClosed => {}
+          TimedOut => {}
+        }
+        close_conn(c);
+      }
+    }
+  }
+  close_listener(l);
+}
+
+// Moves what has arrived on 'from' to 'to': is there more to come?
+fn move_some(from: &conn, to: &conn) -> bool =
+  if wait_readable(from, 1) {
+    match read_text(from, 4096) {
+      Closed => false,
+      Data(t) => {
+        let ok = write_text(to, t);
+        free(t);
+        ok
+      }
+    }
+  } else {
+    true
+  }
+
+fn hand_on(c: conn, port: int)
+  requires 1 <= port && port <= 65535
+{
+  match connect_tcp("127.0.0.1", port) {
+    ConnectFailed(code) => println(f"no TLS server ({code})"),
+    Connected(s) => {
+      while move_some(c, s) && move_some(s, c) {
+      }
+      close_conn(s);
+    }
+  }
+  close_conn(c);
+}
+
+// The answers, one connection each: go on with TLS, go on with something
+// that is no TLS, close, say nothing, send bytes too early.
+fn serve_plain(l: listener, port: int, answers: str)
+  requires 1 <= port && port <= 65535
+{
+  let how = text_of(answers);  // 83 is 'S', 99 'c', 119 'w' and 120 'x'
+  for i in 0..len(how) {
+    match accept(l) {
+      AcceptFailed(code) => println(f"accept failed ({code})"),
+      Accepted(c) => {
+        match read_text(c, 4) {
+          Closed => {}
+          Data(t) => free(t),
+        }
+        if how[i] == 83 {
+          write_text(c, "S");
+          spawn hand_on(c, port);
+        } else if how[i] == 120 {
+          write_text(c, "S");
+          match read_text(c, 4096) {
+            Closed => {}
+            Data(t) => free(t),
+          }
+          write_text(c, "this is no TLS record");
+          close_conn(c);
+        } else if how[i] == 99 {
+          write_text(c, "S");
+          match read_text(c, 4096) {
+            Closed => {}
+            Data(t) => free(t),
+          }
+          close_conn(c);
+        } else if how[i] == 119 {
+          write_text(c, "S");
+          sleep_ms(400);
+          close_conn(c);
+        } else {
+          write_text(c, "S\nearly\n");
+          sleep_ms(100);
+          close_conn(c);
+        }
+      }
+    }
+  }
+  free(how);
+  close_listener(l);
+}
+
+fn upgraded(r: connected(true)) {
+  match r {
+    ConnectFailed(code) => println(if code == 110 || code == 60 {
+      "timed out"
+    } else {
+      "failed"
+    }),
+    TlsFailed(why) => {
+      // What else OpenSSL says depends on its version.
+      let at = text_find(why, " failed: ");
+      if at >= 0 && at <= len(why) - 7 && text_find(why, "certificate") < 0 {
+        println(why[0..at + 7]);
+      } else {
+        println(why);
+      }
+      free(why);
+    }
+    Connected(c) => {
+      match read_line_from(c) {
+        Eof => println("closed"),
+        Line(t) => {
+          write_text(c, "over TLS\n");
+          match read_line_from(c) {
+            Eof => println(f"{t}, then closed"),
+            Line(u) => {
+              println(f"{t}, then '{u}', peer verified: {tls_peer_verified(c)}");
+              free(u);
+            }
+          }
+          free(t);
+        }
+      }
+      close_conn(c);
+    }
+  }
+}
+
+// The conn after the server agreed, read up to its answer (a line, for the
+// one that reads ahead).
+fn agreed(port: int, line: bool) -> conn
+  requires 1 <= port && port <= 65535
+{
+  match connect_tcp("127.0.0.1", port) {
+    ConnectFailed(code) => abort("cannot connect"),
+    Connected(c) => {
+      write_text(c, "TLS?");
+      if line {
+        match read_line_from(c) {
+          Eof => {}
+          Line(t) => free(t),
+        }
+      } else {
+        match read_text(c, 1) {
+          Closed => {}
+          Data(t) => free(t),
+        }
+      }
+      c
+    }
+  }
+}
+
+fn listening(r: listened(false)) -> listener =
+  match r {
+    ListenFailed(code) => abort("cannot listen"),
+    Listening(l) => l,
+  }
+
+fn main() {
+  let tls = match listen_tls_with("127.0.0.1", 0, "tests/tls/server.pem", "tests/tls/server.key", "", false, "postgresql") {
+    ListenFailed(code) => abort("cannot listen"),
+    CertFailed(why) => abort(why),
+    Listening(l) => l,
+  };
+  let plain = listening(listen_tcp("127.0.0.1", 0));
+  let to = local_port(tls);
+  let port = local_port(plain);
+  if to >= 1 && port >= 1 {
+    let server = spawn serve_tls(tls, 6);
+    let front = spawn serve_plain(plain, to, "SSSSSxcwe");
+    upgraded(start_tls(agreed(port, false), "localhost", CA, "", "", "postgresql", 5000));
+    upgraded(start_tls(agreed(port, false), "127.0.0.1", CA, "", "", "", 0));
+    upgraded(start_tls(agreed(port, false), "example.org", CA, "", "", "", 5000));  // another name
+    upgraded(start_tls(agreed(port, false), "localhost", "", "", "", "", 5000));    // no CA that the system trusts
+    upgraded(start_tls(agreed(port, false), "localhost", CA, CLIENT, "", "", 5000));
+    upgraded(start_tls(agreed(port, false), "localhost", CA, "", "", "", 5000));
+    upgraded(start_tls(agreed(port, false), "localhost", CA, "", "", "", 5000));
+    upgraded(start_tls(agreed(port, false), "localhost", CA, "", "", "", 100));
+    upgraded(start_tls(agreed(port, true), "localhost", CA, "", "", "", 5000));
+    join(front);
+    // A conn that has TLS already.
+    match connect_tls_ca("localhost", to, CA) {
+      ConnectFailed(code) => println("failed"),
+      TlsFailed(why) => abort(why),
+      Connected(c) => upgraded(start_tls(c, "localhost", CA, "", "", "", 5000)),
+    }
+    join(server);
+  } else {
+    close_listener(tls);
+    close_listener(plain);
+  }
+}

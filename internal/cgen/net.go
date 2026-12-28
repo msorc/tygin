@@ -24,7 +24,7 @@ var netBuiltins = map[string]bool{
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
 	"connect_unix": true, "listen_unix": true, "set_nodelay": true, "set_keepalive": true,
-	"connect_tls_with": true, "listen_tls_with": true, "tls_alpn": true, "tls_peer_verified": true,
+	"connect_tls_with": true, "start_tls": true, "listen_tls_with": true, "tls_alpn": true, "tls_peer_verified": true,
 }
 
 // netSupport is the C code for sockets and directories, or "" if the
@@ -89,6 +89,13 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 		g.tls = true
 		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_connect_tls_with(%s, %s, %s, %s, %s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
 			n, n, n, n, g.cstr(e.Args[0], args[0]), args[1], g.cstr(e.Args[2], args[2]), g.cstr(e.Args[3], args[3]), g.cstr(e.Args[4], args[4]),
+			g.cstr(e.Args[5], args[5]), args[6], n, n, n,
+			n, g.variant("connected", "Connected", fmt.Sprintf("h_%d", n)),
+			n, g.variant("connected", "ConnectFailed", fmt.Sprintf("c_%d", n)), g.variant("connected", "TlsFailed", fmt.Sprintf("y_%d", n)))
+	case "start_tls":
+		g.tls = true
+		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_start_tls(%s, %s, %s, %s, %s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
+			n, n, n, n, args[0], g.cstr(e.Args[1], args[1]), g.cstr(e.Args[2], args[2]), g.cstr(e.Args[3], args[3]), g.cstr(e.Args[4], args[4]),
 			g.cstr(e.Args[5], args[5]), args[6], n, n, n,
 			n, g.variant("connected", "Connected", fmt.Sprintf("h_%d", n)),
 			n, g.variant("connected", "ConnectFailed", fmt.Sprintf("c_%d", n)), g.variant("connected", "TlsFailed", fmt.Sprintf("y_%d", n)))

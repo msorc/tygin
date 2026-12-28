@@ -1,0 +1,347 @@
+// std/postgres against a real server. It runs only where TYGIN_TEST_POSTGRES
+// has the URL of a database that it may write to (it makes tables whose names
+// begin with tygin_, and drops them); elsewhere these tests do nothing:
+//
+//   TYGIN_TEST_POSTGRES=postgres://user:password@127.0.0.1:5432/test?sslmode=disable \
+//     tygin test tests/test/postgres_server.tgn
+import "std/postgres"
+import "std/text"
+
+fn server() -> option[text] =
+  match get_env("TYGIN_TEST_POSTGRES") {
+    Unset => None,
+    Set(t) => Some(t),
+  }
+
+// Runs f with a connection, if there is a server.
+fn with_db(f: fn(&pg_db) -> result[unit, pg_error]) -> result[unit, pg_error] =
+  match server() {
+    None => Ok(()),
+    Some(url) => {
+      let r = pg_open_url(url);
+      free(url);
+      let db = r?;
+      defer free(db);
+      f(db)
+    }
+  }
+
+fn another() -> result[pg_db, pg_error] =
+  match server() {
+    None => abort("no server"),
+    Some(url) => {
+      let r = pg_open_url(url);
+      free(url);
+      r
+    }
+  }
+
+fn is(got: text, want: &text) {
+  if !text_eq(got, want) {
+    println(f"got  {got}");
+    println(f"want {want}");
+  }
+  expect(text_eq(got, want));
+  free(got);
+}
+
+// The code of the error in r, or "ok".
+fn code[T: type](r: result[T, pg_error]) -> text =
+  match r {
+    Ok(v) => {
+      free(v);
+      text_of("ok")
+    }
+    Err(e) => {
+      let t = text_copy(e.code);
+      free(e);
+      t
+    }
+  }
+
+fn one_int(db: &pg_db, sql: &text) -> result[int, pg_error] {
+  let q = db.pg_prepare_dynamic(sql)?;
+  defer free(q);
+  if pg_columns(q) == 1 && q.pg_step(db)? { q.pg_int(0) } else { Ok(-1) }
+}
+
+test fn values_come_back() -> result[unit, pg_error] =
+  with_db(do_values_come_back)
+
+fn do_values_come_back(db: &pg_db) -> result[unit, pg_error] {
+  db.pg_exec("create temp table tygin_v (i int8, f float8, b bool, t text, y bytea, n numeric, d date)")?;
+  let add = db.pg_prepare("insert into tygin_v values ($1, $2, $3, $4, $5, $6, $7)")?;
+  defer free(add);
+  var all = text_of("");
+  for i in 0..256 {
+    all = append_byte(all, i);
+  }
+  defer free(all);
+  add.pg_bind_int(1, 9223372036854775807);
+  add.pg_bind_float(2, 0.1);
+  add.pg_bind_bool(3, true);
+  add.pg_bind_text(4, "Ünï 'quoted'; drop table \\ $1");
+  add.pg_bind_blob(5, all);
+  add.pg_bind_text(6, "123456789012345678901234567890.123456789");
+  add.pg_bind_text(7, "2026-12-28");
+  expect_eq(add.pg_run(db)?, 1);
+  add.pg_bind_float(2, -inf());
+  add.pg_bind_text(4, "");
+  add.pg_bind_blob(5, "");
+  expect_eq(add.pg_run(db)?, 1);
+  add.pg_bind_float(2, nan());
+  expect_eq(add.pg_run(db)?, 1);
+  for k in 1..8 {
+    add.pg_bind_null(k);
+  }
+  expect_eq(add.pg_run(db)?, 1);
+  let q = db.pg_query("select * from tygin_v", 7)?;
+  defer free(q);
+  expect(q.pg_step(db)?);
+  expect_eq(q.pg_int(0)?, 9223372036854775807);
+  expect_eq(q.pg_float(1)?, 0.1);
+  expect(q.pg_bool(2)?);
+  is(q.pg_text(3)?, "Ünï 'quoted'; drop table \\ $1");
+  is(q.pg_blob(4)?, all);
+  is(q.pg_text(5)?, "123456789012345678901234567890.123456789");
+  expect(q.pg_float(5)? > 1.0e29);
+  is(q.pg_text(6)?, "2026-12-28");
+  expect(q.pg_step(db)?);
+  expect(q.pg_float(1)? == -inf());
+  is(q.pg_text(3)?, "");
+  is(q.pg_blob(4)?, "");
+  expect(q.pg_step(db)?);
+  expect(is_nan(q.pg_float(1)?));
+  expect(q.pg_step(db)?);
+  for k in 0..7 {
+    expect(q.pg_is_null(k)?);
+  }
+  expect(q.pg_int_opt(0)? == None && q.pg_float_opt(1)? == None && q.pg_bool_opt(2)? == None);
+  expect(!q.pg_step(db)?);
+  // It can run again.
+  expect(q.pg_step(db)?);
+  Ok(())
+}
+
+test fn errors_leave_the_connection_good() -> result[unit, pg_error] =
+  with_db(do_errors_leave_the_connection_good)
+
+fn do_errors_leave_the_connection_good(db: &pg_db) -> result[unit, pg_error] {
+  db.pg_exec("create temp table tygin_e (id int primary key, up int references tygin_e, n int not null check (n > 0))")?;
+  is(code(db.pg_exec("selec 1")), "42601");
+  is(code(db.pg_prepare("select * from tygin_missing")), "42P01");
+  is(code(db.pg_query("select 1", 2)), PG_COLUMNS);
+  is(code(db.pg_exec("insert into tygin_e values (1, null, 1); insert into tygin_e values (1, null, 1)")), "23505");
+  is(code(db.pg_exec("insert into tygin_e values (1, 9, 1)")), "23503");
+  is(code(db.pg_exec("insert into tygin_e values (1, null, null)")), "23502");
+  is(code(db.pg_exec("insert into tygin_e values (1, null, 0)")), "23514");
+  let st = db.pg_prepare("select $1::int")?;
+  defer free(st);
+  st.pg_bind_text(1, "x");
+  is(code(st.pg_step(db)), "22P02");
+  st.pg_bind_int(1, 3_000_000_000);
+  is(code(st.pg_step(db)), "22003");
+  st.pg_bind_int(1, 3);
+  expect(st.pg_step(db)?);
+  // The two of one text were one transaction.
+  expect_eq(one_int(db, "select count(*) from tygin_e")?, 0);
+  expect_eq(db.pg_exec("")?, 0);
+  expect_eq(db.pg_exec("insert into tygin_e values (1, null, 1), (2, 1, 1); update tygin_e set n = 2")?, 4);
+  expect(!pg_is_broken(db));
+  Ok(())
+}
+
+test fn transactions() -> result[unit, pg_error] = with_db(do_transactions)
+
+fn do_transactions(db: &pg_db) -> result[unit, pg_error] {
+  db.pg_exec("create temp table tygin_t (id int primary key deferrable initially deferred)")?;
+  let count = "select count(*) from tygin_t";
+  let tx = db.pg_begin()?;
+  defer free(tx);
+  db.pg_exec("insert into tygin_t values (1)")?;
+  tx.pg_commit(db)?;
+  expect_eq(one_int(db, count)?, 1);
+  let lost = db.pg_begin()?;
+  is(code(db.pg_exec("delete from tygin_t")), "ok");
+  free(lost);
+  expect_eq(one_int(db, count)?, 1);
+  let undone = db.pg_begin()?;
+  is(code(db.pg_exec("delete from tygin_t")), "ok");
+  pg_rollback(undone, db);
+  expect_eq(one_int(db, count)?, 1);
+  // A constraint that is looked at in COMMIT.
+  let late = db.pg_begin()?;
+  defer free(late);
+  db.pg_exec("insert into tygin_t values (1)")?;
+  is(code(late.pg_commit(db)), "23505");
+  expect_eq(one_int(db, count)?, 1);
+  let failed = db.pg_begin()?;
+  defer free(failed);
+  is(code(db.pg_exec("select 1 / 0")), "22012");
+  is(code(db.pg_exec("select 1")), PG_ABORTED);
+  is(code(failed.pg_commit(db)), PG_ABORTED);
+  expect_eq(one_int(db, count)?, 1);
+  let reader = db.pg_begin_read()?;
+  is(code(db.pg_exec("create table tygin_no (id int)")), "25006");
+  pg_rollback(reader, db);
+  Ok(())
+}
+
+test fn serialization() -> result[unit, pg_error] = with_db(do_serialization)
+
+fn do_serialization(db: &pg_db) -> result[unit, pg_error] {
+  db.pg_exec("drop table if exists tygin_s; create table tygin_s (id int primary key, n int); insert into tygin_s values (1, 0)")?;
+  let other = another()?;
+  defer free(other);
+  let a = db.pg_begin_serializable()?;
+  defer free(a);
+  let b = other.pg_begin_serializable()?;
+  defer free(b);
+  expect_eq(one_int(db, "select n from tygin_s")?, 0);
+  expect_eq(one_int(other, "select n from tygin_s")?, 0);
+  db.pg_exec("update tygin_s set n = n + 1")?;
+  a.pg_commit(db)?;
+  match other.pg_exec("update tygin_s set n = n + 1") {
+    Ok(k) => expect(false),
+    Err(e) => {
+      expect(pg_is_serialization(e));
+      free(e);
+    }
+  }
+  is(code(b.pg_commit(other)), PG_ABORTED);
+  db.pg_exec("drop table tygin_s")?;
+  Ok(())
+}
+
+test fn limits() -> result[unit, pg_error] = with_db(do_limits)
+
+fn do_limits(db: &pg_db) -> result[unit, pg_error] {
+  // 100 000 rows, and one value of 20 MB.
+  let q = db.pg_query("select i, repeat('x', 40) from generate_series(1, 100000) i", 2)?;
+  defer free(q);
+  var rows = 0;
+  while q.pg_step(db)? {
+    if rows < 1_000_000 {
+      rows = rows + 1;
+      expect_eq(q.pg_int(0)?, rows);
+    }
+  }
+  expect_eq(rows, 100000);
+  let big = db.pg_query("select $1::text", 1)?;
+  defer free(big);
+  let long = text_repeat("0123456789", 2_000_000);
+  defer free(long);
+  big.pg_bind_text(1, long);
+  expect(big.pg_step(db)?);
+  is(big.pg_text(0)?, long);
+  // More than 64 MiB: an error, and the connection is good.
+  let huge = db.pg_query("select repeat('x', 1000000) from generate_series(1, 100)", 1)?;
+  defer free(huge);
+  is(code(huge.pg_step(db)), PG_TOO_BIG);
+  expect_eq(one_int(db, "select 7")?, 7);
+  // The server's own limit leaves the connection good.
+  db.pg_exec("set statement_timeout = '50ms'")?;
+  match db.pg_exec("select pg_sleep(10)") {
+    Ok(k) => expect(false),
+    Err(e) => {
+      expect(pg_is_timeout(e) && !pg_is_lost(e));
+      free(e);
+    }
+  }
+  expect_eq(one_int(db, "select 8")?, 8);
+  is(code(db.pg_exec("copy pg_class to stdout")), PG_PROTOCOL);
+  expect(pg_is_broken(db));
+  Ok(())
+}
+
+test fn time_runs_out() -> result[unit, pg_error] =
+  match server() {
+    None => Ok(()),
+    Some(url) => {
+      let r = pg_options_url(url);
+      free(url);
+      let o = r?;
+      defer free(o);
+      o.query_ms = 200;
+      let db = pg_open(o)?;
+      defer free(db);
+      is(code(db.pg_exec("select pg_sleep(5)")), PG_TIMEOUT);
+      expect(pg_is_broken(db));
+      is(code(db.pg_exec("select 1")), PG_NOT_OPEN);
+      Ok(())
+    }
+  }
+
+test fn the_server_ends_the_connection() -> result[unit, pg_error] =
+  with_db(do_the_server_ends_the_connection)
+
+fn do_the_server_ends_the_connection(db: &pg_db) -> result[unit, pg_error] {
+  let other = another()?;
+  defer free(other);
+  let id = one_int(other, "select pg_backend_pid()")?;
+  let kill = db.pg_prepare("select pg_terminate_backend($1)")?;
+  defer free(kill);
+  kill.pg_bind_int(1, id);
+  kill.pg_run(db)?;
+  sleep_ms(50);
+  match other.pg_exec("select 1") {
+    Ok(k) => expect(false),
+    Err(e) => {
+      expect(pg_is_lost(e));
+      free(e);
+    }
+  }
+  expect(pg_is_broken(other));
+  Ok(())
+}
+
+fn read_star(db: &pg_db) -> result[int, pg_error] {
+  let q = db.pg_prepare("select * from tygin_p")?;
+  defer free(q);
+  q.pg_step(db)?;
+  Ok(pg_columns(q))
+}
+
+test fn statements_are_kept_and_renewed() -> result[unit, pg_error] =
+  with_db(do_statements_are_kept_and_renewed)
+
+fn do_statements_are_kept_and_renewed(db: &pg_db) -> result[unit, pg_error] {
+  db.pg_exec("create temp table tygin_p (a int)")?;
+  for i in 0..3 {
+    expect_eq(read_star(db)?, 1);
+  }
+  expect_eq(one_int(db, "select count(*) from pg_prepared_statements")?, 1);
+  // Another table under the same name: once an error, then prepared again.
+  db.pg_exec("alter table tygin_p add b int")?;
+  is(code(read_star(db)), "0A000");
+  expect_eq(read_star(db)?, 2);
+  db.pg_exec("deallocate all")?;
+  is(code(read_star(db)), "26000");
+  expect_eq(read_star(db)?, 2);
+  Ok(())
+}
+
+test fn nothing_is_kept_when_told_so() -> result[unit, pg_error] =
+  match server() {
+    None => Ok(()),
+    Some(url) => {
+      let r = pg_options_url(url);
+      free(url);
+      let o = r?;
+      defer free(o);
+      o.prepared = false;
+      let db = pg_open(o)?;
+      defer free(db);
+      let a = db.pg_query("select $1::int + 1", 1)?;
+      defer free(a);
+      let b = db.pg_query("select $1::int + 2", 1)?;
+      defer free(b);
+      a.pg_bind_int(1, 1);
+      b.pg_bind_int(1, 1);
+      expect(a.pg_step(db)? && b.pg_step(db)?);
+      expect_eq(a.pg_int(0)?, 2);
+      expect_eq(b.pg_int(0)?, 3);
+      expect_eq(one_int(db, "select count(*) from pg_prepared_statements where name <> ''")?, 0);
+      Ok(())
+    }
+  }

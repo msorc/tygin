@@ -4,6 +4,7 @@
 //   sha256(t)               the digest of t, a text(32) of raw bytes
 //   sha256_hmac(key, t)     the authentication code of t under key
 //   sha256_equal(a, b)      for checking a code that came from outside
+//   sha256_pbkdf2(p, s, r)  a key from a password p, a salt and r rounds
 //
 // A digest is bytes: hex_encode (std/hex) makes the usual 64 digits of
 // it, base64_encode (std/base64) the form of many HTTP headers.
@@ -238,19 +239,19 @@ pub fn sha256(t: &text(n)) -> text(SHA256_SIZE) {
 // (one longer than 64 bytes counts as its digest; RFC 2104 advises 32
 // bytes or more).
 pub fn sha256_hmac_new(key: &text(n)) -> sha256_hmac_state {
-  if len(key) > BLOCK {
-    let short = sha256(key);
-    let r = keyed(short);
-    free(short);
-    r
-  } else {
-    keyed(key)
-  }
+  hmac_state(key_state(key, 0x36), key_state(key, 0x5c))
 }
 
-fn keyed(key: &text(n)) -> sha256_hmac_state
-  requires n <= BLOCK
-= hmac_state(pad_state(key, 0x36), pad_state(key, 0x5c))
+// The state that has hashed a key's block, for the HMACs under that key.
+fn key_state(key: &text(n), pad: u8) -> sha256_state =
+  if len(key) > BLOCK {
+    let short = sha256(key);
+    let s = pad_state(short, pad);
+    free(short);
+    s
+  } else {
+    pad_state(key, pad)
+  }
 
 // A state that has hashed the key, filled up with zeros to a block, with
 // every byte xored with pad.
@@ -290,6 +291,69 @@ pub fn sha256_hmac(key: &text(n), t: &text(m)) -> text(SHA256_SIZE) {
   let s = sha256_hmac_new(key);
   sha256_hmac_update(s, t);
   sha256_hmac_final(s)
+}
+
+// ---- PBKDF2 ----
+
+// Goes on from the state h of a key's block with the digest in d, and puts
+// the new digest there. w is the message schedule: the digest, a 1 bit,
+// zeros, and the length in bits of the block and the digest.
+fn hash_digest(h: &arr(u32, 8), d: &arr(u32, 8), w: &arr(u32, 64), k: &arr(u32, 64)) {
+  for i in 0..8 {
+    w[i] = d[i];
+    d[i] = h[i];
+  }
+  w[8] = 0x8000_0000;
+  for i in 9..15 {
+    w[i] = 0;
+  }
+  w[15] = 768;
+  compress(d, w, k);
+}
+
+// sha256_pbkdf2 makes a key of 32 bytes from a password: PBKDF2 (RFC 8018)
+// with HMAC-SHA-256, one block of it. Each of the rounds makes a guess at the
+// password as much dearer as it makes this call: RFC 7677 has 4096 or more,
+// and for passwords that are stored today's advice is 600 000.
+pub fn sha256_pbkdf2(password: &text(n), salt: &text(m), rounds: int) -> text(SHA256_SIZE)
+  requires rounds >= 1
+{
+  let inner = key_state(password, 0x36);
+  let outer = key_state(password, 0x5c);
+  let first = sha256_hmac_new(password);
+  sha256_hmac_update(first, salt);
+  let block = arr_new[T = u8](4, 0);  // the number of the block, big-endian
+  block[3] = 1;
+  let number = bytes_to_text(block);
+  free(block);
+  sha256_hmac_update(first, number);
+  free(number);
+  let t = sha256_hmac_final(first);
+  let u = arr_new[T = u32](8, 0);
+  let sum = arr_new[T = u32](8, 0);
+  for i in 0..8 {
+    u[i] = text_u32be(t, 4 * i);
+    sum[i] = u[i];
+  }
+  free(t);
+  for r in 1..rounds {
+    hash_digest(inner.h, u, inner.w, inner.k);
+    hash_digest(outer.h, u, inner.w, inner.k);
+    for i in 0..8 {
+      sum[i] = wrap_u32(sum[i] ^ u[i]);
+    }
+  }
+  let out = arr_new[T = u8](SHA256_SIZE, 0);
+  for i in 0..8 {
+    put_u32be(out, 4 * i, sum[i]);
+  }
+  let key = bytes_to_text(out);
+  free(out);
+  free(u);
+  free(sum);
+  free(inner);
+  free(outer);
+  key
 }
 
 // ---- Comparing ----

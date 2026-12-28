@@ -749,6 +749,26 @@ func (g *gen) write() *node {
 	return text(all[g.forms[k][g.r.Intn(3)]%len(all)])
 }
 
+// callWrite is a write that only calls something, as the condition of a loop
+// may; "" if there is none.
+func (g *gen) callWrite() string {
+	var all []string
+	for _, k := range g.state {
+		if slices.Contains(g.held, k) || len(g.held) > 0 && k == "d" {
+			continue
+		}
+		for _, w := range kinds[k].writes(g, g.val()) {
+			if !strings.Contains(w, " = ") && !strings.Contains(w, "replace(") && !strings.Contains(w, "free(") && !strings.Contains(w, "for ") {
+				all = append(all, w)
+			}
+		}
+	}
+	if len(all) == 0 {
+		return ""
+	}
+	return g.pick(all)
+}
+
 // count writes a counter. Overflow would be an error if the checker did not
 // find a bound: one that may move in an inner loop tests for it.
 func (g *gen) count(c counter) string {
@@ -889,6 +909,10 @@ func (g *gen) compound() *node {
 		i := g.id()
 		if g.has("tx") && g.r.Intn(2) == 0 { // the condition writes too
 			return branch([]string{sf("{ var i%d = 0; while i%d < 2 && cm > 0 && { send(tx, %d); true }%s i%d = i%d + 1; cm = cm - 1;", i, i, v, g.invariant(""), i, i), "} }"}, g.loop())
+		}
+		if w := g.callWrite(); w != "" && g.r.Intn(3) > 0 { // it calls what writes, before its last answer too
+			test := g.pick([]string{sf("i%d < 2 && { %s true }", i, w), sf("{ %s i%d < 2 }", w, i)})
+			return branch([]string{sf("{ var i%d = 0; while %s%s i%d = i%d + 1;", i, test, g.invariant(""), i, i), "} }"}, g.loop())
 		}
 		return branch([]string{sf("{ var i%d = 0; while i%d < 2%s i%d = i%d + 1;", i, i, g.invariant(""), i, i), "} }"}, g.loop())
 	case 12:

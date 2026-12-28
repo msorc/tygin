@@ -2113,9 +2113,8 @@ not look at it. So what runs a statement takes the connection too, an index
 that memory is safe in any order. The number of columns is an index as well:
 `sql_query` states it, and a row function has it in its parameter's type.
 That a statement stands on a row is *not* a field, though a field would
-make reading without a row a compile error: `sql_step` would write it, and a
-loop condition cannot write through a borrow, so `while q.sql_step(db)? {`
-would be gone. Binds report through the next step because nobody could
+make reading without a row a compile error: each row function would have to
+require it, and one that reads a row in a helper would have to say so too. Binds report through the next step because nobody could
 miss it there, and a `?` on every bind is noise. SQL is a `str` because
 strs are literals: injection is a type error. SQLite's busy handler sleeps
 in C and would hold a worker, with one worker the very one that the lock's
@@ -2126,6 +2125,46 @@ still the same. The C file travels inside the compiler: a `link` to a file
 in the embedded `std/` has its source in `syntax.Link.Src`, and `cgen` puts
 it after the generated C, so `emit-c` is complete and only programs that
 import the module name `sqlite3.h`.
+
+`std/postgres.tgn` speaks PostgreSQL's protocol itself. libpq would block a
+worker thread in each wait, or need its asynchronous half driven from C, and
+would be one more library to install; the protocol is a few message types,
+and written in Tygin the parser of what a server sends is proved to stay in
+bounds. The API is that of `std/sqlite`, so that a program (or an LLM) that
+knows one knows the other. It differs where a network makes it a different
+thing:
+- *The whole result is fetched at the first step.* The protocol answers in
+  order, so a result that is half read blocks every other statement on the
+  connection; reading ahead makes nested queries work and costs memory,
+  which `max_result` bounds.
+- *After a timeout the connection is broken*, not resynchronized: a cancel
+  request needs a second connection and races with the answer. The server's
+  own `statement_timeout` is there for those who want to go on.
+- *`free(tx)` only marks.* A drop has no connection at hand and could not
+  report a failure, so the `ROLLBACK` goes out with the next statement;
+  `pg_rollback` exists because locks should not wait for that. After
+  `pg_commit` the transaction counts as over even if it failed, because at the
+  server it is. A connection lost during `COMMIT` has a code of its own.
+- *TLS is checked or off.* libpq's `prefer` and `require` protect from nobody
+  who is in the way. MD5 and cleartext logins are refused, or a server that is
+  not the one meant could ask for them. The options hold the password in a
+  record with a function value, because that has no `print`: a log line cannot
+  give it away.
+- *Statements are prepared once per connection and SQL text*, under a name,
+  up to 500 of them. Only `str`s are, which a program has a fixed number of.
+- Values travel as text but for `bytea`: PostgreSQL has one text form for each
+  type, so dates and `numeric` need no code here.
+
+`start_tls` is a built-in for the protocols that begin in plain text. It takes
+the `conn` and gives one back, so the plain one cannot be used again, and it
+refuses bytes that have been read ahead, which someone in the middle could
+have put before the handshake (CVE-2021-23222 was that in libpq).
+
+A loop condition may call a function that writes what it borrows, for `while
+q.pg_step(db)? {`. The test belongs to each round: what it writes is havocked
+with the body's writes, and the measure is taken before it, or a condition
+that raises the measure would make a loop without an end pass. A plain
+assignment in a condition stays an error: it reads as a mistake.
 
 `ghost let x = e;` binds a name to a static value mid-body: `e` is
 checked as erased code and `x` is bound to its index term (a fresh

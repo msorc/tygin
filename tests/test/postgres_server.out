@@ -1,0 +1,10 @@
+ok values_come_back
+ok errors_leave_the_connection_good
+ok transactions
+ok serialization
+ok limits
+ok time_runs_out
+ok the_server_ends_the_connection
+ok statements_are_kept_and_renewed
+ok nothing_is_kept_when_told_so
+9 passed

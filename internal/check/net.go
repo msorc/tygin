@@ -26,7 +26,7 @@ var netBuiltins = map[string]bool{
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
 	"connect_unix": true, "listen_unix": true, "set_nodelay": true, "set_keepalive": true,
-	"connect_tls_with": true, "listen_tls_with": true, "tls_alpn": true, "tls_peer_verified": true,
+	"connect_tls_with": true, "start_tls": true, "listen_tls_with": true, "tls_alpn": true, "tls_peer_verified": true,
 }
 
 // netPrelude declares the enums the socket and directory built-ins
@@ -50,7 +50,7 @@ var netUsers = map[string]string{
 	"read_text_within": "timed_chunk", "bind_udp": "bound", "recv_from": "datagram",
 	"connect_tls": "connected", "connect_tls_ca": "connected", "listen_tls": "listened",
 	"connect_unix": "connected", "listen_unix": "listened",
-	"connect_tcp_within": "connected", "connect_tls_with": "connected", "listen_tls_with": "listened", "tls_alpn": "negotiated",
+	"connect_tcp_within": "connected", "connect_tls_with": "connected", "start_tls": "connected", "listen_tls_with": "listened", "tls_alpn": "negotiated",
 }
 
 var netVariants = map[string]string{
@@ -170,6 +170,17 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		fs.strOrText(e.Args[0], e.Name)
 		fs.portArg(e.Args[1], 1, "TCP")
 		for _, a := range e.Args[2:6] {
+			fs.strOrText(a, e.Name)
+		}
+		fs.msArg(e.Args[6], e.Name)
+		return fs.indexedEnum("connected", static.Bool(true), e)
+	case "start_tls":
+		// start_tls(c, host, ca, cert, key, alpn, ms): TLS on a conn that
+		// is there already, as its client; the rest is as for
+		// connect_tls_with. It uses c up: the TLS conn is in Connected.
+		fs.arity(e, 7)
+		fs.handleArg(e.Args[0], e.Name, true, "conn")
+		for _, a := range e.Args[1:6] {
 			fs.strOrText(a, e.Name)
 		}
 		fs.msArg(e.Args[6], e.Name)

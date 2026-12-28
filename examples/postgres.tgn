@@ -1,0 +1,194 @@
+// Accounts in a PostgreSQL database (std/postgres): rows read into records,
+// errors a caller can tell apart, and a transfer that is run again when it
+// loses against another one. It needs a server and says so without one:
+//
+//   DATABASE_URL='postgres://user:password@db.example.org/shop' tygin run examples/postgres.tgn
+//
+// (add ?sslmode=disable for a server on this machine that has no TLS). It works
+// in a schema of its own, which it drops again.
+import "std/postgres"
+import "std/vec"
+
+type account {
+  pub id: int,
+  pub owner: text,
+  pub cents: int,
+  pub note: option[text],
+}
+
+impl account {
+  // The account in the current row of "SELECT id, owner, cents, note".
+  fn account_row(q: &pg_stmt(d, 4)) -> result[account, pg_error] {
+    let id = q.pg_int(0)?;
+    let cents = q.pg_int(2)?;
+    let owner = q.pg_text(1)?;
+    errdefer free(owner);
+    let note = q.pg_text_opt(3)?;
+    Ok(account { id: id, owner: owner, cents: cents, note: note })
+  }
+}
+
+// What can go wrong with a transfer, for a caller that answers each case
+// differently.
+enum transfer_error {
+  NoAccount(id: int),
+  TooLittle(cents: int),
+  Failed(error: pg_error),
+}
+
+// Several statements in one text are one transaction.
+fn make_tables(db: &pg_db(d)) -> result[int, pg_error] =
+  db.pg_exec("""
+    CREATE SCHEMA tygin_example;
+    SET search_path TO tygin_example;
+    CREATE TABLE accounts (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      owner text NOT NULL UNIQUE,
+      cents bigint NOT NULL CHECK (cents >= 0),
+      note text
+    )
+    """)
+
+// Gives the id of the new account: RETURNING is PostgreSQL's sql_last_id.
+fn add_account(db: &pg_db(d), owner: &text(n), cents: int) -> result[int, pg_error] {
+  let st = db.pg_query("INSERT INTO accounts (owner, cents) VALUES ($1, $2) RETURNING id", 1)?;
+  defer free(st);
+  st.pg_bind_text(1, owner);
+  st.pg_bind_int(2, cents);
+  if st.pg_step(db)? { st.pg_int(0) } else { Ok(0) }
+}
+
+// The accounts with at least this much, the richest first.
+fn accounts_from(db: &pg_db(d), cents: int) -> result[vec[account], pg_error] {
+  var all = vec_empty[T = account]();
+  errdefer free(all);
+  let q = db.pg_query("SELECT id, owner, cents, note FROM accounts WHERE cents >= $1 ORDER BY cents DESC", 4)?;
+  defer free(q);
+  q.pg_bind_int(1, cents);
+  while q.pg_step(db)? {
+    all = vec_push(all, account_row(q)?);
+  }
+  Ok(all)
+}
+
+fn balance(db: &pg_db(d), id: int) -> result[option[int], pg_error] {
+  let q = db.pg_query("SELECT cents FROM accounts WHERE id = $1", 1)?;
+  defer free(q);
+  q.pg_bind_int(1, id);
+  if q.pg_step(db)? { Ok(Some(q.pg_int(0)?)) } else { Ok(None) }
+}
+
+// Each '?' of transfer_once makes an error of the database one of a transfer.
+convert fn db_failed(e: pg_error) -> transfer_error = Failed(e)
+
+// Moves money. Every early return rolls back what was done until then.
+fn transfer_once(db: &pg_db(d), src: int, dst: int, cents: int) -> result[unit, transfer_error] {
+  let tx = db.pg_begin_serializable()?;
+  defer pg_rollback(tx, db);
+  let have = match balance(db, src)? { Some(c) => c, None => -1 };
+  if have < 0 {
+    Err(NoAccount(src))
+  } else if have < cents {
+    Err(TooLittle(have))
+  } else {
+    let move = db.pg_prepare("UPDATE accounts SET cents = cents + $1 WHERE id = $2")?;
+    defer free(move);
+    move.pg_bind_int(1, cents);
+    move.pg_bind_int(2, dst);
+    if move.pg_run(db)? == 0 {
+      Err(NoAccount(dst))
+    } else {
+      let take = db.pg_prepare("UPDATE accounts SET cents = cents - $1 WHERE id = $2")?;
+      defer free(take);
+      take.pg_bind_int(1, cents);
+      take.pg_bind_int(2, src);
+      take.pg_run(db)?;
+      tx.pg_commit(db)?;
+      Ok(())
+    }
+  }
+}
+
+fn lost_a_race(r: &result[unit, transfer_error]) -> bool =
+  match r {
+    Ok(u) => false,
+    Err(e) => match e {
+      Failed(why) => pg_is_serialization(why),
+      _ => false,
+    }
+  }
+
+// Runs the transfer again while another one gets in its way, five times at most.
+fn transfer(db: &pg_db(d), src: int, dst: int, cents: int) -> result[unit, transfer_error] {
+  var r = transfer_once(db, src, dst, cents);
+  for i in 1..5 {
+    if !lost_a_race(r) {
+      break;
+    }
+    free(r);
+    r = transfer_once(db, src, dst, cents);
+  }
+  r
+}
+
+fn show(r: result[unit, transfer_error]) {
+  match r {
+    Ok(u) => println("the transfer is done"),
+    Err(e) => match e {
+      NoAccount(id) => println(f"there is no account {id}"),
+      TooLittle(cents) => println(f"there are only {cents} cents"),
+      Failed(e) => println(pg_error_text(e)),
+    }
+  }
+}
+
+fn work(db: &pg_db(d)) -> result[unit, pg_error] {
+  make_tables(db)?;
+  let ann = add_account(db, "Ann", 1000)?;
+  let bob = add_account(db, "Bob", 50)?;
+  match add_account(db, "Ann", 1) {
+    Ok(id) => println("a second Ann?"),
+    Err(e) => {
+      if pg_is_duplicate(e) {
+        println("there is an Ann already");  // e.constraint says which one it was
+      } else {
+        println(e.message);
+      }
+      free(e);
+    }
+  }
+  show(transfer(db, ann, bob, 300));
+  show(transfer(db, bob, ann, 1000));
+  show(transfer(db, ann, 99, 1));
+  let all = accounts_from(db, 0)?;
+  defer free(all);
+  for i in 0..vec_len(all) {
+    println(f"{all.data[i].owner} has {all.data[i].cents} cents");
+  }
+  Ok(())
+}
+
+fn run(url: &text(n)) -> result[unit, text] {
+  let db = pg_open_url(url).pg_err_text("connecting")?;
+  defer free(db);
+  let r = work(db);
+  let dropped = db.pg_exec("DROP SCHEMA IF EXISTS tygin_example CASCADE");
+  free(dropped);
+  r.pg_err_text("working")
+}
+
+fn main() {
+  match get_env("DATABASE_URL") {
+    Unset => println("set DATABASE_URL to the URL of a PostgreSQL database"),
+    Set(url) => {
+      match run(url) {
+        Ok(u) => {}
+        Err(e) => {
+          println(e);
+          free(e);
+        }
+      }
+      free(url);
+    }
+  }
+}

@@ -26,7 +26,9 @@ package cgen
 // default SIGPIPE action for stdout. Ours sends with MSG_NOSIGNAL.
 //
 // connect_tls_with adds a CA file, a client certificate, ALPN and a
-// deadline for connect and handshake; listen_tls_with asks for (or
+// deadline for connect and handshake; start_tls does the same on a TCP
+// conn that is there already (protocols that begin in plain text and
+// agree on TLS: PostgreSQL, SMTP); listen_tls_with asks for (or
 // requires) client certificates and picks an ALPN protocol from its own
 // list, kept in the SSL_CTX's ex_data. tls_alpn and tls_peer_verified
 // first complete an accepted conn's handshake.
@@ -231,22 +233,14 @@ static tl_text tl_alpn_bad(const char *alpn) {
 	return tl_text_of(b);
 }
 
-/* The client side of connect_tls, connect_tls_ca and connect_tls_with:
-   0 with *out set, 1 with an errno in *code (of the TCP connect, or
-   ETIMEDOUT once the deadline at has passed, handshake included), 2
-   with the reason of a TLS failure in *why. c is the context (freed
-   here if own); alpn (alpnlen bytes, wire form) is offered if any. SNI
-   names host, and the certificate must be valid for it (for an IP
-   address: name that address). */
-static int tl_tls_dial(const char *host, int64_t port, SSL_CTX *c, int own, const unsigned char *alpn, int alpnlen, int64_t at,
-		tl_file **out, int64_t *code, tl_text *why) {
-	tl_file *f;
-	int e = tl_connect_tcp_until(host, port, at, &f);
-	if (e) {
-		if (own) SSL_CTX_free(c);
-		*code = e;
-		return 1;
-	}
+/* The client's handshake on the TCP conn f, which it closes on failure:
+   0, 1 with ETIMEDOUT in *code once the deadline at has passed, or 2
+   with the reason in *why. c is the context (freed here if own); alpn
+   (alpnlen bytes, wire form) is offered if any. SNI names host, and the
+   certificate must be valid for it (for an IP address: name that
+   address). */
+static int tl_tls_client(tl_file *f, const char *host, SSL_CTX *c, int own, const unsigned char *alpn, int alpnlen, int64_t at,
+		int64_t *code, tl_text *why) {
 	ERR_clear_error();
 	SSL *s = tl_tls_new(c, f->fd);
 	if (own) SSL_CTX_free(c); /* s holds its own reference */
@@ -258,11 +252,18 @@ static int tl_tls_dial(const char *host, int64_t port, SSL_CTX *c, int own, cons
 	}
 	const char *name = *host ? host : "localhost"; /* "" is this host; never skip the check */
 	unsigned char ip[16];
+	int named;
 	if (inet_pton(AF_INET, name, ip) == 1 || inet_pton(AF_INET6, name, ip) == 1) {
-		X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(s), name);
+		named = X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(s), name);
 	} else {
 		SSL_set_tlsext_host_name(s, name);
-		SSL_set1_host(s, name);
+		named = SSL_set1_host(s, name);
+	}
+	if (named != 1) { /* never go on without the check */
+		*why = tl_tls_why(NULL, "cannot check a certificate for the host name %s", name);
+		SSL_free(s);
+		tl_close_file(f);
+		return 2;
 	}
 	for (;;) {
 		ERR_clear_error();
@@ -285,8 +286,22 @@ static int tl_tls_dial(const char *host, int64_t port, SSL_CTX *c, int own, cons
 		}
 	}
 	f->ssl = s;
-	*out = f;
 	return 0;
+}
+/* The client side of connect_tls, connect_tls_ca and connect_tls_with:
+   0 with *out set, 1 with an errno in *code (of the TCP connect, or
+   ETIMEDOUT once the deadline at has passed, handshake included), 2
+   with the reason of a TLS failure in *why. The rest is as for
+   tl_tls_client. */
+static int tl_tls_dial(const char *host, int64_t port, SSL_CTX *c, int own, const unsigned char *alpn, int alpnlen, int64_t at,
+		tl_file **out, int64_t *code, tl_text *why) {
+	int e = tl_connect_tcp_until(host, port, at, out);
+	if (e) {
+		if (own) SSL_CTX_free(c);
+		*code = e;
+		return 1;
+	}
+	return tl_tls_client(*out, host, c, own, alpn, alpnlen, at, code, why);
 }
 /* connect_tls(host, port) (ca NULL) and connect_tls_ca. */
 static int tl_connect_tls(const char *host, int64_t port, const char *ca, tl_file **out, int64_t *code, tl_text *why) {
@@ -294,29 +309,24 @@ static int tl_connect_tls(const char *host, int64_t port, const char *ca, tl_fil
 	if (!c) return 2;
 	return tl_tls_dial(host, port, c, ca != NULL, NULL, 0, INT64_MAX, out, code, why);
 }
-/* connect_tls_with(host, port, ca, cert, key, alpn, ms): ca "" is the
-   system's trust store; cert and key "" send no client certificate
-   (both or neither); alpn is offered when not ""; ms > 0 bounds the
-   connect and the handshake. */
-static int tl_connect_tls_with(const char *host, int64_t port, const char *ca, const char *cert, const char *key, const char *alpn,
-		int64_t ms, tl_file **out, int64_t *code, tl_text *why) {
+/* A client context for the options of connect_tls_with and start_tls,
+   with the ALPN list in *w (the caller frees it) and *alpnlen; NULL
+   with the reason in *why. *own: the caller frees the context. */
+static SSL_CTX *tl_tls_client_opts(const char *ca, const char *cert, const char *key, const char *alpn,
+		int *own, unsigned char **w, int *alpnlen, tl_text *why) {
+	*w = NULL;
 	if (!*cert != !*key) {
 		*why = tl_text_of("a client certificate needs both its file and its key file");
-		return 2;
+		return NULL;
 	}
-	int alpnlen;
-	unsigned char *w = tl_alpn_wire(alpn, &alpnlen);
-	if (alpnlen < 0) {
+	*w = tl_alpn_wire(alpn, alpnlen);
+	if (*alpnlen < 0) {
 		*why = tl_alpn_bad(alpn);
-		return 2;
+		return NULL;
 	}
-	int own = *ca || *cert;
-	SSL_CTX *c = own ? tl_tls_client_ctx(*ca ? ca : NULL, why) : tl_tls_system_ctx(why);
-	if (!c) {
-		free(w);
-		return 2;
-	}
-	if (*cert) {
+	*own = *ca || *cert;
+	SSL_CTX *c = *own ? tl_tls_client_ctx(*ca ? ca : NULL, why) : tl_tls_system_ctx(why);
+	if (c && *cert) {
 		const char *bad = NULL, *arg = NULL;
 		if (SSL_CTX_use_certificate_chain_file(c, cert) != 1) bad = "cannot load the client certificate chain from %s", arg = cert;
 		else if (SSL_CTX_use_PrivateKey_file(c, key, SSL_FILETYPE_PEM) != 1) bad = "cannot load the client's private key from %s", arg = key;
@@ -324,11 +334,40 @@ static int tl_connect_tls_with(const char *host, int64_t port, const char *ca, c
 		if (bad) {
 			*why = tl_tls_why(NULL, bad, arg);
 			SSL_CTX_free(c);
-			free(w);
-			return 2;
+			c = NULL;
 		}
 	}
-	int r = tl_tls_dial(host, port, c, own, w, alpnlen, ms > 0 ? tl_deadline(ms) : INT64_MAX, out, code, why);
+	return c;
+}
+/* connect_tls_with(host, port, ca, cert, key, alpn, ms): ca "" is the
+   system's trust store; cert and key "" send no client certificate
+   (both or neither); alpn is offered when not ""; ms > 0 bounds the
+   connect and the handshake. */
+static int tl_connect_tls_with(const char *host, int64_t port, const char *ca, const char *cert, const char *key, const char *alpn,
+		int64_t ms, tl_file **out, int64_t *code, tl_text *why) {
+	int own, alpnlen, r = 2;
+	unsigned char *w;
+	SSL_CTX *c = tl_tls_client_opts(ca, cert, key, alpn, &own, &w, &alpnlen, why);
+	if (c) r = tl_tls_dial(host, port, c, own, w, alpnlen, ms > 0 ? tl_deadline(ms) : INT64_MAX, out, code, why);
+	free(w);
+	return r;
+}
+/* start_tls(c, host, ca, cert, key, alpn, ms): the handshake on the conn
+   f, which becomes *out or is closed. What f has written goes out
+   first. Bytes that were read ahead are refused: they came in plain
+   text, and whoever put them there would pass for the server. */
+static int tl_start_tls(tl_file *f, const char *host, const char *ca, const char *cert, const char *key, const char *alpn,
+		int64_t ms, tl_file **out, int64_t *code, tl_text *why) {
+	int own, alpnlen, r = 2;
+	unsigned char *w = NULL;
+	SSL_CTX *c = NULL;
+	*out = f;
+	if (f->ssl) *why = tl_text_of("the connection has TLS already");
+	else if (f->start < f->end) *why = tl_text_of("bytes in plain text arrived before the TLS handshake");
+	else if (!tl_flush(f)) *why = tl_text_of("the connection was closed before the TLS handshake");
+	else c = tl_tls_client_opts(ca, cert, key, alpn, &own, &w, &alpnlen, why);
+	if (c) r = tl_tls_client(f, host, c, own, w, alpnlen, ms > 0 ? tl_deadline(ms) : INT64_MAX, code, why);
+	else tl_close_file(f);
 	free(w);
 	return r;
 }

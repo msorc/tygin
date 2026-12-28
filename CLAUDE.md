@@ -64,6 +64,10 @@ debugging the solver bridge), `TYGIN_STD`, `TYGIN_PKG`, `TYGIN_PKG_GIT`,
 `TYGIN_WORKERS`, `TYGIN_STACK`, `TYGIN_TASK_STACK`, `TYGIN_SMT_ONESHOT`,
 `CC` (all in docs/reference.md).
 
+`TYGIN_TEST_POSTGRES=URL` lets `tests/test/postgres_server.tgn` run against that
+database, a scratch one (`postgres://user:password@127.0.0.1:5432/test?sslmode=disable`);
+without it, as in CI, the file passes and does nothing. Set it after changes to `std/postgres`.
+
 ## Definition of done
 
 Every change keeps `tests/run.sh` at 0 failures. A new language feature

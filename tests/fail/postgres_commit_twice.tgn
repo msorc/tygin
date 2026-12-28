@@ -1,0 +1,13 @@
+// expect: precondition of 'pg_commit' may not hold
+import "std/postgres"
+
+// A commit that failed is over too: the server has rolled it back.
+fn f(db: &pg_db(d)) -> result[unit, pg_error] {
+  let tx = db.pg_begin()?;
+  defer pg_rollback(tx, db);
+  match tx.pg_commit(db) {
+    Ok(u) => {}
+    Err(e) => free(e),
+  }
+  tx.pg_commit(db)
+}

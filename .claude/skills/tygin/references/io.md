@@ -156,7 +156,8 @@ fn main() {
   server's preference order). After the handshake: `match tls_alpn(c) {
   NoProtocol => .., Protocol(name) => { ..; free(name); } }` and
   `tls_peer_verified(c)` (bool). A client the server refuses sees
-  `Connected(c)` and then `Eof` (TLS 1.3).
+  `Connected(c)` and then `Eof` (TLS 1.3). `start_tls(c, host, ca, cert, key,
+  alpn, ms)` turns a plain conn into a TLS one (STARTTLS) and uses `c` up.
 - Unix domain sockets: `connect_unix(path)` / `listen_unix(path)` give
   the same `connected`/`listened` enums and `conn`/`listener`;
   `listen_unix` replaces a stale socket file, `close_listener` leaves

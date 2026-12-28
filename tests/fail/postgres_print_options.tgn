@@ -1,0 +1,7 @@
+// expect: println cannot be used on pg_options
+import "std/postgres"
+
+// The password is in the options: they cannot be printed.
+fn f(o: &pg_options) {
+  println(o);
+}

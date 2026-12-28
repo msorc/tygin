@@ -1,0 +1,189 @@
+// The client's side of SCRAM-SHA-256 (RFC 5802 and 7677): showing a server
+// that one knows a password without sending it, and learning that the server
+// knows it too. PostgreSQL logs in with it (std/postgres), and so do mail and
+// message servers.
+//
+//   let s = scram_new(user);
+//   let first = scram_first(s);                    // send it
+//   let last = scram_answer(s, password, reply)?;  // send it
+//   scram_verify(s, reply)?;                       // only now it is the server
+//
+// These are texts in and texts out: how they travel is up to the protocol.
+//
+// The number of rounds comes from the server. One below 4096, which would
+// make the password cheap to guess from the answer, is an error, and so is
+// one over a million, which would only keep this side busy. Channel binding
+// (SCRAM-SHA-256-PLUS) is not there: without it, the TLS certificate has to
+// be checked. The password is taken as the bytes that it is, without the
+// Unicode normalization of RFC 4013, which leaves ASCII as it is.
+import "std/base64"
+import "std/sha256"
+import "std/text"
+import "std/vec"
+
+pub const SCRAM_MIN_ROUNDS = 4096
+pub const SCRAM_MAX_ROUNDS = 1_000_000
+
+// Why a login stops. None of them holds the password or what is made of it.
+pub enum scram_error {
+  ScramBadMessage,          // not what the RFC says a server sends
+  ScramBadNonce,            // the answer to another login
+  ScramRounds(asked: int),  // too few rounds, or too many
+  ScramRefused(why: text),  // the server's own word for it: "invalid-proof"
+  ScramWrongServer,         // the server does not know the password
+}
+
+// scram_error_text says what went wrong, and uses the error up.
+pub fn scram_error_text(e: scram_error) -> text =
+  match e {
+    ScramBadMessage => text_of("the server's SCRAM message is malformed"),
+    ScramBadNonce => text_of("the server's SCRAM nonce does not go on from ours"),
+    ScramRounds(n) => f"the server asks for {n} SCRAM rounds: only {SCRAM_MIN_ROUNDS} to {SCRAM_MAX_ROUNDS} are accepted",
+    ScramRefused(why) => {
+      let t = f"the server refused the login: {why}";
+      free(why);
+      t
+    }
+    ScramWrongServer => text_of("the server could not show that it knows the password: it is not the one that it seems to be"),
+  }
+
+// One login. It is for one: the nonce must not be used twice.
+pub type scram_client {
+  bare: text,               // the first message, without its header
+  nonce: text,              // ours
+  signature: arr(text, 1),  // what the server has to show; empty before the answer
+}
+
+impl scram_client {
+  // scram_new starts a login. The user may be empty where the protocol has
+  // named it already, as PostgreSQL's does.
+  pub fn scram_new(user: &text(n)) -> scram_client {
+    let raw = random_bytes(18);
+    let nonce = base64_encode(raw);
+    free(raw);
+    scram_with_nonce(user, nonce)
+  }
+
+  // scram_with_nonce is for tests: a nonce that is not new gives the login
+  // away to whoever saw the last one.
+  pub fn scram_with_nonce(user: &text(n), nonce: text) -> scram_client {
+    let name = escaped(user);
+    let bare = f"n={name},r={nonce}";
+    free(name);
+    scram_client { bare: bare, nonce: nonce, signature: arr_push(arr_empty[T = text](1), text_of("")) }
+  }
+}
+
+// ',' and '=' have a meaning in the messages.
+fn escaped(user: &text(n)) -> text {
+  var r = text_of("");
+  for i in 0..n {
+    if user[i] == 44 {
+      r = append_text(r, "=2C");
+    } else if user[i] == 61 {
+      r = append_text(r, "=3D");
+    } else {
+      r = append_byte(r, user[i]);
+    }
+  }
+  r
+}
+
+// scram_first is the first message.
+pub fn scram_first(s: &scram_client) -> text = concat("n,,", s.bare)
+
+// scram_answer is the answer to the server's first message.
+pub fn scram_answer(s: &scram_client, password: &text(n), server_first: &text(m)) -> result[text, scram_error] {
+  // r=nonce,s=salt,i=rounds, and extensions, which may be ignored after them.
+  let parts = text_split(server_first, ",");
+  defer free(parts);
+  if vec_len(parts) < 3 || !text_starts_with(parts.data[0], "r=") || !text_starts_with(parts.data[1], "s=") || !text_starts_with(parts.data[2], "i=") {
+    Err(ScramBadMessage)?;
+  }
+  let nonce = after_name(parts.data[0]);
+  defer free(nonce);
+  if !text_starts_with(nonce, s.nonce) || len(nonce) <= len(s.nonce) {
+    Err(ScramBadNonce)?;
+  }
+  let digits = after_name(parts.data[2]);
+  defer free(digits);
+  let rounds = match parse_int(digits) {
+    IsInt(k) => k,
+    NotInt => Err(ScramBadMessage)?,
+  };
+  if rounds < SCRAM_MIN_ROUNDS || rounds > SCRAM_MAX_ROUNDS {
+    Err(ScramRounds(rounds))?;
+  }
+  let coded = after_name(parts.data[1]);
+  defer free(coded);
+  let salt = match base64_decode(coded) {
+    Ok(t) => t,
+    Err(e) => Err(ScramBadMessage)?,
+  };
+  defer free(salt);
+
+  let salted = sha256_pbkdf2(password, salt, rounds);
+  defer free(salted);
+  let client_key = sha256_hmac(salted, "Client Key");
+  defer free(client_key);
+  let stored_key = sha256(client_key);
+  defer free(stored_key);
+  let server_key = sha256_hmac(salted, "Server Key");
+  defer free(server_key);
+  // biws is "n,,": no channel binding.
+  let last = f"c=biws,r={nonce}";
+  let all = f"{s.bare},{server_first},{last}";
+  defer free(all);
+  let mask = sha256_hmac(stored_key, all);
+  defer free(mask);
+  let proof = xored(client_key, mask);
+  defer free(proof);
+  free(replace(s.signature, 0, sha256_hmac(server_key, all)));
+  let shown = base64_encode(proof);
+  let r = f"{last},p={shown}";
+  free(last);
+  free(shown);
+  Ok(r)
+}
+
+fn after_name(t: &text(n)) -> text =
+  if len(t) >= 2 { slice(t, 2, len(t)) } else { text_of("") }
+
+lemma xor_byte(x: int, y: int)
+  requires 0 <= x && x <= 255 && 0 <= y && y <= 255
+  ensures 0 <= x ^ y && x ^ y <= 255
+{
+}
+
+fn xored(a: &text(n), b: &text(n)) -> text(n) {
+  var r = text_of("");
+  for i in 0..n invariant len(r) == i {
+    xor_byte(a[i], b[i]);
+    r = append_byte(r, a[i] ^ b[i]);
+  }
+  r
+}
+
+// scram_verify looks at the server's last message: it is Ok only if the
+// server knows the password (or what was made of it). Before that nothing
+// that it says should be believed.
+pub fn scram_verify(s: &scram_client, server_final: &text(n)) -> result[unit, scram_error] {
+  if text_starts_with(server_final, "e=") {
+    Err(ScramRefused(after_name(server_final)))?;
+  }
+  if !text_starts_with(server_final, "v=") || len(s.signature[0]) != SHA256_SIZE {
+    Err(ScramBadMessage)?;
+  }
+  // Extensions may follow.
+  let all = after_name(server_final);
+  defer free(all);
+  let comma = text_find(all, ",");
+  match base64_decode(all[0..if comma >= 0 { comma } else { len(all) }]) {
+    Err(e) => Err(ScramBadMessage),
+    Ok(shown) => {
+      let same = sha256_equal(shown, s.signature[0]);
+      free(shown);
+      if same { Ok(()) } else { Err(ScramWrongServer) }
+    }
+  }
+}

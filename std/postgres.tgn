@@ -1,0 +1,1833 @@
+// PostgreSQL databases (version 10 or later), over the network.
+//
+//   let db = pg_open_url(url)?;                       // postgres://user:password@host/name
+//   defer free(db);                                   // closes it
+//   db.pg_exec("CREATE TABLE IF NOT EXISTS users (id bigserial PRIMARY KEY, name text)")?;
+//
+//   let add = db.pg_prepare("INSERT INTO users (name) VALUES ($1)")?;
+//   defer free(add);
+//   add.pg_bind_text(1, name);
+//   add.pg_run(db)?;
+//
+//   let q = db.pg_query("SELECT id, name FROM users WHERE id > $1", 2)?;
+//   defer free(q);                                    // 2: the columns
+//   q.pg_bind_int(1, 10);
+//   while q.pg_step(db)? {
+//     let id = q.pg_int(0)?;
+//     let name = q.pg_text(1)?;
+//     ...
+//     free(name);
+//   }
+//
+// It is used as std/sqlite is, with pg_ in place of sql_. SQL is a str, which
+// only a literal of the program can be, so a value from outside cannot become
+// part of it: values are bound to $1, $2, ... and travel apart from the SQL.
+//
+// What the compiler checks: a connection, a statement and a transaction are
+// each freed exactly once; a statement is run with the connection it was
+// prepared on; and a column that is read is one of the number that pg_query
+// was told, which it compares with the statement's. All that the server sends
+// is input like any other: what makes no sense is an error value.
+//
+// Where it differs from SQLite, because a server is at the other end:
+//
+// - The connection uses TLS and checks the server's certificate and name,
+//   unless the options say tls = false (sslmode=disable). The password is
+//   shown by SCRAM-SHA-256 and never sent; a server that asks for it in plain
+//   text, or as MD5, is refused.
+// - Every call has a time limit (connect_ms, query_ms). After one that ran
+//   out, or when the connection was lost, nobody knows what the server sends
+//   next, so the connection is broken: every later call is an error
+//   (pg_is_lost), and a new one has to be opened.
+// - The first pg_step fetches the whole result, up to max_result bytes. So the
+//   connection is free for other statements while the rows are read.
+// - pg_prepare asks the server only once per connection for each SQL text;
+//   after that a query is one round trip. free(st) keeps the server's part.
+// - free(tx) cannot talk to the server: the ROLLBACK goes out before the next
+//   statement, and until then the locks stay. pg_rollback(tx, db) does it now.
+//
+// One task at a time uses a connection. Open one per task, or give one to a
+// task that owns it and send it the work over a channel.
+link "c/postgres.c"
+
+import "std/bytes"
+import "std/scram"
+import "std/text"
+import "std/url"
+import "std/vec"
+
+// ---- C ----
+//
+// free(tx) runs C (std/c/postgres.c), which leaves a mark that the connection
+// looks at. The rest is Tygin.
+
+extern type pg_mark drop "tgpg_mark_free"
+extern type pg_tx_mark drop "tgpg_tx_free"
+
+extern fn c_mark_new() -> pg_mark = "tgpg_mark_new"
+extern fn c_take_lost(m: &pg_mark) -> bool = "tgpg_take_lost"
+extern fn c_tx_new(m: &pg_mark) -> pg_tx_mark = "tgpg_tx_new"
+extern fn c_tx_done(t: &pg_tx_mark) = "tgpg_tx_done"
+
+// ---- Errors ----
+
+// code is the SQLSTATE, five characters that PostgreSQL documents and that
+// stay the same in every version and language: "23505" is a duplicate. The
+// errors that this library finds itself have the codes below. message says
+// what happened. detail says more, often with the values of the row, so it is
+// not part of pg_error_text and does not belong in a log; constraint is the
+// name of the one that failed. Both are often empty.
+pub type pg_error {
+  pub code: text,
+  pub message: text,
+  pub detail: text,
+  pub constraint: text,
+}
+
+pub const PG_CANNOT_CONNECT = "08001"  // no server there, or none that can be trusted
+pub const PG_NOT_OPEN = "08003"        // the connection is broken since an earlier error
+pub const PG_LOST = "08006"            // the connection was closed or failed in the middle
+pub const PG_UNKNOWN = "08007"         // it was lost during COMMIT: done or not, nobody knows
+pub const PG_PROTOCOL = "08P01"        // the server sent what makes no sense, or what is not supported
+pub const PG_AUTH = "28000"            // the server cannot be logged into
+pub const PG_IN_TX = "25001"           // a transaction was begun inside another
+pub const PG_ABORTED = "25P02"         // a statement of the transaction failed: it can only roll back
+pub const PG_TIMEOUT = "HYT00"         // connect_ms or query_ms passed
+pub const PG_TYPE = "TG001"            // the column or parameter has another type
+pub const PG_UNBOUND = "TG002"         // a parameter has no value
+pub const PG_NO_ROW = "TG003"          // a column was read while there was no row
+pub const PG_COLUMNS = "TG004"         // the statement has another number of columns
+pub const PG_RANGE = "TG005"           // there is no such parameter
+pub const PG_TOO_BIG = "TG006"         // the result has more than max_result bytes
+pub const PG_OPTIONS = "TG007"         // a connection URL or option that cannot be used
+
+impl pg_error {
+  fn error_new(code: str, message: text) -> pg_error =
+    error_of(text_of(code), message, text_of(""), text_of(""))
+
+  fn error_of(code: text, message: text, detail: text, constraint: text) -> pg_error =
+    pg_error { code: code, message: message, detail: detail, constraint: constraint }
+
+  // pg_error_text is the error as a text, which it becomes: "duplicate key
+  // value violates unique constraint "users_email_key" (SQLSTATE 23505)".
+  pub fn pg_error_text(e: pg_error) -> text {
+    let pg_error { code, message, detail, constraint } = e;
+    let t = f"{message} (SQLSTATE {code})";
+    free(code);
+    free(message);
+    free(detail);
+    free(constraint);
+    t
+  }
+
+  // The same error with another code.
+  fn recoded(e: pg_error, by: str) -> pg_error {
+    let pg_error { code, message, detail, constraint } = e;
+    free(code);
+    error_of(text_of(by), message, detail, constraint)
+  }
+}
+
+// pg_is_duplicate: is there a row with this key or UNIQUE value already?
+pub fn pg_is_duplicate(e: &pg_error) -> bool = text_eq(e.code, "23505")
+
+// pg_is_constraint: did the database refuse the values? Any constraint.
+pub fn pg_is_constraint(e: &pg_error) -> bool = text_starts_with(e.code, "23")
+
+// pg_is_serialization: did the transaction lose against another one (or was
+// it in a deadlock)? It did nothing: run all of it again.
+pub fn pg_is_serialization(e: &pg_error) -> bool =
+  text_eq(e.code, "40001") || text_eq(e.code, "40P01")
+
+// pg_is_busy: was another connection's lock in the way (lock_timeout, or
+// NOWAIT)? Trying again can help.
+pub fn pg_is_busy(e: &pg_error) -> bool = text_eq(e.code, "55P03")
+
+// pg_is_timeout: did it take too long? With the code PG_TIMEOUT the limit was
+// connect_ms or query_ms, and the connection is broken; with 57014 it was the
+// server's statement_timeout, and it is not.
+pub fn pg_is_timeout(e: &pg_error) -> bool =
+  text_eq(e.code, PG_TIMEOUT) || text_eq(e.code, "57014")
+
+// pg_is_lost: is the connection of no more use, or was there none? Open
+// another. What the call was to do may have been done or not.
+pub fn pg_is_lost(e: &pg_error) -> bool =
+  text_starts_with(e.code, "08") || text_starts_with(e.code, "57P")
+    || text_eq(e.code, PG_TIMEOUT)
+
+// pg_err_text turns the error of r into a text, with "what: " before it, as
+// sql_err_text does: db.pg_exec("...").pg_err_text("making the tables")?
+pub fn pg_err_text[T: type](r: result[T, pg_error], what: str) -> result[T, text] =
+  match r {
+    Ok(v) => Ok(v),
+    Err(e) => {
+      let m = pg_error_text(e);
+      let t = f"{what}: {m}";
+      free(m);
+      Err(t)
+    }
+  }
+
+// ---- Options ----
+
+// A password. The function is never called: with a field that has no text, a
+// record cannot be printed, and nor can one that holds it.
+type pg_password {
+  bytes: text,
+  unprintable: fn(),
+}
+
+fn nothing() {
+}
+
+impl pg_password {
+  fn password_new(t: text) -> pg_password =
+    pg_password { bytes: t, unprintable: nothing }
+}
+
+// Where the server is and how to talk to it. The password is not pub, and
+// printing a pg_options is an error of the compiler.
+//
+//   tls         TLS, with the server's certificate checked (true). false sends
+//               everything in plain text: only on a machine's own network.
+//   connect_ms  for all of connecting, logging in included (10 s)
+//   query_ms    for each call that runs a statement (30 s)
+//   max_result  the bytes of one result (64 MiB)
+//   prepared    keep the statements at the server (true). false is for a
+//               pooler that gives each transaction another connection, such as
+//               PgBouncer before 1.21 in transaction mode.
+pub type pg_options
+  requires 1 <= port && port <= 65535 && connect_ms >= 1 && query_ms >= 1 && max_result >= 1
+{
+  pub host: text,
+  pub port: int,
+  pub user: text,
+  pub database: text,
+  pub tls: bool,
+  pub connect_ms: int,
+  pub query_ms: int,
+  pub max_result: int,
+  pub prepared: bool,
+  password: pg_password,
+  ca: arr(text, 1),
+  cert: arr(text, 1),
+  key: arr(text, 1),
+  app: arr(text, 1),
+}
+
+// An array of one element: what a function that borrows a record can replace.
+fn slot[T: type](x: T) -> arr(T, 1) = arr_push(arr_empty[T = T](1), x)
+
+impl pg_options {
+  // pg_options_new: port 5432, TLS with the system's certificates. Change a
+  // field of the result: o.query_ms = 2000;
+  pub fn pg_options_new(host: &text(n), user: &text(m), password: &text(k), database: &text(l)) -> pg_options =
+    pg_options { host: text_copy(host), port: 5432, user: text_copy(user), database: text_copy(database), tls: true, connect_ms: 10_000, query_ms: 30_000, max_result: 67_108_864, prepared: true, password: password_new(text_copy(password)), ca: slot(text_of("")), cert: slot(text_of("")), key: slot(text_of("")), app: slot(text_of("tygin")) }
+}
+
+// pg_set_ca trusts the certificates in this PEM file instead of the system's:
+// for a server with a certificate of its own, or of a cloud provider.
+pub fn pg_set_ca(o: &pg_options, path: &text(n)) {
+  free(replace(o.ca, 0, text_copy(path)));
+}
+
+// pg_set_cert shows the server a client certificate (PEM files).
+pub fn pg_set_cert(o: &pg_options, cert: &text(n), key: &text(m)) {
+  free(replace(o.cert, 0, text_copy(cert)));
+  free(replace(o.key, 0, text_copy(key)));
+}
+
+// pg_set_app names the program in pg_stat_activity and the server's log.
+pub fn pg_set_app(o: &pg_options, name: &text(n)) {
+  free(replace(o.app, 0, text_copy(name)));
+}
+
+// pg_options_url reads postgres://user:password@host:port/database, as
+// DATABASE_URL usually has it, with these parameters after a '?': sslmode
+// (verify-full or disable), sslrootcert, sslcert, sslkey, application_name
+// and connect_timeout (in seconds). Special characters are written as %XX.
+// An error never repeats the URL, as the password is in it.
+pub fn pg_options_url(t: &text(n)) -> result[pg_options, pg_error] {
+  let u = match url_parse(t) {
+    Ok(u) => u,
+    Err(e) => Err(bad_option(text_of("the connection URL is malformed (is a special character of the password not written as %XX?)")))?,
+  };
+  defer free(u);
+  if !text_eq(u.scheme, "postgres") && !text_eq(u.scheme, "postgresql") {
+    Err(bad_option(text_of("the connection URL does not begin with postgres://")))?;
+  }
+  if len(u.host) == 0 {
+    Err(bad_option(text_of("the connection URL names no host")))?;
+  }
+  let (user, password) = match u.user {
+    None => (text_of(""), text_of("")),
+    Some(both) => {
+      let colon = text_find(both, ":");
+      if colon >= 0 && colon < len(both) {
+        (slice(both, 0, colon), slice(both, colon + 1, len(both)))
+      } else {
+        (text_copy(both), text_of(""))
+      }
+    }
+  };
+  defer free(user);
+  defer free(password);
+  let name = decoded(user)?;
+  defer free(name);
+  let secret = decoded(password)?;
+  defer free(secret);
+  if len(name) == 0 {
+    Err(bad_option(text_of("the connection URL names no user")))?;
+  }
+  let path = if len(u.path) > 1 {
+    slice(u.path, 1, len(u.path))
+  } else {
+    text_copy(user)
+  };
+  defer free(path);
+  let database = decoded(path)?;
+  defer free(database);
+  // An IPv6 address has brackets in a URL only.
+  let host = if len(u.host) > 2 && u.host[0] == 91 {
+    slice(u.host, 1, len(u.host) - 1)
+  } else {
+    decoded(u.host)?
+  };
+  defer free(host);
+  let o = pg_options_new(host, name, secret, database);
+  errdefer free(o);
+  let port = u.port;
+  if port == 0 {
+    Err(bad_option(text_of("the connection URL has the port 0")))?;
+  }
+  if port > 0 && port <= 65535 {
+    o.port = port;
+  }
+  match u.query {
+    None => {}
+    Some(q) => {
+      let ps = match url_query_parse(q) {
+        Ok(ps) => ps,
+        Err(e) => Err(bad_option(text_of("the parameters of the connection URL are malformed")))?,
+      };
+      defer free(ps);
+      for i in 0..vec_len(ps) {
+        set_option(o, ps.data[i].name, ps.data[i].value)?;
+      }
+    }
+  }
+  Ok(o)
+}
+
+fn bad_option(message: text) -> pg_error = error_new(PG_OPTIONS, message)
+
+fn decoded(t: &text(n)) -> result[text, pg_error] =
+  match url_decode(t) {
+    Ok(r) => Ok(r),
+    Err(e) => Err(bad_option(text_of("the connection URL has a malformed %XX"))),
+  }
+
+fn set_option(o: &pg_options, name: &text(n), value: &text(m)) -> result[unit, pg_error] {
+  if text_eq(name, "sslmode") {
+    if text_eq(value, "verify-full") {
+      o.tls = true;
+    } else if text_eq(value, "disable") {
+      o.tls = false;
+    } else {
+      Err(bad_option(text_of("only sslmode=verify-full and sslmode=disable are supported: the others do not check who the server is (sslrootcert names the file with its CA)")))?;
+    }
+  } else if text_eq(name, "sslrootcert") {
+    pg_set_ca(o, value);
+  } else if text_eq(name, "sslcert") {
+    free(replace(o.cert, 0, text_copy(value)));
+  } else if text_eq(name, "sslkey") {
+    free(replace(o.key, 0, text_copy(value)));
+  } else if text_eq(name, "application_name") {
+    pg_set_app(o, value);
+  } else if text_eq(name, "connect_timeout") {
+    match parse_int(value) {
+      IsInt(s) => if 1 <= s && s <= 1_000_000 {
+        o.connect_ms = s * 1000;
+      } else {
+        Err(bad_option(text_of("connect_timeout is not between 1 and 1000000 seconds")))?;
+      },
+      NotInt => Err(bad_option(text_of("connect_timeout is not a number of seconds")))?,
+    }
+  } else {
+    Err(bad_option(f"the parameter '{name}' of the connection URL is not known"))?;
+  }
+  Ok(())
+}
+
+// ---- Connections ----
+
+// The protocol's names for its messages, which are letters.
+const M_PARSED = 49    // '1'
+const M_BOUND = 50     // '2'
+const M_NOTIFY = 65    // 'A'
+const M_DONE = 67      // 'C'
+const M_ROW = 68       // 'D'
+const M_ERROR = 69     // 'E'
+const M_EMPTY = 73     // 'I'
+const M_KEY = 75       // 'K'
+const M_NOTICE = 78    // 'N'
+const M_AUTH = 82      // 'R'
+const M_SETTING = 83   // 'S'
+const M_COLUMNS = 84   // 'T'
+const M_READY = 90     // 'Z'
+const M_NO_DATA = 110  // 'n'
+const M_PARAMS = 116   // 't'
+const M_VERSION = 118  // 'v'
+
+// What the connection does between two calls, as the server tells it: 'I' is
+// idle, 'T' in a transaction, 'E' in one that failed.
+const IDLE = 73
+const IN_TX = 84
+const FAILED_TX = 69
+
+const LARGEST = 16_777_216        // a message that is no row
+const MAX_BUF = 0x1000_0000_0000  // no buffer gets there
+const MAX_SEND = 1_073_741_000    // the server takes no larger message
+const MAX_PLANS = 500             // statements that are kept at the server
+
+// A connection; id is a number that ties its statements to it. free(db)
+// closes it.
+pub type pg_db(id)
+  requires 0 <= from && from <= to && to <= next && next <= MAX_BUF && 0 <= named && named <= MAX_BUF
+{
+  id: int(id),
+  c: conn,
+  buf: arr(text, 1),  // what was read; the last message is buf[0][from..to]
+  from: int,
+  to: int,
+  next: int,  // where the next one begins
+  status: int,
+  broken: bool,
+  in_tx: bool,  // a pg_tx is open, or was lost
+  mark: pg_mark,
+  plans: arr(option[pg_plan], MAX_PLANS),
+  named: int,  // the statements that got a name so far
+  query_ms: int,
+  max_result: int,
+  prepared: bool,
+}
+
+// A statement that the server has: s<name>, or none if name is 0.
+type pg_plan {
+  sql: str,
+  name: int,
+  params: vec[int],  // the types (OIDs) of the parameters
+  types: vec[int],   // and of the columns
+}
+
+impl pg_db {
+  fn db_new(c: conn, o: &pg_options) -> pg_db {
+    let raw = random_bytes(8);
+    let id = text_i64be(raw, 0);
+    free(raw);
+    var plans = arr_empty[T = option[pg_plan]](MAX_PLANS);
+    for i in 0..MAX_PLANS invariant len(plans) == i {
+      plans = arr_push(plans, None);
+    }
+    pg_db { id: id, c: c, buf: slot(text_of("")), from: 0, to: 0, next: 0, status: IDLE, broken: false, in_tx: false, mark: c_mark_new(), plans: plans, named: 0, query_ms: o.query_ms, max_result: o.max_result, prepared: o.prepared }
+  }
+}
+
+impl pg_plan {
+  fn plan_new(sql: str, name: int, params: vec[int], types: vec[int]) -> pg_plan =
+    pg_plan { sql: sql, name: name, params: params, types: types }
+}
+
+// The time of now_ms() in ms from now.
+fn deadline(ms: int) -> int {
+  let now = now_ms();
+  if 0 <= now && now < MAX_BUF && 0 <= ms && ms < MAX_BUF {
+    now + ms
+  } else {
+    MAX_BUF
+  }
+}
+
+fn left_ms(until: int) -> (r: int)
+  ensures 0 <= r
+{
+  let now = now_ms();
+  if 0 <= now && now < until { until - now } else { 0 }
+}
+
+// Nothing more can be said on db: from here on it is of no use.
+fn fail(db: &pg_db, code: str, message: text) -> pg_error {
+  db.broken = true;
+  error_new(code, message)
+}
+
+fn malformed(db: &pg_db) -> pg_error =
+  fail(db, PG_PROTOCOL, text_of("the server sent a malformed message"))
+
+// pg_is_broken: did an error make the connection useless (pg_is_lost)? Every
+// call on it is an error then. For who keeps connections for later.
+pub fn pg_is_broken(db: &pg_db) -> bool = db.broken
+
+// ---- Sending ----
+
+fn put16(b: text, x: int) -> text =
+  append_byte(append_byte(b, wrap_u8(x >> 8)), wrap_u8(x))
+
+fn put32(b: text, x: int) -> text = put16(put16(b, x >> 16), x)
+
+// A text that ends with a zero, which it has none of (has_zero).
+fn put_name(b: text, t: &text(n)) -> text = append_byte(append_text(b, t), 0)
+
+fn has_zero(t: &text(n)) -> bool {
+  var r = false;
+  for i in 0..n {
+    if t[i] == 0 {
+      r = true;
+    }
+  }
+  r
+}
+
+// Adds a message to what is sent; uses body up.
+fn put_message(b: text, kind: u8, body: text) -> text {
+  let n = len(body);
+  let r = append_text(put32(append_byte(b, kind), if n < MAX_BUF {
+    n + 4
+  } else {
+    4
+  }), body);
+  free(body);
+  r
+}
+
+fn send_all(db: &pg_db, b: text, until: int) -> result[unit, pg_error] {
+  let sent = write_text_within(db.c, b, left_ms(until));
+  free(b);
+  if sent {
+    Ok(())
+  } else if left_ms(until) == 0 {
+    Err(late(db))
+  } else {
+    Err(closed_early(db))
+  }
+}
+
+fn late(db: &pg_db) -> pg_error =
+  fail(db, PG_TIMEOUT, text_of("the server did not answer in time"))
+
+fn closed_early(db: &pg_db) -> pg_error =
+  fail(db, PG_LOST, text_of("the connection to the server was closed"))
+
+// ---- Receiving ----
+
+// Reads until buf has k bytes from next on.
+fn need(db: &pg_db, k: int, until: int) -> (r: result[unit, pg_error])
+  requires 0 <= k && k <= MAX_BUF
+  ensures r == Ok ==> len(db.buf[0]) - db.next >= k
+{
+  while len(db.buf[0]) - db.next < k {
+    let left = left_ms(until);
+    if left == 0 {
+      Err(late(db))?;
+    }
+    match read_text_within(db.c, 65536, left) {
+      TimedOut => Err(late(db))?,
+      TimedClosed => Err(closed_early(db))?,
+      TimedData(t) => {
+        let old = replace(db.buf, 0, text_of(""));
+        let at = db.next;
+        db.from = 0;
+        db.to = 0;
+        db.next = 0;
+        if at >= len(old) {
+          free(old);
+          free(replace(db.buf, 0, t));
+        } else if at == 0 {
+          free(replace(db.buf, 0, append_text(old, t)));
+          free(t);
+        } else {
+          free(replace(db.buf, 0, append_text(slice(old, at, len(old)), t)));
+          free(old);
+          free(t);
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+// Reads k bytes from next on and drops them.
+fn skip(db: &pg_db, k: int, until: int) -> result[unit, pg_error]
+  requires 0 <= k && k <= MAX_BUF
+{
+  var left = k;
+  while left > 0 invariant left <= k {
+    need(db, 1, until)?;
+    let have = len(db.buf[0]) - db.next;
+    if have >= left {
+      let at = db.next + left;
+      if at > MAX_BUF {
+        Err(malformed(db))?;
+      }
+      db.next = at;
+      left = 0;
+    } else {
+      left = if have > 0 { left - have } else { left };
+      free(replace(db.buf, 0, text_of("")));
+      db.from = 0;
+      db.to = 0;
+      db.next = 0;
+    }
+  }
+  Ok(())
+}
+
+// Reads the next message and gives its type; -1 for a row of more than
+// 'largest' bytes, which is dropped. Any other message that large is an error.
+fn receive(db: &pg_db, largest: int, until: int) -> result[int, pg_error] {
+  need(db, 5, until)?;
+  let (kind, p) = next_u8(db.buf[0], db.next);
+  let (size, q) = next_u32be(db.buf[0], p);
+  if q < 0 || size < 4 {
+    Err(malformed(db))?;
+  }
+  if size - 4 > largest {
+    if kind == M_ROW {
+      skip(db, size + 1, until)?;
+      Ok(-1)
+    } else {
+      Err(fail(db, PG_PROTOCOL, text_of("the server sent a message that is too large")))
+    }
+  } else {
+    need(db, size + 1, until)?;
+    let at = db.next;
+    if at + 1 + size > MAX_BUF {
+      Err(malformed(db))?;
+    }
+    db.next = at + 1 + size;
+    db.to = at + 1 + size;
+    db.from = at + 5;
+    Ok(kind)
+  }
+}
+
+// A copy of the last message, without its type and size.
+fn body(db: &pg_db) -> text =
+  if db.to <= len(db.buf[0]) {
+    slice(db.buf[0], db.from, db.to)
+  } else {
+    text_of("")
+  }
+
+// ---- What the server says ----
+
+// What came until the server was ready again.
+type pg_answer {
+  rows: arr(text, 1),  // each as in the message: its size, in 4 bytes that it counts, and the row
+  over: bool,          // there were more than max_result bytes
+  error: arr(option[pg_error], 1),
+  changed: int,
+  params: arr(option[vec[int]], 1),
+  types: arr(option[vec[int]], 1),
+}
+
+impl pg_answer {
+  fn answer_new() -> pg_answer {
+    let none: option[pg_error] = None;
+    let ps: option[vec[int]] = None;
+    let ts: option[vec[int]] = None;
+    pg_answer { rows: slot(text_of("")), over: false, error: slot(none), changed: 0, params: slot(ps), types: slot(ts) }
+  }
+
+  fn answer_rows(a: pg_answer) -> text {
+    let pg_answer { rows, error, params, types } = a;
+    let t = replace(rows, 0, text_of(""));
+    free(rows);
+    free(error);
+    free(params);
+    free(types);
+    t
+  }
+
+  fn answer_types(a: pg_answer) -> (vec[int], vec[int]) {
+    let pg_answer { rows, error, params, types } = a;
+    let ps = or_none(replace(params, 0, None));
+    let ts = or_none(replace(types, 0, None));
+    free(rows);
+    free(error);
+    free(params);
+    free(types);
+    (ps, ts)
+  }
+}
+
+fn or_none(o: option[vec[int]]) -> vec[int] =
+  match o {
+    Some(v) => v,
+    None => vec_new(0),
+  }
+
+// The text in t from p on, up to a zero, and the position after that; -1 if
+// there is none.
+fn next_name(t: &text(n), p: int) -> (r: text, q: int)
+  requires -1 <= p && p <= n
+  ensures -1 <= q && q <= n
+  ensures q == -1 || q > p
+{
+  if p < 0 {
+    (text_of(""), -1)
+  } else {
+    var e = p;
+    while e < len(t) && t[e] != 0 invariant p <= e && e <= n decreases n - e {
+      e = e + 1;
+    }
+    if e < len(t) {
+      (slice(t, p, e), e + 1)
+    } else {
+      (text_of(""), -1)
+    }
+  }
+}
+
+// An ErrorResponse: fields of a letter and a text. fatal: the server closes
+// the connection after it.
+fn server_error(t: &text(n)) -> (e: pg_error, fatal: bool) {
+  var code = text_of("");
+  var message = text_of("");
+  var detail = text_of("");
+  var constraint = text_of("");
+  var fatal = false;
+  var p = 0;
+  while p >= 0 && p < len(t) && t[p] != 0
+    invariant -1 <= p && p <= n
+    decreases if p < 0 { 0 } else { n + 1 - p }
+  {
+    let kind = t[p];
+    let (v, q) = next_name(t, p + 1);
+    if kind == 67 {  // C
+      free(code);
+      code = v;
+    } else if kind == 77 {  // M
+      free(message);
+      message = v;
+    } else if kind == 68 {  // D
+      free(detail);
+      detail = v;
+    } else if kind == 110 {  // n
+      free(constraint);
+      constraint = v;
+    } else {
+      if kind == 86 && (text_eq(v, "FATAL") || text_eq(v, "PANIC")) {  // V
+        fatal = true;
+      }
+      free(v);
+    }
+    p = q;
+  }
+  if len(code) == 0 {
+    free(code);
+    code = text_of(PG_PROTOCOL);
+  }
+  if len(message) == 0 {
+    free(message);
+    message = text_of("the server gave an error without a message");
+  }
+  (error_of(code, message, detail, constraint), fatal)
+}
+
+// The last message, as an error.
+fn take_error(db: &pg_db) -> pg_error {
+  let t = body(db);
+  let (e, fatal) = server_error(t);
+  free(t);
+  if fatal {
+    db.broken = true;
+  }
+  e
+}
+
+// The types in a ParameterDescription, or None.
+fn param_types(t: &text(n)) -> option[vec[int]] {
+  var v = vec_new[T = int](0);
+  let (k, start) = next_u16be(t, 0);
+  var p = start;
+  for i in 0..k invariant -1 <= p && p <= n {
+    let (oid, q) = next_u32be(t, p);
+    p = q;
+    v = vec_push(v, oid);
+  }
+  if p == len(t) {
+    Some(v)
+  } else {
+    free(v);
+    None
+  }
+}
+
+// The types in a RowDescription, or None.
+fn column_types(t: &text(n)) -> option[vec[int]] {
+  var v = vec_new[T = int](0);
+  let (k, start) = next_u16be(t, 0);
+  var p = start;
+  for i in 0..k invariant -1 <= p && p <= n {
+    let (name, q) = next_name(t, p);
+    free(name);
+    // The table and the column's number there, the type, its size and
+    // modifier, the format.
+    let (oid, r) = next_u32be(t, next_skip(t, q, 6));
+    p = next_skip(t, r, 8);
+    v = vec_push(v, oid);
+  }
+  if p == len(t) {
+    Some(v)
+  } else {
+    free(v);
+    None
+  }
+}
+
+// The rows that a statement changed, from what it says at its end: "UPDATE 3",
+// "INSERT 0 3", "SELECT 3".
+fn changed_rows(t: &text(n)) -> (r: int)
+  ensures 0 <= r && r < MAX_BUF
+{
+  if text_starts_with(t, "INSERT ") || text_starts_with(t, "UPDATE ") || text_starts_with(t, "DELETE ") || text_starts_with(t, "MERGE ") {
+    var k = 0;
+    for i in 0..n invariant 0 <= k && k < MAX_BUF {
+      if t[i] == 32 {
+        k = 0;
+      } else if 48 <= t[i] && t[i] <= 57 && k < 1_000_000_000_000 {
+        k = k * 10 + (t[i] - 48);
+      }
+    }
+    k
+  } else {
+    0
+  }
+}
+
+// Takes in what comes until the server is ready for the next statement. An Err
+// means that the connection is broken; the error of a statement is in a.
+fn collect(db: &pg_db, a: &pg_answer, keep: bool, until: int) -> result[unit, pg_error] {
+  var ready = false;
+  while !ready {
+    let used = len(a.rows[0]);
+    let room = if used < db.max_result { db.max_result - used } else { 0 };
+    let kind = receive(db, if room > LARGEST { room } else { LARGEST }, until)?;
+    if kind == M_ROW || kind == -1 {
+      if !keep || a.over {
+        // dropped
+      } else if kind == -1 || db.to - db.from > room || db.from < 4 || db.to > len(db.buf[0]) {
+        a.over = true;
+        free(replace(a.rows, 0, text_of("")));
+      } else {
+        let rows = replace(a.rows, 0, text_of(""));
+        free(replace(a.rows, 0, append_text(rows, db.buf[0][db.from - 4..db.to])));
+      }
+    } else if kind == M_READY {
+      let t = body(db);
+      defer free(t);
+      if len(t) == 1 && (t[0] == IDLE || t[0] == IN_TX || t[0] == FAILED_TX) {
+        db.status = t[0];
+        ready = true;
+      } else {
+        Err(malformed(db))?;
+      }
+    } else if kind == M_ERROR {
+      let e = take_error(db);
+      if db.broken {
+        Err(e)?;
+      } else if a.error[0] == None {
+        free(replace(a.error, 0, Some(e)));
+      } else {
+        free(e);
+      }
+    } else if kind == M_DONE {
+      let t = body(db);
+      let k = changed_rows(t);
+      free(t);
+      if 0 <= a.changed && a.changed < MAX_BUF {
+        a.changed = a.changed + k;
+      }
+    } else if kind == M_PARAMS || kind == M_COLUMNS {
+      let t = body(db);
+      let types = if kind == M_PARAMS {
+        param_types(t)
+      } else {
+        column_types(t)
+      };
+      free(t);
+      if types == None {
+        free(types);
+        Err(malformed(db))?;
+      } else if kind == M_PARAMS {
+        free(replace(a.params, 0, types));
+      } else {
+        free(replace(a.types, 0, types));
+      }
+    } else if kind == M_PARSED || kind == M_BOUND || kind == M_EMPTY || kind == M_NO_DATA || kind == M_NOTICE || kind == M_SETTING || kind == M_NOTIFY || kind == M_KEY {
+      // nothing to do
+    } else if kind == 71 || kind == 72 || kind == 87 {
+      Err(fail(db, PG_PROTOCOL, text_of("COPY is not supported")))?;
+    } else {
+      Err(malformed(db))?;
+    }
+  }
+  Ok(())
+}
+
+// The same, with the statement's error as an Err.
+fn finish(db: &pg_db, a: &pg_answer, keep: bool, until: int) -> result[unit, pg_error] {
+  collect(db, a, keep, until)?;
+  match replace(a.error, 0, None) {
+    Some(e) => Err(e),
+    None => if a.over {
+      Err(error_new(PG_TOO_BIG, f"the result has more than {db.max_result} bytes: ask for fewer rows at a time, or raise max_result"))
+    } else {
+      Ok(())
+    },
+  }
+}
+
+// ---- Opening ----
+
+// pg_open connects and logs in. The options stay as they are, to open more
+// connections with.
+pub fn pg_open(o: &pg_options) -> result[pg_db, pg_error] {
+  if has_zero(o.host) || has_zero(o.user) || has_zero(o.database) || has_zero(o.app[0]) || has_zero(o.password.bytes) || has_zero(o.ca[0]) || has_zero(o.cert[0]) || has_zero(o.key[0]) {
+    Err(bad_option(text_of("an option of the connection has a zero byte")))?;
+  }
+  let until = deadline(o.connect_ms);
+  let plain = match connect_tcp_within(o.host, o.port, left_ms(until)) {
+    Connected(c) => c,
+    ConnectFailed(code) => if left_ms(until) == 0 {
+      Err(error_new(PG_TIMEOUT, f"cannot connect to {o.host}:{o.port} in time"))?
+    } else {
+      Err(error_new(PG_CANNOT_CONNECT, f"cannot connect to {o.host}:{o.port} (errno {code})"))?
+    },
+  };
+  set_nodelay(plain, true);
+  let c = if o.tls {
+    match secured(plain, o, until) {
+      Secured(s) => s,
+      NotSecured(e) => Err(e)?,
+    }
+  } else {
+    plain
+  };
+  let db = db_new(c, o);
+  errdefer free(db);
+  log_in(db, o, until)?;
+  Ok(db)
+}
+
+// pg_open_url is pg_open(pg_options_url(url)?).
+pub fn pg_open_url(url: &text(n)) -> result[pg_db, pg_error] {
+  let o = pg_options_url(url)?;
+  defer free(o);
+  pg_open(o)
+}
+
+enum pg_secured { NotSecured(e: pg_error), Secured(c: conn) }
+
+// Asks the server for TLS and begins it, on a connection that said nothing yet.
+fn secured(c: conn, o: &pg_options, until: int) -> pg_secured {
+  let ask = put32(put32(text_of(""), 8), 80877103);
+  let sent = write_text_within(c, ask, left_ms(until));
+  free(ask);
+  let answer = if !sent {
+    -1
+  } else {
+    match read_text_within(c, 1, left_ms(until)) {
+      TimedOut => -1,
+      TimedClosed => -1,
+      TimedData(t) => {
+        let b = t[0];
+        free(t);
+        b
+      }
+    }
+  };
+  if answer != 83 {
+    close_conn(c);
+    if answer == 78 {
+      NotSecured(error_new(PG_CANNOT_CONNECT, f"{o.host}:{o.port} does not offer TLS (tls = false, or sslmode=disable, does without where the network can be trusted)"))
+    } else if left_ms(until) == 0 {
+      NotSecured(error_new(PG_TIMEOUT, f"{o.host}:{o.port} did not answer in time"))
+    } else {
+      NotSecured(error_new(PG_CANNOT_CONNECT, f"{o.host}:{o.port} does not answer as a PostgreSQL server"))
+    }
+  } else {
+    let left = left_ms(until);
+    match start_tls(c, o.host, o.ca[0], o.cert[0], o.key[0], "postgresql", if left > 0 { left } else { 1 }) {
+      Connected(s) => Secured(s),
+      ConnectFailed(code) => NotSecured(error_new(PG_TIMEOUT, f"no TLS with {o.host}:{o.port} in time")),
+      TlsFailed(why) => NotSecured(error_new(PG_CANNOT_CONNECT, why)),
+    }
+  }
+}
+
+// The body of the server's next word on the login.
+fn next_auth(db: &pg_db, until: int) -> result[text, pg_error] {
+  var r: option[text] = None;
+  errdefer free(r);
+  while r == None {
+    let kind = receive(db, 65536, until)?;
+    if kind == M_AUTH {
+      free(r);
+      r = Some(body(db));
+    } else if kind == M_ERROR {
+      // The server closes after it.
+      db.broken = true;
+      Err(take_error(db))?;
+    } else if kind != M_NOTICE && kind != M_SETTING && kind != M_VERSION {
+      Err(malformed(db))?;
+    }
+  }
+  match r {
+    Some(t) => Ok(t),
+    None => Err(malformed(db)),
+  }
+}
+
+// What such a body asks for, or -1.
+fn auth_code(t: &text(n)) -> int {
+  let (code, p) = next_u32be(t, 0);
+  if p < 0 { -1 } else { code }
+}
+
+fn log_in(db: &pg_db, o: &pg_options, until: int) -> result[unit, pg_error] {
+  var b = put32(text_of(""), 196608);  // the protocol 3.0
+  b = put_name(put_name(b, "user"), o.user);
+  b = put_name(put_name(b, "database"), o.database);
+  b = put_name(put_name(b, "client_encoding"), "UTF8");
+  b = put_name(put_name(b, "application_name"), o.app[0]);
+  b = append_byte(b, 0);
+  let n = len(b);
+  let first = append_text(put32(text_of(""), if n < MAX_BUF { n + 4 } else { 4 }), b);
+  free(b);
+  send_all(db, first, until)?;
+  let t = next_auth(db, until)?;
+  defer free(t);
+  let code = auth_code(t);
+  if code == 10 {
+    log_in_scram(db, o, t, until)?;
+  } else if code == 3 || code == 5 {
+    let how = if code == 3 { "as plain text" } else { "as an MD5 hash" };
+    Err(fail(db, PG_AUTH, f"the server asks for the password {how}, which is refused: set password_encryption = 'scram-sha-256' there, set the password again, and use scram-sha-256 in pg_hba.conf"))?;
+  } else if code != 0 {
+    Err(fail(db, PG_AUTH, f"the server asks for a login of a kind that is not supported ({code})"))?;
+  }
+  let a = answer_new();
+  defer free(a);
+  finish(db, a, false, until)
+}
+
+fn scram_failed(db: &pg_db, e: scram_error) -> pg_error =
+  fail(db, PG_AUTH, scram_error_text(e))
+
+fn offers_scram(t: &text(n)) -> bool {
+  var found = false;
+  var p = if len(t) >= 4 { 4 } else { -1 };
+  while p >= 0 && p < len(t)
+    invariant -1 <= p && p <= n
+    decreases if p < 0 { 0 } else { n + 1 - p }
+  {
+    let (name, q) = next_name(t, p);
+    if text_eq(name, "SCRAM-SHA-256") {
+      found = true;
+    }
+    free(name);
+    p = q;
+  }
+  found
+}
+
+// t is the server's list of ways to log in.
+fn log_in_scram(db: &pg_db, o: &pg_options, t: &text(n), until: int) -> result[unit, pg_error] {
+  if !offers_scram(t) {
+    Err(fail(db, PG_AUTH, text_of("the server offers no login with SCRAM-SHA-256")))?;
+  }
+  if len(o.password.bytes) == 0 {
+    Err(fail(db, PG_AUTH, text_of("the server asks for a password, and the options have none")))?;
+  }
+  let s = scram_new("");  // the user is in the first message of all
+  defer free(s);
+  let first = scram_first(s);
+  let b = append_text(put32(put_name(text_of(""), "SCRAM-SHA-256"), wrap_i32(len(first))), first);
+  free(first);
+  send_all(db, put_message(text_of(""), 112, b), until)?;
+
+  let reply = next_auth(db, until)?;
+  defer free(reply);
+  if auth_code(reply) != 11 || len(reply) < 4 {
+    Err(malformed(db))?;
+  }
+  let last = match scram_answer(s, o.password.bytes, reply[4..len(reply)]) {
+    Ok(m) => m,
+    Err(e) => Err(scram_failed(db, e))?,
+  };
+  send_all(db, put_message(text_of(""), 112, last), until)?;
+
+  let end = next_auth(db, until)?;
+  defer free(end);
+  if auth_code(end) != 12 || len(end) < 4 {
+    Err(malformed(db))?;
+  }
+  match scram_verify(s, end[4..len(end)]) {
+    Ok(u) => {}
+    Err(e) => Err(scram_failed(db, e))?,
+  }
+  let ok = next_auth(db, until)?;
+  defer free(ok);
+  if auth_code(ok) == 0 { Ok(()) } else { Err(malformed(db)) }
+}
+
+// ---- Statements ----
+
+// The value of a parameter.
+type pg_param {
+  oid: int,   // its type
+  form: int,  // one of these
+  bytes: text,
+}
+
+const UNBOUND = 0
+const NULL = 1
+const AS_TEXT = 2
+const AS_BYTES = 3
+
+const T_BOOL = 16
+const T_BYTEA = 17
+const T_INT8 = 20
+const T_INT2 = 21
+const T_INT4 = 23
+const T_OID = 26
+const T_FLOAT4 = 700
+const T_FLOAT8 = 701
+const T_NUMERIC = 1700
+
+// A statement of the connection with the number db, whose rows have cols
+// columns. free(st) ends it.
+pub type pg_stmt(db, cols)
+  requires cols >= 0
+{
+  on: int(db),
+  cols: int(cols),
+  name: int,  // as in pg_plan
+  sql: text,  // empty if there is a name
+  params: vec[pg_param],
+  types: arr(int, cols),
+  bad: arr(option[pg_error], 1),  // what a bind did wrong
+  rows: arr(text, 1),             // the result, and where in it the next row begins
+  pos: int,
+  running: bool,
+  on_row: bool,
+  at: arr(int, cols),    // where the row's values are in rows[0]
+  size: arr(int, cols),  // and their lengths; -1: NULL
+}
+
+// A transaction of the connection db. free(tx) rolls it back unless it was
+// committed, but only before the next statement on db: see pg_rollback.
+pub type pg_tx(db) {
+  on: int(db),
+  mark: pg_tx_mark,
+  pub open: bool,
+}
+
+impl pg_param {
+  fn param_new(oid: int, form: int, bytes: text) -> pg_param =
+    pg_param { oid: oid, form: form, bytes: bytes }
+}
+
+impl pg_stmt {
+  fn stmt_new(on: int, name: int, sql: text, params: &vec[int], types: &vec[int]) -> (st: pg_stmt)
+    ensures st.db == on
+  {
+    var ps = vec_empty[T = pg_param]();
+    for i in 0..vec_len(params) {
+      ps = vec_push(ps, param_new(params.data[i], UNBOUND, text_of("")));
+    }
+    let cols = vec_len(types);
+    let ts = arr_new(cols, 0);
+    for i in 0..cols {
+      ts[i] = types.data[i];
+    }
+    let none: option[pg_error] = None;
+    pg_stmt { on: on, cols: cols, name: name, sql: sql, params: ps, types: ts, bad: slot(none), rows: slot(text_of("")), pos: 0, running: false, on_row: false, at: arr_new(cols, 0), size: arr_new(cols, 0) }
+  }
+}
+
+impl pg_tx {
+  fn tx_new(db: &pg_db(d)) -> (tx: pg_tx(d))
+    ensures tx.open
+  = pg_tx { on: db.id, mark: c_tx_new(db.mark), open: true }
+}
+
+// Before every statement: is the connection good, and was a transaction freed
+// that the server still has?
+fn get_ready(db: &pg_db) -> result[unit, pg_error] {
+  if db.broken {
+    Err(error_new(PG_NOT_OPEN, text_of("the connection is broken since an earlier error: open another one")))?;
+  }
+  if db.in_tx && c_take_lost(db.mark) {
+    db.in_tx = false;
+    if db.status != IDLE {
+      simple(db, "ROLLBACK")?;
+    }
+  }
+  Ok(())
+}
+
+fn sendable(sql: &text(n)) -> result[unit, pg_error] =
+  if has_zero(sql) {
+    Err(error_new("22021", text_of("the SQL has a zero byte")))
+  } else if len(sql) > MAX_SEND {
+    Err(error_new(PG_TOO_BIG, text_of("the SQL is too long")))
+  } else {
+    Ok(())
+  }
+
+// Runs SQL without parameters, and drops its rows.
+fn simple(db: &pg_db, sql: &text(n)) -> result[int, pg_error] {
+  sendable(sql)?;
+  let until = deadline(db.query_ms);
+  send_all(db, put_message(text_of(""), 81, put_name(text_of(""), sql)), until)?;
+  let a = answer_new();
+  defer free(a);
+  finish(db, a, false, until)?;
+  Ok(a.changed)
+}
+
+// pg_exec runs the statements in sql, which have no parameters, one after the
+// other, and drops their rows: to make tables, or for a SET. Several that are
+// in one text are one transaction. It gives the number of rows changed.
+pub fn pg_exec(db: &pg_db(d), sql: str) -> result[int, pg_error] =
+  pg_exec_dynamic(db, sql)
+
+// pg_exec_dynamic is pg_exec for SQL that is not in the program, such as a
+// file of migrations. Never put a value into it: whoever chose the value
+// would choose the SQL.
+pub fn pg_exec_dynamic(db: &pg_db(d), sql: &text(n)) -> result[int, pg_error] {
+  get_ready(db)?;
+  simple(db, sql)
+}
+
+fn put_parse(b: text, name: int, sql: &text(n)) -> text {
+  let m = put_stmt_name(text_of(""), name);
+  put_message(b, 80, put16(put_name(m, sql), 0))  // 'P'; the types are the server's guess
+}
+
+fn put_stmt_name(b: text, name: int) -> text =
+  if name == 0 {
+    append_byte(b, 0)
+  } else {
+    let t = f"s{name}";
+    let r = put_name(b, t);
+    free(t);
+    r
+  }
+
+// Has the server parse sql, under this name, and say its types.
+fn prepare(db: &pg_db(d), sql: &text(n), name: int) -> (o: result[pg_stmt, pg_error])
+  ensures o == Ok ==> o.value.db == d
+{
+  sendable(sql)?;
+  let until = deadline(db.query_ms);
+  let b = put_parse(text_of(""), name, sql);
+  let c = put_message(b, 68, put_stmt_name(append_byte(text_of(""), 83), name));  // 'D', of a statement
+  send_all(db, put_message(c, 83, text_of("")), until)?;                          // 'S'
+  let a = answer_new();
+  errdefer free(a);
+  finish(db, a, false, until)?;
+  let (params, types) = answer_types(a);
+  let st = stmt_new(db.id, name, if name == 0 {
+    text_copy(sql)
+  } else {
+    text_of("")
+  }, params, types);
+  free(params);
+  free(types);
+  Ok(st)
+}
+
+// pg_prepare compiles one statement. Bind its parameters ($1, $2, ...) and
+// pg_run it, as often as you like. The server is asked once for each text: a
+// second pg_prepare of it on this connection costs nothing, so there is no need
+// to keep statements.
+pub fn pg_prepare(db: &pg_db(d), sql: str) -> (o: result[pg_stmt, pg_error])
+  ensures o == Ok ==> o.value.db == d
+{
+  get_ready(db)?;
+  var known = -1;
+  var room = -1;
+  if db.prepared {
+    for i in 0..MAX_PLANS invariant known < MAX_PLANS && room < MAX_PLANS {
+      match db.plans[i] {
+        None => {
+          room = if room < 0 { i } else { room };
+          break;
+        }
+        Some(p) => if text_eq(p.sql, sql) {
+          known = i;
+          break;
+        },
+      }
+    }
+  }
+  if known >= 0 {
+    let id = db.id;
+    match db.plans[known] {
+      Some(p) => Ok(stmt_new(id, p.name, text_of(""), p.params, p.types)),
+      None => Err(error_new(PG_NOT_OPEN, text_of("the statement is not there"))),
+    }
+  } else if room >= 0 && db.named < MAX_BUF {
+    let name = db.named + 1;
+    db.named = name;
+    let st = prepare(db, sql, name)?;
+    free(replace(db.plans, room, Some(plan_of(st, sql))));
+    Ok(st)
+  } else {
+    prepare(db, sql, 0)
+  }
+}
+
+fn plan_of(st: &pg_stmt(d, cols), sql: str) -> pg_plan {
+  var ps = vec_new[T = int](0);
+  for i in 0..vec_len(st.params) {
+    ps = vec_push(ps, st.params.data[i].oid);
+  }
+  var ts = vec_new[T = int](0);
+  for i in 0..st.cols {
+    ts = vec_push(ts, st.types[i]);
+  }
+  plan_new(sql, st.name, ps, ts)
+}
+
+// The server has lost this statement, or it fits the tables no more: the next
+// pg_prepare asks again.
+fn forget(db: &pg_db, name: int) {
+  var last = -1;
+  var gone = -1;
+  for i in 0..MAX_PLANS invariant last < MAX_PLANS && gone < MAX_PLANS {
+    match db.plans[i] {
+      None => {
+        break;
+      }
+      Some(p) => {
+        last = i;
+        if p.name == name {
+          gone = i;
+        }
+      }
+    }
+  }
+  if gone >= 0 && last >= 0 {
+    // The last one takes its place: there are no gaps.
+    let p = replace(db.plans, last, None);
+    if gone == last {
+      free(p);
+    } else {
+      free(replace(db.plans, gone, p));
+    }
+  }
+}
+
+// pg_prepare_dynamic is pg_prepare for SQL that the program puts together, when
+// the statement itself depends on something (the names of columns, a list of
+// conditions). Never put a value into it: bind it. The server keeps nothing of
+// it, so it is parsed for each run.
+pub fn pg_prepare_dynamic(db: &pg_db(d), sql: &text(n)) -> (o: result[pg_stmt, pg_error])
+  ensures o == Ok ==> o.value.db == d
+{
+  get_ready(db)?;
+  prepare(db, sql, 0)
+}
+
+// pg_query is pg_prepare for a statement that gives rows of 'cols' columns, so
+// that the compiler knows how many may be read. A statement with another
+// number is a PG_COLUMNS error.
+pub fn pg_query(db: &pg_db(d), sql: str, cols: int) -> (o: result[pg_stmt, pg_error])
+  ensures o == Ok ==> o.value.db == d && o.value.cols == cols
+{
+  let st = pg_prepare(db, sql)?;
+  if st.cols == cols {
+    Ok(st)
+  } else {
+    let n = st.cols;
+    free(st);
+    Err(error_new(PG_COLUMNS, f"the statement has {n} columns, not {cols}"))
+  }
+}
+
+// pg_columns is the number of columns in the rows of st.
+pub fn pg_columns(st: &pg_stmt(d, cols)) -> int(cols) = st.cols
+
+// What a Bind message says: the statement, its values, the forms of the columns.
+fn values(st: &pg_stmt(d, cols)) -> result[text, pg_error] {
+  let k = vec_len(st.params);
+  // The portal of no name.
+  var b = put16(put_stmt_name(append_byte(text_of(""), 0), st.name), k);
+  errdefer free(b);
+  for i in 0..k {
+    b = put16(b, if st.params.data[i].form == AS_BYTES { 1 } else { 0 });
+  }
+  b = put16(b, k);
+  for i in 0..k {
+    if st.params.data[i].form == UNBOUND {
+      Err(error_new(PG_UNBOUND, f"the parameter ${i + 1} has no value"))?;
+    } else if st.params.data[i].form == NULL {
+      b = put32(b, -1);
+    } else {
+      let n = len(st.params.data[i].bytes);
+      if n > MAX_SEND || len(b) > MAX_SEND - n {
+        Err(error_new(PG_TOO_BIG, text_of("the values are too large")))?;
+      }
+      b = append_text(put32(b, n), st.params.data[i].bytes);
+    }
+  }
+  // The columns come as text, but bytes as they are.
+  b = put16(b, st.cols);
+  for i in 0..st.cols {
+    b = put16(b, if st.types[i] == T_BYTEA { 1 } else { 0 });
+  }
+  Ok(b)
+}
+
+// Sends the statement with its values and takes in the whole result.
+fn execute(st: &pg_stmt(d, cols), db: &pg_db(d)) -> result[int, pg_error] {
+  get_ready(db)?;
+  match replace(st.bad, 0, None) {
+    Some(e) => Err(e)?,
+    None => {}
+  }
+  let b = values(st)?;
+  let head = if st.name == 0 {
+    put_parse(text_of(""), 0, st.sql)
+  } else {
+    text_of("")
+  };
+  let bound = put_message(head, 66, b);                                     // 'B'
+  let run = put_message(bound, 69, put32(append_byte(text_of(""), 0), 0));  // 'E', all rows
+  let until = deadline(db.query_ms);
+  send_all(db, put_message(run, 83, text_of("")), until)?;
+  let a = answer_new();
+  errdefer free(a);
+  match finish(db, a, true, until) {
+    Ok(u) => {}
+    Err(e) => {
+      if st.name != 0 && (text_eq(e.code, "0A000") || text_eq(e.code, "26000")) {
+        forget(db, st.name);
+      }
+      Err(e)?;
+    }
+  }
+  let changed = a.changed;
+  free(replace(st.rows, 0, answer_rows(a)));
+  st.pos = 0;
+  Ok(changed)
+}
+
+// pg_step goes to the next row, the first one when the statement was not
+// running, and says whether there is one. After false (or an error) the
+// statement is as it was before its first row and can run again, with the
+// same values or with others.
+pub fn pg_step(st: &pg_stmt(d, cols), db: &pg_db(d)) -> result[bool, pg_error] {
+  if !st.running {
+    pg_reset(st);
+    execute(st, db)?;
+    st.running = true;
+  }
+  if st.pos >= len(st.rows[0]) {
+    pg_reset(st);
+    Ok(false)
+  } else {
+    match find_row(st, db) {
+      Ok(u) => {
+        st.on_row = true;
+        Ok(true)
+      }
+      Err(e) => {
+        pg_reset(st);
+        Err(e)
+      }
+    }
+  }
+}
+
+// Finds the values of the row at pos.
+fn find_row(st: &pg_stmt(d, cols), db: &pg_db(d)) -> result[unit, pg_error] {
+  let n = len(st.rows[0]);
+  if st.pos < 0 || st.pos > n {
+    Err(malformed(db))?;
+  }
+  let (size, p) = next_u32be(st.rows[0], st.pos);
+  let end = next_skip(st.rows[0], st.pos, size);
+  let (k, q) = next_u16be(st.rows[0], p);
+  if q >= 0 && k != st.cols {
+    Err(error_new(PG_COLUMNS, f"the rows have {k} columns now, not {st.cols}: was the table changed?"))?;
+  }
+  var at = q;
+  for i in 0..st.cols invariant -1 <= at && at <= n {
+    let (long, r) = next_i32be(st.rows[0], at);
+    st.at[i] = r;
+    st.size[i] = if long < 0 { -1 } else { long };
+    at = if long < 0 { r } else { next_skip(st.rows[0], r, long) };
+  }
+  if at < 0 || at != end {
+    Err(malformed(db))?;
+  }
+  st.pos = end;
+  Ok(())
+}
+
+// pg_run runs the statement from start to end, drops its rows, and gives the
+// number of rows that it changed.
+pub fn pg_run(st: &pg_stmt(d, cols), db: &pg_db(d)) -> result[int, pg_error] {
+  pg_reset(st);
+  let changed = execute(st, db)?;
+  pg_reset(st);
+  Ok(changed)
+}
+
+// pg_reset stops a statement in the middle of its rows and drops the rest; the
+// next pg_step runs it again. free does it too.
+pub fn pg_reset(st: &pg_stmt(d, cols)) {
+  if len(st.rows[0]) > 0 {
+    free(replace(st.rows, 0, text_of("")));
+  }
+  st.pos = 0;
+  st.running = false;
+  st.on_row = false;
+}
+
+// ---- Parameters ----
+//
+// i counts from 1, as in $1. A value stays until another is bound in its
+// place. Binding stops a statement that is in the middle of its rows. What
+// goes wrong is the result of the next pg_step or pg_run, so a bind needs no
+// '?'.
+//
+// The type of a parameter is the server's guess from the SQL. A value of
+// another type becomes one of it if it is written like one ("2026-12-28" for a
+// date); $1::int8 says what the server cannot guess.
+
+fn bind(st: &pg_stmt(d, cols), i: int, form: int, v: text) {
+  pg_reset(st);
+  if i < 1 || i > vec_len(st.params) {
+    free(v);
+    let n = vec_len(st.params);
+    spoil(st, error_new(PG_RANGE, f"there is no parameter ${i}: the statement has {n}"));
+  } else {
+    let oid = st.params.data[i - 1].oid;
+    if form == AS_BYTES && oid != T_BYTEA {
+      free(v);
+      let name = type_name(oid);
+      spoil(st, error_new(PG_TYPE, f"the parameter ${i} is {name}, not bytea"));
+      free(name);
+    } else {
+      free(vec_replace(st.params, i - 1, param_new(oid, form, v)));
+    }
+  }
+}
+
+// The first error counts.
+fn spoil(st: &pg_stmt(d, cols), e: pg_error) {
+  if st.bad[0] == None {
+    free(replace(st.bad, 0, Some(e)));
+  } else {
+    free(e);
+  }
+}
+
+pub fn pg_bind_int(st: &pg_stmt(d, cols), i: int, v: int) {
+  bind(st, i, AS_TEXT, int_to_text(v));
+}
+
+pub fn pg_bind_float(st: &pg_stmt(d, cols), i: int, v: float) {
+  bind(st, i, AS_TEXT, float_to_text(v));
+}
+
+pub fn pg_bind_bool(st: &pg_stmt(d, cols), i: int, v: bool) {
+  bind(st, i, AS_TEXT, text_of(if v { "t" } else { "f" }));
+}
+
+// pg_bind_text binds text, which has to be UTF-8 without a zero byte. It is
+// also for the types that have no function here, as SQL writes them: dates,
+// numeric, uuid, json, arrays ("{1,2,3}" for = ANY($1)).
+pub fn pg_bind_text(st: &pg_stmt(d, cols), i: int, v: &text(n)) {
+  bind(st, i, AS_TEXT, text_copy(v));
+}
+
+// pg_bind_blob binds bytes as they are, for a bytea.
+pub fn pg_bind_blob(st: &pg_stmt(d, cols), i: int, v: &text(n)) {
+  bind(st, i, AS_BYTES, text_copy(v));
+}
+
+pub fn pg_bind_null(st: &pg_stmt(d, cols), i: int) {
+  bind(st, i, NULL, text_of(""));
+}
+
+// ---- Columns ----
+//
+// i counts from 0. Each gives the value of the current row, and a PG_TYPE
+// error when the column has another type, or the value is NULL: write a cast
+// in the SQL where a conversion is meant. The results are copies, which stay
+// when the statement goes on.
+
+fn type_name(oid: int) -> text =
+  if oid == T_BOOL {
+    text_of("boolean")
+  } else if oid == T_BYTEA {
+    text_of("bytea")
+  } else if oid == T_INT8 {
+    text_of("bigint")
+  } else if oid == T_INT2 {
+    text_of("smallint")
+  } else if oid == T_INT4 {
+    text_of("integer")
+  } else if oid == 25 {
+    text_of("text")
+  } else if oid == T_FLOAT4 {
+    text_of("real")
+  } else if oid == T_FLOAT8 {
+    text_of("double precision")
+  } else if oid == 1043 {
+    text_of("varchar")
+  } else if oid == 1082 {
+    text_of("date")
+  } else if oid == 1114 {
+    text_of("timestamp")
+  } else if oid == 1184 {
+    text_of("timestamptz")
+  } else if oid == T_NUMERIC {
+    text_of("numeric")
+  } else if oid == 2950 {
+    text_of("uuid")
+  } else if oid == 114 {
+    text_of("json")
+  } else if oid == 3802 {
+    text_of("jsonb")
+  } else {
+    f"of the type with the OID {oid}"
+  }
+
+// The value of column i, unless it is NULL or there is no row.
+fn value(st: &pg_stmt(d, cols), i: int, want: str) -> result[text, pg_error]
+  requires 0 <= i && i < cols
+{
+  if !st.on_row {
+    Err(error_new(PG_NO_ROW, text_of("there is no current row: pg_step has to give true first")))?;
+  }
+  let at = st.at[i];
+  let size = st.size[i];
+  if size < 0 {
+    Err(error_new(PG_TYPE, f"column {i} is NULL, not {want}"))
+  } else if 0 <= at && at <= len(st.rows[0]) && size <= len(st.rows[0]) - at {
+    Ok(slice(st.rows[0], at, at + size))
+  } else {
+    Err(error_new(PG_PROTOCOL, f"column {i} is malformed"))
+  }
+}
+
+fn mistyped(st: &pg_stmt(d, cols), i: int, want: str) -> pg_error
+  requires 0 <= i && i < cols
+{
+  let name = type_name(st.types[i]);
+  let e = error_new(PG_TYPE, f"column {i} is {name}, not {want}");
+  free(name);
+  e
+}
+
+// pg_column_type is the OID of the column's type, as in pg_type: 25 is text.
+pub fn pg_column_type(st: &pg_stmt(d, cols), i: int) -> int
+  requires 0 <= i && i < cols
+= st.types[i]
+
+pub fn pg_is_null(st: &pg_stmt(d, cols), i: int) -> result[bool, pg_error]
+  requires 0 <= i && i < cols
+= if st.on_row {
+  Ok(st.size[i] < 0)
+} else {
+  Err(error_new(PG_NO_ROW, text_of("there is no current row: pg_step has to give true first")))
+}
+
+fn is_int(oid: int) -> bool =
+  oid == T_INT8 || oid == T_INT4 || oid == T_INT2 || oid == T_OID
+
+// pg_int reads a smallint, integer or bigint. A sum of bigints is numeric:
+// write sum(n)::int8.
+pub fn pg_int(st: &pg_stmt(d, cols), i: int) -> result[int, pg_error]
+  requires 0 <= i && i < cols
+{
+  if !is_int(st.types[i]) {
+    Err(mistyped(st, i, "an integer"))?;
+  }
+  let t = value(st, i, "an integer")?;
+  let v = parse_int(t);
+  free(t);
+  match v {
+    IsInt(x) => Ok(x),
+    NotInt => Err(error_new(PG_PROTOCOL, f"column {i} is malformed")),
+  }
+}
+
+pub fn pg_bool(st: &pg_stmt(d, cols), i: int) -> result[bool, pg_error]
+  requires 0 <= i && i < cols
+{
+  if st.types[i] != T_BOOL {
+    Err(mistyped(st, i, "a boolean"))?;
+  }
+  let t = value(st, i, "a boolean")?;
+  defer free(t);
+  if text_eq(t, "t") {
+    Ok(true)
+  } else if text_eq(t, "f") {
+    Ok(false)
+  } else {
+    Err(error_new(PG_PROTOCOL, f"column {i} is malformed"))
+  }
+}
+
+// pg_float reads an integer or a numeric too, rounded to a float.
+pub fn pg_float(st: &pg_stmt(d, cols), i: int) -> result[float, pg_error]
+  requires 0 <= i && i < cols
+{
+  let oid = st.types[i];
+  if !is_int(oid) && oid != T_FLOAT8 && oid != T_FLOAT4 && oid != T_NUMERIC {
+    Err(mistyped(st, i, "a float"))?;
+  }
+  let t = value(st, i, "a float")?;
+  let v = parse_float(t);
+  free(t);
+  match v {
+    IsFloat(x) => Ok(x),
+    NotFloat => Err(error_new(PG_PROTOCOL, f"column {i} is malformed")),
+  }
+}
+
+// pg_text reads a value of any type but bytea, as PostgreSQL writes it: a
+// text as it is, a date as 2026-12-28, a numeric with all of its digits.
+pub fn pg_text(st: &pg_stmt(d, cols), i: int) -> result[text, pg_error]
+  requires 0 <= i && i < cols
+{
+  if st.types[i] == T_BYTEA {
+    Err(mistyped(st, i, "text"))?;
+  }
+  value(st, i, "text")
+}
+
+// pg_blob reads the bytes of a bytea, as a text (text_to_bytes makes them an
+// arr(u8)).
+pub fn pg_blob(st: &pg_stmt(d, cols), i: int) -> result[text, pg_error]
+  requires 0 <= i && i < cols
+{
+  if st.types[i] != T_BYTEA {
+    Err(mistyped(st, i, "bytea"))?;
+  }
+  value(st, i, "bytea")
+}
+
+// The same for a column that may be NULL, which is None.
+
+pub fn pg_int_opt(st: &pg_stmt(d, cols), i: int) -> result[option[int], pg_error]
+  requires 0 <= i && i < cols
+= if pg_is_null(st, i)? { Ok(None) } else { Ok(Some(pg_int(st, i)?)) }
+
+pub fn pg_bool_opt(st: &pg_stmt(d, cols), i: int) -> result[option[bool], pg_error]
+  requires 0 <= i && i < cols
+= if pg_is_null(st, i)? { Ok(None) } else { Ok(Some(pg_bool(st, i)?)) }
+
+pub fn pg_float_opt(st: &pg_stmt(d, cols), i: int) -> result[option[float], pg_error]
+  requires 0 <= i && i < cols
+= if pg_is_null(st, i)? { Ok(None) } else { Ok(Some(pg_float(st, i)?)) }
+
+pub fn pg_text_opt(st: &pg_stmt(d, cols), i: int) -> result[option[text], pg_error]
+  requires 0 <= i && i < cols
+= if pg_is_null(st, i)? { Ok(None) } else { Ok(Some(pg_text(st, i)?)) }
+
+pub fn pg_blob_opt(st: &pg_stmt(d, cols), i: int) -> result[option[text], pg_error]
+  requires 0 <= i && i < cols
+= if pg_is_null(st, i)? { Ok(None) } else { Ok(Some(pg_blob(st, i)?)) }
+
+// ---- Transactions ----
+
+// pg_begin begins a transaction (READ COMMITTED: each statement sees what is
+// committed when it starts):
+//
+//   let tx = db.pg_begin()?;
+//   defer pg_rollback(tx, db);   // unless it was committed
+//   ... statements, with '?' ...
+//   tx.pg_commit(db)?;
+//
+// Every statement on db until then is in it. There is one at a time.
+pub fn pg_begin(db: &pg_db(d)) -> (o: result[pg_tx, pg_error])
+  ensures o == Ok ==> o.value.db == d && o.value.open
+= begin(db, "BEGIN")
+
+// pg_begin_read begins a transaction that only reads, and sees the database as
+// it is at its first statement until its end.
+pub fn pg_begin_read(db: &pg_db(d)) -> (o: result[pg_tx, pg_error])
+  ensures o == Ok ==> o.value.db == d && o.value.open
+= begin(db, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+
+// pg_begin_serializable begins a transaction that behaves as if no other ran
+// at the same time. Any statement of it and pg_commit can fail with
+// pg_is_serialization: then run all of it again.
+pub fn pg_begin_serializable(db: &pg_db(d)) -> (o: result[pg_tx, pg_error])
+  ensures o == Ok ==> o.value.db == d && o.value.open
+= begin(db, "BEGIN ISOLATION LEVEL SERIALIZABLE")
+
+fn begin(db: &pg_db(d), sql: str) -> (o: result[pg_tx, pg_error])
+  ensures o == Ok ==> o.value.db == d && o.value.open
+{
+  get_ready(db)?;
+  if db.status != IDLE {
+    Err(error_new(PG_IN_TX, text_of("the connection is in a transaction already")))?;
+  }
+  simple(db, sql)?;
+  db.in_tx = true;
+  Ok(tx_new(db))
+}
+
+// pg_commit makes what the transaction did last. It is over then, after an
+// error too: the server has rolled it back, unless the code is PG_UNKNOWN. That
+// one says that the connection was lost before the server answered, so it can be
+// either way: look, before doing it again.
+pub fn pg_commit(tx: &pg_tx(d), db: &pg_db(d)) -> result[unit, pg_error]
+  requires tx.open
+  ensures !tx.open
+{
+  tx.open = false;
+  c_tx_done(tx.mark);
+  db.in_tx = false;
+  get_ready(db)?;
+  if db.status == FAILED_TX {
+    simple(db, "ROLLBACK")?;
+    Err(error_new(PG_ABORTED, text_of("a statement of the transaction failed, so it was rolled back")))
+  } else {
+    match simple(db, "COMMIT") {
+      Ok(k) => Ok(()),
+      Err(e) => Err(if db.broken { recoded(e, PG_UNKNOWN) } else { e }),
+    }
+  }
+}
+
+// pg_rollback ends the transaction, and undoes what it did unless it was
+// committed. free(tx) does so too, but not before the next statement on db.
+pub fn pg_rollback(tx: pg_tx(d), db: &pg_db(d)) {
+  if tx.open {
+    c_tx_done(tx.mark);
+    db.in_tx = false;
+    if !db.broken && db.status != IDLE {
+      match simple(db, "ROLLBACK") {
+        Ok(k) => {}
+        Err(e) => {
+          db.broken = true;
+          free(e);
+        }
+      }
+    }
+  }
+  free(tx);
+}

@@ -1,0 +1,8 @@
+// expect: cannot prove: 2 < q.cols
+import "std/postgres"
+
+fn f(db: &pg_db(d)) -> result[int, pg_error] {
+  let q = db.pg_query("SELECT id, name FROM t", 2)?;
+  defer free(q);
+  if q.pg_step(db)? { q.pg_int(2) } else { Ok(0) }
+}

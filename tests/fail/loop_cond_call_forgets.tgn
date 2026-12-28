@@ -1,0 +1,26 @@
+// expect: assertion may not hold
+// A function that the condition calls may write what it borrows: after the
+// loop only its 'ensures' and the invariant are known.
+type box {
+  pub v: int,
+}
+
+impl box {
+  fn box_new() -> (b: box)
+    ensures b.v == 5
+  = box { v: 5 }
+}
+
+fn put(b: &box) -> bool {
+  b.v = 7;
+  read_int() > 0
+}
+
+fn main() {
+  let b = box_new();
+  while put(b) {
+    println(1);
+  }
+  assert b.v == 5;
+  free(b);
+}

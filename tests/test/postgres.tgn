@@ -1,0 +1,1226 @@
+// std/postgres against a server written here, on loopback: logging in, rows,
+// errors, bytes one at a time, and what no real server says. The tests with a
+// real one are in postgres_server.tgn.
+import "std/base64"
+import "std/hex"
+import "std/postgres"
+import "std/scram"
+import "std/sha256"
+import "std/text"
+import "std/vec"
+
+const LOCAL = "127.0.0.1"
+
+// ---- What a server says ----
+
+fn be16(b: text, x: int) -> text =
+  append_byte(append_byte(b, wrap_u8(x >> 8)), wrap_u8(x))
+
+fn be32(b: text, x: int) -> text = be16(be16(b, x >> 16), x)
+
+fn msg(out: text, kind: u8, body: text) -> text {
+  let r = append_text(be32(append_byte(out, kind), wrap_i32(len(body)) + 4), body);
+  free(body);
+  r
+}
+
+fn zstr(b: text, t: &text) -> text = append_byte(append_text(b, t), 0)
+
+fn auth(out: text, code: int, rest: &text) -> text =
+  msg(out, 82, append_text(be32(text_of(""), code), rest))
+
+// The server is ready again: "I" outside a transaction, "T" in one, "E" in one
+// that failed.
+fn ready(out: text, status: str) -> text = msg(out, 90, text_of(status))
+
+fn done(out: text, tag: str) -> text = msg(out, 67, zstr(text_of(""), tag))
+
+// Columns of these types.
+fn columns(out: text, list: str) -> text {
+  let words = text_words(list);
+  var b = be16(text_of(""), vec_len(words));
+  for i in 0..vec_len(words) {
+    b = zstr(b, "c");
+    b = be16(be32(b, 0), 0);
+    let oid = match parse_int(words.data[i]) {
+      IsInt(x) => x,
+      NotInt => 0,
+    };
+    b = be16(be32(be16(be32(b, oid), 8), -1), 0);
+  }
+  free(words);
+  msg(out, 84, b)
+}
+
+fn params(out: text, list: str) -> text {
+  let words = text_words(list);
+  var b = be16(text_of(""), vec_len(words));
+  for i in 0..vec_len(words) {
+    match parse_int(words.data[i]) {
+      IsInt(x) => {
+        b = be32(b, x);
+      }
+      NotInt => {}
+    }
+  }
+  free(words);
+  msg(out, 116, b)
+}
+
+// A row of the words of list; "-" is NULL.
+fn row(out: text, list: &text) -> text {
+  let words = text_words(list);
+  var b = be16(text_of(""), vec_len(words));
+  for i in 0..vec_len(words) {
+    b = if text_eq(words.data[i], "-") {
+      be32(b, -1)
+    } else {
+      append_text(be32(b, wrap_i32(len(words.data[i]))), words.data[i])
+    };
+  }
+  free(words);
+  msg(out, 68, b)
+}
+
+fn failure(out: text, severity: str, code: str, message: str) -> text {
+  let b = zstr(append_byte(text_of(""), 83), "FEHLER");  // in the server's language
+  let c = zstr(append_byte(b, 86), severity);
+  let d = zstr(append_byte(c, 67), code);
+  let e = zstr(append_byte(d, 77), message);
+  let f = zstr(append_byte(e, 68), "Key (id)=(7) already exists.");
+  let g = zstr(append_byte(f, 110), "users_pkey");
+  msg(out, 69, append_byte(g, 0))
+}
+
+// Sends b in pieces of this many bytes, and uses it up.
+fn say(c: &conn, b: text, piece: int)
+  requires piece >= 1
+{
+  var i = 0;
+  while i < len(b) invariant 0 <= i && i <= len(b) decreases len(b) - i {
+    let j = if len(b) - i > piece { i + piece } else { len(b) };
+    write_text(c, b[i..j]);
+    if piece < 10 {
+      yield_now();
+    }
+    i = j;
+  }
+  free(b);
+}
+
+// ---- What a server hears ----
+
+fn hear(c: &conn, n: int) -> text {
+  var r = text_of("");
+  var going = true;
+  while going && len(r) < n {
+    match read_text(c, n - len(r)) {
+      Closed => {
+        going = false;
+      }
+      Data(t) => {
+        r = append_text(r, t);
+        free(t);
+      }
+    }
+  }
+  r
+}
+
+fn number(t: &text) -> (r: int)
+  ensures r >= 0
+{
+  var r = 0;
+  for i in 0..len(t) invariant r >= 0 {
+    r = if 0 <= r && r < 0x100_0000 { r * 256 + t[i] } else { 0 };
+  }
+  r
+}
+
+// The first message, which has no type: its body.
+fn hear_first(c: &conn) -> text {
+  let h = hear(c, 4);
+  let n = number(h);
+  free(h);
+  hear(c, if n > 4 { n - 4 } else { 0 })
+}
+
+// The next message: its type (0: the client has gone) and its body.
+fn hear_message(c: &conn) -> (kind: int, body: text) {
+  let h = hear(c, 5);
+  let r = if len(h) == 5 {
+    (h[0], hear(c, if number(h[1..5]) > 4 { number(h[1..5]) - 4 } else { 0 }))
+  } else {
+    (0, text_of(""))
+  };
+  free(h);
+  r
+}
+
+// Hears a batch, up to its Sync or a simple query, and gives the types of the
+// messages and their bodies in hex: "B:00.. E:.. S:".
+fn hear_batch(c: &conn) -> text {
+  var r = text_of("");
+  var going = true;
+  while going {
+    let (kind, body) = hear_message(c);
+    if kind == 0 {
+      going = false;
+    } else {
+      let h = hex_encode(body);
+      r = append_text(append_text(append_byte(append_byte(r, wrap_u8(kind)), 58), h), " ");
+      free(h);
+      going = kind != 83 && kind != 81;
+    }
+    free(body);
+  }
+  r
+}
+
+// ---- The server and its client ----
+
+fn listening() -> listener =
+  match listen_tcp(LOCAL, 0) {
+    ListenFailed(code) => abort("cannot listen"),
+    Listening(l) => l,
+  }
+
+fn accepted_one(l: &listener) -> conn =
+  match accept(l) {
+    AcceptFailed(code) => abort("cannot accept"),
+    Accepted(c) => c,
+  }
+
+// What the server expects next, as hear_batch gives it ("": anything), and what
+// it answers then.
+type step {
+  want: str,
+  reply: text,
+}
+
+impl step {
+  fn step_new(want: str, reply: text) -> step =
+    step { want: want, reply: reply }
+}
+
+fn steps() -> vec[step] = vec_empty[T = step]()
+
+fn then(v: vec[step], want: str, reply: text) -> vec[step] =
+  vec_push(v, step_new(want, reply))
+
+// Lets a client in without a password.
+fn welcome() -> text {
+  let n = msg(text_of(""), 78, append_byte(zstr(text_of("M"), "a notice"), 0));
+  let v = msg(msg(n, 83, zstr(zstr(text_of(""), "a"), "b")), 118, be32(be32(text_of(""), 0), 0));
+  let b = auth(v, 0, "");
+  let s = msg(b, 83, zstr(zstr(text_of(""), "server_version"), "18.0"));
+  ready(msg(s, 75, be32(be32(text_of(""), 7), 8)), "I")
+}
+
+// One connection: the greeting, then the steps, in pieces of this many bytes.
+fn serve(l: listener, greeting: text, v: vec[step], piece: int)
+  requires piece >= 1
+{
+  let c = accepted_one(l);
+  close_listener(l);
+  let first = hear_first(c);
+  // The protocol 3.0; the user, the database and more, each ended by a zero.
+  is(hex_encode(first), "000300007573657200616e6e0064617461626173650073686f7000636c69656e745f656e636f64696e670055544638006170706c69636174696f6e5f6e616d6500747967696e0000");
+  free(first);
+  say(c, greeting, piece);
+  for i in 0..vec_len(v) {
+    let heard = hear_batch(c);
+    if len(heard) == 0 {
+      free(heard);
+      break;
+    }
+    if !text_eq(v.data[i].want, "") {
+      is_text(heard, v.data[i].want);
+    }
+    free(heard);
+    say(c, slice(v.data[i].reply, 0, len(v.data[i].reply)), piece);
+  }
+  free(v);
+  // The rest, until the client goes: closing with bytes unread would take back
+  // what was sent.
+  if wait_readable(c, 20) {
+    free(hear(c, 100000));
+  }
+  close_conn(c);
+}
+
+// The options for the server on this port, in plain text.
+fn options(port: int) -> pg_options {
+  let o = pg_options_new(LOCAL, "ann", "pencil", "shop");
+  o.tls = false;
+  o.connect_ms = 5000;
+  o.query_ms = 5000;
+  if 1 <= port && port <= 65535 {
+    o.port = port;
+  }
+  o
+}
+
+fn open(port: int) -> result[pg_db, pg_error] {
+  let o = options(port);
+  defer free(o);
+  pg_open(o)
+}
+
+// The error of r with its code, or "ok".
+fn shown[T: type](r: result[T, pg_error]) -> text =
+  match r {
+    Ok(v) => {
+      free(v);
+      text_of("ok")
+    }
+    Err(e) => pg_error_text(e),
+  }
+
+fn is_text(got: &text, want: &text) {
+  if !text_eq(got, want) {
+    println(f"got  {got}");
+    println(f"want {want}");
+  }
+  expect(text_eq(got, want));
+}
+
+fn is(got: text, want: str) {
+  is_text(got, want);
+  free(got);
+}
+
+// ---- Rows ----
+
+fn described(ps: str, cols: str) -> text =
+  ready(columns(params(msg(text_of(""), 49, text_of("")), ps), cols), "I")
+
+// The answer to a statement: a notice, these rows and the end.
+fn answered(rows: text, tag: str) -> text {
+  let b = msg(msg(text_of(""), 50, text_of("")), 78, append_byte(zstr(text_of("M"), "a notice"), 0));
+  let r = append_text(b, rows);
+  free(rows);
+  ready(done(r, tag), "I")
+}
+
+const SQL = "select $1, $2"
+
+fn two_rows() -> text =
+  answered(row(row(text_of(""), "-7 one t 0.5 ab"), "9223372036854775807 - f NaN -"), "SELECT 2")
+
+fn rows_in_pieces(piece: int) -> result[unit, pg_error]
+  requires piece >= 1
+{
+  let l = listening();
+  let port = local_port(l);
+  // Parse as s1, Describe it, Sync; then Bind "-1" and NULL, with the fifth
+  // column as bytes, Execute, Sync.
+  let v = steps()
+    .then("P:73310073656c6563742024312c202432000000 D:53733100 S: ", described("20 25", "20 25 16 701 17"))
+    .then("B:007331000002000000000002000000022d31ffffffff000500000000000000000001 E:0000000000 S: ", two_rows())
+    .then("B:007331000002000000000002000000022d31ffffffff000500000000000000000001 E:0000000000 S: ", two_rows());
+  // The same SQL again is not prepared again.
+
+  let server = spawn serve(l, welcome(), v, piece);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  for k in 0..2 {
+    let q = db.pg_query(SQL, 5)?;
+    defer free(q);
+    q.pg_bind_int(1, -1);
+    q.pg_bind_null(2);
+    expect(q.pg_step(db)?);
+    expect_eq(q.pg_int(0)?, -7);
+    is(q.pg_text(1)?, "one");
+    expect(q.pg_bool(2)?);
+    expect_eq(q.pg_float(3)?, 0.5);
+    is(q.pg_blob(4)?, "ab");
+    is(shown(q.pg_int(1)), "column 1 is text, not an integer (SQLSTATE TG001)");
+    is(shown(q.pg_text(4)), "column 4 is bytea, not text (SQLSTATE TG001)");
+    expect_eq(q.pg_column_type(1), 25);
+    expect(q.pg_step(db)?);
+    expect_eq(q.pg_int(0)?, 9223372036854775807);
+    expect(q.pg_is_null(1)?);
+    is(shown(q.pg_text(1)), "column 1 is NULL, not text (SQLSTATE TG001)");
+    let none = q.pg_text_opt(1)?;
+    expect(none == None);
+    free(none);
+    expect(!q.pg_bool(2)?);
+    expect(is_nan(q.pg_float(3)?));
+    expect(q.pg_is_null(4)?);
+    expect(!q.pg_step(db)?);
+    is(shown(q.pg_is_null(1)), "there is no current row: pg_step has to give true first (SQLSTATE TG003)");
+  }
+  Ok(())
+}
+
+test fn rows() -> result[unit, pg_error] = rows_in_pieces(100000)
+
+test fn rows_a_byte_at_a_time() -> result[unit, pg_error] = rows_in_pieces(1)
+
+test fn rows_in_odd_pieces() -> result[unit, pg_error] = rows_in_pieces(7)
+
+// ---- Errors ----
+
+test fn a_statement_fails_and_the_next_does_not() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let v = steps()
+    .then("Q:626f6f6d00 ", ready(failure(text_of(""), "ERROR", "23505", "there already"), "I"))
+    .then("", ready(done(done(text_of(""), "INSERT 0 2"), "UPDATE 3"), "I"))
+    .then("", failure(text_of(""), "FATAL", "57P01", "terminating"));
+  let server = spawn serve(l, welcome(), v, 100000);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  match db.pg_exec("boom") {
+    Ok(k) => expect(false),
+    Err(e) => {
+      expect(pg_is_duplicate(e) && pg_is_constraint(e) && !pg_is_serialization(e) && !pg_is_lost(e) && !pg_is_timeout(e) && !pg_is_busy(e));
+      expect(text_eq(e.constraint, "users_pkey"));
+      expect(text_eq(e.detail, "Key (id)=(7) already exists."));
+      is(pg_error_text(e), "there already (SQLSTATE 23505)");
+    }
+  }
+  expect(!pg_is_broken(db));
+  expect_eq(db.pg_exec("two statements")?, 5);
+  match db.pg_exec("last") {
+    Ok(k) => expect(false),
+    Err(e) => {
+      expect(pg_is_lost(e));
+      free(e);
+    }
+  }
+  expect(pg_is_broken(db));
+  is(shown(db.pg_exec("more")), "the connection is broken since an earlier error: open another one (SQLSTATE 08003)");
+  Ok(())
+}
+
+// What the helpers say of an error with this code, as the letters of those that
+// are true: duplicate, constraint, serialization, busy, timeout, lost.
+fn kinds_of(e: pg_error) -> text {
+  let d = if pg_is_duplicate(e) { "d" } else { "" };
+  let c = if pg_is_constraint(e) { "c" } else { "" };
+  let s = if pg_is_serialization(e) { "s" } else { "" };
+  let b = if pg_is_busy(e) { "b" } else { "" };
+  let t = if pg_is_timeout(e) { "t" } else { "" };
+  let l = if pg_is_lost(e) { "l" } else { "" };
+  let r = f"{e.code} {d}{c}{s}{b}{t}{l}";
+  free(e);
+  r
+}
+
+test fn kinds_of_errors() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let v = steps()
+    .then("", ready(failure(text_of(""), "ERROR", "23505", "m"), "I"))
+    .then("", ready(failure(text_of(""), "ERROR", "23503", "m"), "I"))
+    .then("", ready(failure(text_of(""), "ERROR", "40001", "m"), "I"))
+    .then("", ready(failure(text_of(""), "ERROR", "40P01", "m"), "I"))
+    .then("", ready(failure(text_of(""), "ERROR", "55P03", "m"), "I"))
+    .then("", ready(failure(text_of(""), "ERROR", "57014", "m"), "I"))
+    .then("", ready(failure(text_of(""), "ERROR", "42601", "m"), "I"));
+  let server = spawn serve(l, welcome(), v, 100000);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  var all = text_of("");
+  for i in 0..7 {
+    match db.pg_exec("x") {
+      Ok(k) => expect(false),
+      Err(e) => {
+        let k = kinds_of(e);
+        all = append_text(append_text(all, k), "|");
+        free(k);
+      }
+    }
+  }
+  is(all, "23505 dc|23503 c|40001 s|40P01 s|55P03 b|57014 t|42601 |");
+  expect(!pg_is_broken(db));
+  Ok(())
+}
+
+test fn rows_changed() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let v = steps()
+    .then("", ready(done(done(text_of(""), "INSERT 0 10"), "UPDATE 90"), "I"))
+    .then("", ready(done(done(text_of(""), "MERGE 3"), "DELETE 29"), "I"))
+    .then("", ready(done(done(text_of(""), "SELECT 5"), "CREATE TABLE"), "I"));
+  let server = spawn serve(l, welcome(), v, 100000);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  expect_eq(db.pg_exec("a")?, 100);
+  expect_eq(db.pg_exec("b")?, 32);
+  expect_eq(db.pg_exec("c")?, 0);
+  Ok(())
+}
+
+// A statement that the server lost is prepared again under a new name, and
+// the others are not.
+test fn plans() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let v = steps()
+    .then("P:73310061000000 D:53733100 S: ", described("", ""))
+    .then("P:73320062000000 D:53733200 S: ", described("", ""))
+    .then("B:00733100000000000000 E:0000000000 S: ", ready(failure(text_of(""), "ERROR", "26000", "no such statement"), "I"))
+    .then("P:73330061000000 D:53733300 S: ", described("", ""))
+    .then("B:00733200000000000000 E:0000000000 S: ", answered(text_of(""), "UPDATE 2"))
+    .then("B:00733300000000000000 E:0000000000 S: ", answered(text_of(""), "UPDATE 3"))
+    .then("P:0063000000 D:5300 S: ", described("", ""))
+    .then("P:0063000000 B:0000000000000000 E:0000000000 S: ", answered(text_of(""), "UPDATE 4"));
+  let server = spawn serve(l, welcome(), v, 100000);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  let a = db.pg_prepare("a")?;
+  defer free(a);
+  free(db.pg_prepare("b")?);
+  is(shown(a.pg_run(db)), "no such statement (SQLSTATE 26000)");
+  let new_a = db.pg_prepare("a")?;
+  defer free(new_a);
+  let b = db.pg_prepare("b")?;
+  defer free(b);
+  expect_eq(b.pg_run(db)?, 2);
+  expect_eq(new_a.pg_run(db)?, 3);
+  let sql = text_of("c");
+  defer free(sql);
+  let c = db.pg_prepare_dynamic(sql)?;
+  defer free(c);
+  expect_eq(c.pg_run(db)?, 4);
+  Ok(())
+}
+
+// Each kind of value as it goes out, and each type as it comes in.
+test fn types() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let again = row(row(text_of(""), "1 2 3 1.5 12.25 2026-12-28"), "4 5 6 0 0 x");
+  let v = steps()
+    .then("", described("701 16 25 17 20", "21 23 26 700 1700 1082"))
+    .then("B:00733100000500000000000000010000000500000003302e3500000001740000000261620000000178ffffffff0006000000000000000000000000 E:0000000000 S: ", answered(row(row(text_of(""), "1 2 3 1.5 12.25 2026-12-28"), "4 5 6 0 0 x"), "SELECT 2"))
+    .then("", answered(again, "SELECT 2"))
+    .then("", answered(text_of(""), "SELECT 0"));
+  let server = spawn serve(l, welcome(), v, 100000);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  let q = db.pg_query("x", 6)?;
+  defer free(q);
+  q.pg_bind_float(1, 0.5);
+  q.pg_bind_bool(2, true);
+  q.pg_bind_text(3, "ab");
+  q.pg_bind_blob(4, "x");
+  q.pg_bind_null(5);
+  expect(q.pg_step(db)?);
+  expect_eq(q.pg_int(0)?, 1);
+  expect_eq(q.pg_int(1)?, 2);
+  expect_eq(q.pg_int(2)?, 3);
+  expect_eq(q.pg_float(3)?, 1.5);
+  expect_eq(q.pg_float(4)?, 12.25);
+  expect_eq(q.pg_float(1)?, 2.0);
+  is(q.pg_text(4)?, "12.25");
+  is(q.pg_text(5)?, "2026-12-28");
+  is(shown(q.pg_int(4)), "column 4 is numeric, not an integer (SQLSTATE TG001)");
+  is(shown(q.pg_float(5)), "column 5 is date, not a float (SQLSTATE TG001)");
+  is(shown(q.pg_bool(3)), "column 3 is real, not a boolean (SQLSTATE TG001)");
+  is(shown(q.pg_blob(5)), "column 5 is date, not bytea (SQLSTATE TG001)");
+  // A value bound in the middle of the rows begins again, and so does pg_run.
+  q.pg_bind_text(3, "c");
+  expect(q.pg_step(db)?);
+  expect_eq(q.pg_int(0)?, 1);
+  q.pg_run(db)?;
+  is(shown(q.pg_int(0)), "there is no current row: pg_step has to give true first (SQLSTATE TG003)");
+  Ok(())
+}
+
+// Values that do not fit are errors before anything is sent.
+test fn binds() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let v = steps()
+    .then("", described("20 25", ""))
+    .then("", answered(text_of(""), "UPDATE 4"));
+  let server = spawn serve(l, welcome(), v, 100000);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  let st = db.pg_prepare(SQL)?;
+  defer free(st);
+  expect_eq(pg_columns(st), 0);
+  is(shown(st.pg_run(db)), "the parameter $1 has no value (SQLSTATE TG002)");
+  st.pg_bind_int(1, 1);
+  st.pg_bind_blob(2, "x");
+  is(shown(st.pg_run(db)), "the parameter $2 is text, not bytea (SQLSTATE TG001)");
+  st.pg_bind_int(3, 1);
+  st.pg_bind_int(0, 1);
+  is(shown(st.pg_run(db)), "there is no parameter $3: the statement has 2 (SQLSTATE TG005)");
+  st.pg_bind_bool(2, true);
+  expect_eq(st.pg_run(db)?, 4);
+  let zero = append_byte(text_of("select 1"), 0);
+  is(shown(db.pg_exec_dynamic(zero)), "the SQL has a zero byte (SQLSTATE 22021)");
+  is(shown(db.pg_prepare_dynamic(zero)), "the SQL has a zero byte (SQLSTATE 22021)");
+  free(zero);
+  expect(!pg_is_broken(db));
+  Ok(())
+}
+
+// ---- What no server says ----
+
+fn unhex(h: str) -> text =
+  match hex_decode(h) {
+    Ok(t) => t,
+    Err(e) => abort("bad hex in the test"),
+  }
+
+// The answer to pg_exec is this: the error. The connection must be broken.
+fn answer_to_exec(answer: text) -> text {
+  let l = listening();
+  let port = local_port(l);
+  let server = spawn serve(l, welcome(), steps().then("", answer), 100000);
+  let r = match open(port) {
+    Err(e) => pg_error_text(e),
+    Ok(db) => {
+      let r = shown(db.pg_exec("x"));
+      expect(pg_is_broken(db));
+      free(db);
+      r
+    }
+  };
+  join(server);
+  r
+}
+
+test fn malformed_messages() {
+  let bad = "the server sent a malformed message (SQLSTATE 08P01)";
+  is(answer_to_exec(unhex("5a00000003")), bad);  // a size below 4
+  is(answer_to_exec(unhex("5a00000000")), bad);
+  is(answer_to_exec(unhex("5a00000004")), bad);    // ready, without its status
+  is(answer_to_exec(unhex("5a0000000558")), bad);  // a status that there is not
+  is(answer_to_exec(unhex("5a000000064949")), bad);
+  is(answer_to_exec(unhex("0000000004")), bad);          // no such type
+  is(answer_to_exec(unhex("520000000800000000")), bad);  // a login in the middle
+  is(answer_to_exec(unhex("540000000500")), bad);        // half a count of columns
+  is(answer_to_exec(unhex("54000000060001")), bad);      // a column that is not there
+  is(answer_to_exec(unhex("5400000008ffff6100")), bad);
+  is(answer_to_exec(unhex("740000000a000200000014")), bad);    // one type of two
+  is(answer_to_exec(unhex("740000000b00010000001400")), bad);  // and a byte too many
+  is(answer_to_exec(unhex("4800000007000000")), "COPY is not supported (SQLSTATE 08P01)");
+  is(answer_to_exec(unhex("5affffffff")), "the server sent a message that is too large (SQLSTATE 08P01)");
+  is(answer_to_exec(unhex("5a000000")), "the connection to the server was closed (SQLSTATE 08006)");
+  is(answer_to_exec(unhex("5a000000ff49")), "the connection to the server was closed (SQLSTATE 08006)");
+  is(answer_to_exec(text_of("HTTP/1.1 400 Bad Request")), "the server sent a message that is too large (SQLSTATE 08P01)");
+}
+
+// Errors without an end, a code or a message are errors still.
+test fn malformed_errors() {
+  is(answer_to_exec(unhex("4500000004")), "the connection to the server was closed (SQLSTATE 08006)");
+  is(answer_to_exec(unhex("450000000e56464154414c004d6100")), "a (SQLSTATE 08P01)");
+  is(answer_to_exec(unhex("450000000c56464154414c004d")), "the server gave an error without a message (SQLSTATE 08P01)");
+}
+
+// The rows of a query with two columns, bigint and text: the error of
+// reading them.
+fn rows_error(rows: text, broken: bool) -> text {
+  let l = listening();
+  let port = local_port(l);
+  let v = steps()
+    .then("", described("", "20 25"))
+    .then("", answered(rows, "SELECT 1"));
+  let server = spawn serve(l, welcome(), v, 100000);
+  let r = shown(read_rows(port, broken));
+  join(server);
+  r
+}
+
+fn read_rows(port: int, broken: bool) -> result[int, pg_error] {
+  let db = open(port)?;
+  defer free(db);
+  let q = db.pg_query("rows", 2)?;
+  defer free(q);
+  let more = q.pg_step(db);
+  expect_eq(pg_is_broken(db), broken);
+  if more? {
+    let t = q.pg_text(1)?;
+    free(t);
+    q.pg_int(0)
+  } else {
+    Ok(0)
+  }
+}
+
+test fn malformed_rows() {
+  let bad = "the server sent a malformed message (SQLSTATE 08P01)";
+  is(rows_error(row(text_of(""), "1 b"), false), "ok");
+  is(rows_error(row(text_of(""), "x b"), false), "column 0 is malformed (SQLSTATE 08P01)");
+  is(rows_error(row(text_of(""), "99999999999999999999 b"), false), "column 0 is malformed (SQLSTATE 08P01)");
+  is(rows_error(row(text_of(""), "1 b c"), false), "the rows have 3 columns now, not 2: was the table changed? (SQLSTATE TG004)");
+  is(rows_error(unhex("4400000004"), true), bad);                        // no count
+  is(rows_error(unhex("44000000060002"), true), bad);                    // no values
+  is(rows_error(unhex("440000000b00020000000131"), true), bad);          // one of two
+  is(rows_error(unhex("440000000f0002000000013100000009"), true), bad);  // longer than the message
+  is(rows_error(unhex("440000000f000200000001317fffffff"), true), bad);
+  is(rows_error(unhex("440000001100020000000131000000016200"), true), bad);  // a byte too many
+}
+
+// ---- Limits ----
+
+test fn results_that_are_too_large() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  var many = text_of("");
+  let long = text_repeat("x", 300);
+  for i in 0..10 {
+    many = row(many, long);
+  }
+  free(long);
+  let one = row(text_of(""), "y");
+  let v = steps()
+    .then("", described("", "25"))
+    .then("", answered(many, "SELECT 10"))
+    .then("", answered(one, "SELECT 1"));
+  let server = spawn serve(l, welcome(), v, 100);
+  defer join(server);
+  let o = options(port);
+  defer free(o);
+  o.max_result = 1000;
+  let db = pg_open(o)?;
+  defer free(db);
+  let q = db.pg_query("many", 1)?;
+  defer free(q);
+  is(shown(q.pg_step(db)), "the result has more than 1000 bytes: ask for fewer rows at a time, or raise max_result (SQLSTATE TG006)");
+  // The connection is still good.
+  expect(q.pg_step(db)?);
+  is(q.pg_text(0)?, "y");
+  Ok(())
+}
+
+// A row that is larger than any that is taken in is skipped, and what comes
+// after it is read as ever.
+test fn a_row_that_is_skipped() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let long = text_repeat("x", 17_000_000);
+  let rows = row(row(row(text_of(""), "a"), long), "b");
+  free(long);
+  let v = steps()
+    .then("", described("", "25"))
+    .then("", answered(rows, "SELECT 3"))
+    .then("", answered(row(text_of(""), "y"), "SELECT 1"));
+  let server = spawn serve(l, welcome(), v, 1_000_000);
+  defer join(server);
+  let o = options(port);
+  defer free(o);
+  o.max_result = 1000;
+  let db = pg_open(o)?;
+  defer free(db);
+  let q = db.pg_query("many", 1)?;
+  defer free(q);
+  is(shown(q.pg_step(db)), "the result has more than 1000 bytes: ask for fewer rows at a time, or raise max_result (SQLSTATE TG006)");
+  expect(!pg_is_broken(db));
+  expect(q.pg_step(db)?);
+  is(q.pg_text(0)?, "y");
+  Ok(())
+}
+
+// ---- Time limits ----
+
+// Hears a statement and never ends the answer: sends nothing, or a notice again
+// and again.
+fn serve_slowly(l: listener, talk: bool) {
+  let c = accepted_one(l);
+  close_listener(l);
+  free(hear_first(c));
+  say(c, welcome(), 1000);
+  free(hear_batch(c));
+  for i in 0..500 {
+    if talk {
+      say(c, msg(text_of(""), 78, append_byte(zstr(text_of("M"), "wait"), 0)), 1000);
+    }
+    if wait_readable(c, 10) {
+      break;  // the client has gone
+    }
+  }
+  close_conn(c);
+}
+
+fn slow(talk: bool) -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let server = spawn serve_slowly(l, talk);
+  defer join(server);
+  let o = options(port);
+  defer free(o);
+  o.query_ms = 150;
+  let db = pg_open(o)?;
+  defer free(db);
+  let start = now_ns();
+  match db.pg_exec("select pg_sleep(60)") {
+    Ok(k) => expect(false),
+    Err(e) => {
+      expect(pg_is_timeout(e) && pg_is_lost(e));
+      is(pg_error_text(e), "the server did not answer in time (SQLSTATE HYT00)");
+    }
+  }
+  expect(now_ns() / 1_000_000_000 - start / 1_000_000_000 < 3);
+  expect(pg_is_broken(db));
+  is(shown(db.pg_exec("select 1")), "the connection is broken since an earlier error: open another one (SQLSTATE 08003)");
+  Ok(())
+}
+
+test fn a_server_that_is_silent() -> result[unit, pg_error] = slow(false)
+
+test fn a_server_that_never_ends() -> result[unit, pg_error] = slow(true)
+
+// ---- Transactions ----
+
+fn said(tag: str, status: str) -> text = ready(done(text_of(""), tag), status)
+
+const Q_ROLLBACK = "Q:524f4c4c4241434b00 "
+const Q_COMMIT = "Q:434f4d4d495400 "
+const Q_BEGIN = "Q:424547494e00 "
+
+test fn transactions_end() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let v = steps()
+    .then(Q_BEGIN, said("BEGIN", "T"))
+    .then(Q_COMMIT, said("COMMIT", "I"))
+    .then(Q_BEGIN, said("BEGIN", "T"))
+    .then(Q_ROLLBACK, said("ROLLBACK", "I"))
+    .then("Q:6100 ", said("SELECT 1", "I"))
+    .then(Q_BEGIN, said("BEGIN", "T"))
+    .then(Q_ROLLBACK, said("ROLLBACK", "I"))
+    .then(Q_BEGIN, said("BEGIN", "T"))
+    .then("Q:6200 ", ready(failure(text_of(""), "ERROR", "40001", "lost"), "E"))
+    .then(Q_ROLLBACK, said("ROLLBACK", "I"))
+    .then("Q:6300 ", said("SELECT 1", "I"));
+  // One that is freed: it is rolled back before the next statement.
+
+  // One that pg_rollback ends.
+
+  // One that failed cannot be committed.
+
+  let server = spawn serve(l, welcome(), v, 100000);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  let tx = db.pg_begin()?;
+  is(shown(tx.pg_commit(db)), "ok");
+  free(tx);
+  let tx = db.pg_begin()?;
+  match db.pg_begin() {
+    Ok(t) => {
+      expect(false);
+      free(t);
+    }
+    Err(e) => is(pg_error_text(e), "the connection is in a transaction already (SQLSTATE 25001)"),
+  }
+  free(tx);
+  db.pg_exec("a")?;
+  let tx = db.pg_begin()?;
+  pg_rollback(tx, db);
+  let tx = db.pg_begin()?;
+  match db.pg_exec("b") {
+    Ok(k) => expect(false),
+    Err(e) => {
+      expect(pg_is_serialization(e));
+      free(e);
+    }
+  }
+  is(shown(tx.pg_commit(db)), "a statement of the transaction failed, so it was rolled back (SQLSTATE 25P02)");
+  pg_rollback(tx, db);  // over already: nothing is sent
+  db.pg_exec("c")?;
+  Ok(())
+}
+
+// The connection is lost after COMMIT went out: nobody knows.
+test fn a_commit_without_an_answer() -> result[unit, pg_error] {
+  let l = listening();
+  let port = local_port(l);
+  let v = steps().then(Q_BEGIN, said("BEGIN", "T")).then(Q_COMMIT, text_of(""));
+  let server = spawn serve(l, welcome(), v, 100000);
+  defer join(server);
+  let db = open(port)?;
+  defer free(db);
+  let tx = db.pg_begin()?;
+  defer pg_rollback(tx, db);
+  match tx.pg_commit(db) {
+    Ok(u) => expect(false),
+    Err(e) => {
+      expect(text_eq(e.code, PG_UNKNOWN) && pg_is_lost(e));
+      free(e);
+    }
+  }
+  expect(pg_is_broken(db));
+  Ok(())
+}
+
+// ---- Logging in ----
+
+// RFC 7677, section 3.
+test fn scram_vector() {
+  let s = scram_with_nonce("user", text_of("rOprNGfwEbeRWgbNEkqO"));
+  is(scram_first(s), "n,,n=user,r=rOprNGfwEbeRWgbNEkqO");
+  match scram_answer(s, "pencil", "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096") {
+    Err(e) => is(scram_error_text(e), ""),
+    Ok(t) => is(t, "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ="),
+  }
+  is_error(scram_verify(s, "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4="), "ok");
+  is_error(scram_verify(s, "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=,x=1"), "ok");
+  is_error(scram_verify(s, "v=AAAA"), "the server could not show that it knows the password: it is not the one that it seems to be");
+  is_error(scram_verify(s, "v="), "the server could not show that it knows the password: it is not the one that it seems to be");
+  is_error(scram_verify(s, "e=invalid-proof"), "the server refused the login: invalid-proof");
+  is_error(scram_verify(s, "hello"), "the server's SCRAM message is malformed");
+  is_error(scram_verify(s, ""), "the server's SCRAM message is malformed");
+  free(s);
+}
+
+fn is_error(r: result[unit, scram_error], want: str) {
+  match r {
+    Ok(u) => is(text_of("ok"), want),
+    Err(e) => is(scram_error_text(e), want),
+  }
+}
+
+fn first_answer(reply: str) -> text {
+  let s = scram_with_nonce("a,b=c", text_of("abc"));
+  let r = match scram_answer(s, "pw", reply) {
+    Ok(t) => t,
+    Err(e) => scram_error_text(e),
+  };
+  // Without an answer no last message is good.
+  free(s);
+  r
+}
+
+test fn scram_refuses() {
+  let bad = "the server's SCRAM message is malformed";
+  let s = scram_with_nonce("a,b=c", text_of("abc"));
+  is(scram_first(s), "n,,n=a=2Cb=3Dc,r=abc");
+  is_error(scram_verify(s, "v=AAAA"), bad);  // nothing was answered yet
+  free(s);
+  is(first_answer(""), bad);
+  is(first_answer("r=abcd,s=AAAA"), bad);
+  is(first_answer("m=x,r=abcd,s=AAAA,i=4096"), bad);
+  is(first_answer("x=abcd,s=AAAA,i=4096"), bad);
+  is(first_answer("r=abcd,x=AAAA,i=4096"), bad);
+  is(first_answer("r=abcd,s=AAAA,x=4096"), bad);
+  is(first_answer("r=abcd,s=A,i=4096"), bad);
+  is(first_answer("r=abcd,s=AAAA,i=many"), bad);
+  is(first_answer("r=xbcd,s=AAAA,i=4096"), "the server's SCRAM nonce does not go on from ours");
+  is(first_answer("r=abc,s=AAAA,i=4096"), "the server's SCRAM nonce does not go on from ours");
+  is(first_answer("r=abcd,s=AAAA,i=4095"), "the server asks for 4095 SCRAM rounds: only 4096 to 1000000 are accepted");
+  is(first_answer("r=abcd,s=AAAA,i=1000001"), "the server asks for 1000001 SCRAM rounds: only 4096 to 1000000 are accepted");
+}
+
+// A server with the password "pencil". how: "good", "wrong" shows another
+// signature, "skip" none.
+fn serve_scram(l: listener, how: str) {
+  let c = accepted_one(l);
+  close_listener(l);
+  free(hear_first(c));
+  let ways = append_byte(zstr(zstr(text_of(""), "SCRAM-SHA-256-PLUS"), "SCRAM-SHA-256"), 0);
+  say(c, auth(text_of(""), 10, ways), 3);
+  free(ways);
+  let (k1, m1) = hear_message(c);
+  // The way, a size of four bytes, "n,,", and the rest.
+  let at = text_find(m1, "n,,");
+  let bare = if at >= 0 && at + 3 <= len(m1) {
+    slice(m1, at + 3, len(m1))
+  } else {
+    text_of("")
+  };
+  expect_eq(k1, 112);
+  expect(text_starts_with(m1, "SCRAM-SHA-256") && text_starts_with(bare, "n=,r="));
+  let nonce = if len(bare) >= 5 {
+    slice(bare, 5, len(bare))
+  } else {
+    text_of("")
+  };
+  let first = f"r={nonce}server,s=c2FsdA==,i=4096";
+  say(c, auth(text_of(""), 11, first), 5);
+  let (k2, m2) = hear_message(c);
+  expect_eq(k2, 112);
+  let salted = sha256_pbkdf2("pencil", "salt", 4096);
+  let client = sha256_hmac(salted, "Client Key");
+  let stored = sha256(client);
+  let all = f"{bare},{first},c=biws,r={nonce}server";
+  let mask = sha256_hmac(stored, all);
+  var proof = text_of("");
+  for i in 0..32 {
+    proof = append_byte(proof, wrap_u8(client[i] ^ mask[i]));
+  }
+  let shown = base64_encode(proof);
+  let want = f"c=biws,r={nonce}server,p={shown}";
+  let key = sha256_hmac(salted, "Server Key");
+  let signature = sha256_hmac(key, all);
+  let coded = base64_encode(signature);
+  let last = if text_eq(how, "wrong") {
+    text_of("v=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+  } else {
+    f"v={coded}"
+  };
+  if !text_eq(m2, want) {
+    say(c, failure(text_of(""), "FATAL", "28P01", "password authentication failed"), 100);
+  } else if text_eq(how, "skip") {
+    say(c, ready(auth(text_of(""), 0, ""), "I"), 100);
+  } else {
+    say(c, ready(auth(auth(text_of(""), 12, last), 0, ""), "I"), 100);
+  }
+  if wait_readable(c, 1000) {
+    free(hear(c, 1000));
+  }
+  close_conn(c);
+  free(m1);
+  free(m2);
+  free(bare);
+  free(nonce);
+  free(first);
+  free(salted);
+  free(client);
+  free(stored);
+  free(all);
+  free(mask);
+  free(proof);
+  free(shown);
+  free(want);
+  free(key);
+  free(signature);
+  free(coded);
+  free(last);
+}
+
+fn scram_login(how: str, password: str) -> text {
+  let l = listening();
+  let port = local_port(l);
+  let server = spawn serve_scram(l, how);
+  let o = pg_options_new(LOCAL, "ann", password, "shop");
+  o.tls = false;
+  if port >= 1 {
+    o.port = port;
+  }
+  let r = shown(pg_open(o));
+  free(o);
+  join(server);
+  r
+}
+
+test fn logins_with_a_password() {
+  is(scram_login("good", "pencil"), "ok");
+  is(scram_login("good", "pen"), "password authentication failed (SQLSTATE 28P01)");
+  is(scram_login("wrong", "pencil"), "the server could not show that it knows the password: it is not the one that it seems to be (SQLSTATE 28000)");
+  is(scram_login("skip", "pencil"), "the server sent a malformed message (SQLSTATE 08P01)");
+}
+
+// The server answers the first message with this.
+fn greeted(greeting: text) -> text {
+  let l = listening();
+  let port = local_port(l);
+  let server = spawn serve(l, greeting, steps(), 100000);
+  let r = shown(open(port));
+  join(server);
+  r
+}
+
+test fn logins_that_are_refused() {
+  is(greeted(auth(text_of(""), 3, "")), "the server asks for the password as plain text, which is refused: set password_encryption = 'scram-sha-256' there, set the password again, and use scram-sha-256 in pg_hba.conf (SQLSTATE 28000)");
+  is(greeted(auth(text_of(""), 5, "salt")), "the server asks for the password as an MD5 hash, which is refused: set password_encryption = 'scram-sha-256' there, set the password again, and use scram-sha-256 in pg_hba.conf (SQLSTATE 28000)");
+  is(greeted(auth(text_of(""), 7, "")), "the server asks for a login of a kind that is not supported (7) (SQLSTATE 28000)");
+  is(greeted(auth(text_of(""), 10, "SCRAM-SHA-256-PLUS")), "the server offers no login with SCRAM-SHA-256 (SQLSTATE 28000)");
+  is(greeted(failure(text_of(""), "FATAL", "3D000", "no such database")), "no such database (SQLSTATE 3D000)");
+  is(greeted(text_of("")), "the connection to the server was closed (SQLSTATE 08006)");
+  is(greeted(unhex("52000000050a")), "the server asks for a login of a kind that is not supported (-1) (SQLSTATE 28000)");
+  is(greeted(text_of("HTTP/1.1 400 Bad Request")), "the server sent a message that is too large (SQLSTATE 08P01)");
+}
+
+// ---- TLS ----
+
+// Answers the request for TLS with this.
+fn serve_tls_answer(l: listener, answer: text) {
+  let c = accepted_one(l);
+  close_listener(l);
+  let ask = hear_first(c);
+  is(hex_encode(ask), "04d2162f");
+  free(ask);
+  let hold = len(answer) == 0;
+  say(c, answer, 100);
+  if !hold && wait_readable(c, 1000) {
+    free(hear(c, 1000));
+  }
+  close_conn(c);
+}
+
+fn tls_answered(answer: text) -> text {
+  let l = listening();
+  let port = local_port(l);
+  let server = spawn serve_tls_answer(l, answer);
+  let o = options(port);
+  o.tls = true;
+  let r = match pg_open(o) {
+    Ok(db) => {
+      free(db);
+      text_of("ok")
+    }
+    Err(e) => {
+      // Without the port, and what OpenSSL says of it.
+      expect(text_eq(e.code, PG_CANNOT_CONNECT));
+      let t = pg_error_text(e);
+      let r = if text_contains(t, "does not offer TLS") {
+        text_of("no TLS")
+      } else if text_contains(t, "TLS handshake with 127.0.0.1 failed") {
+        text_of("bad handshake")
+      } else if text_contains(t, "does not answer as a PostgreSQL server") {
+        text_of("no server")
+      } else {
+        text_copy(t)
+      };
+      free(t);
+      r
+    }
+  };
+  free(o);
+  join(server);
+  r
+}
+
+test fn tls_that_is_not_there() {
+  is(tls_answered(text_of("N")), "no TLS");
+  is(tls_answered(text_of("E")), "no server");
+  is(tls_answered(text_of("")), "no server");
+  // What is sent in plain text after the 'S' must not count as the server's.
+  is(tls_answered(append_text(text_of("S"), "injected")), "bad handshake");
+}
+
+// Moves what has arrived on 'from' to 'to': is there more to come?
+fn move_some(from: &conn, to: &conn) -> bool =
+  if wait_readable(from, 1) {
+    match read_text(from, 4096) {
+      Closed => false,
+      Data(t) => {
+        let ok = write_text(to, t);
+        free(t);
+        ok
+      }
+    }
+  } else {
+    true
+  }
+
+// Agrees to TLS and hands the bytes on to a listener that speaks it.
+fn serve_tls_front(l: listener, port: int) {
+  let c = accepted_one(l);
+  close_listener(l);
+  free(hear_first(c));
+  write_text(c, "S");
+  if 1 <= port && port <= 65535 {
+    match connect_tcp(LOCAL, port) {
+      ConnectFailed(code) => abort("cannot connect"),
+      Connected(s) => {
+        while move_some(c, s) && move_some(s, c) {
+        }
+        close_conn(s);
+      }
+    }
+  }
+  close_conn(c);
+}
+
+// A server with TLS that must hear nothing: the client goes when it has seen
+// the certificate.
+fn serve_nobody(l: listener) {
+  let c = accepted_one(l);
+  close_listener(l);
+  is(hear(c, 1), "");
+  close_conn(c);
+}
+
+fn tls_listening() -> listener =
+  match listen_tls(LOCAL, 0, "tests/tls/server.pem", "tests/tls/server.key") {
+    ListenFailed(code) => abort("cannot listen"),
+    CertFailed(why) => abort(why),
+    Listening(l) => l,
+  }
+
+// Connects over TLS with these parameters of the URL, and runs a statement.
+fn over_tls(port: int, rest: str) -> result[int, pg_error] {
+  let url = f"postgres://ann:pencil@{LOCAL}:{port}/shop{rest}";
+  defer free(url);
+  let db = pg_open_url(url)?;
+  defer free(db);
+  db.pg_exec("select 1")
+}
+
+test fn tls() -> result[unit, pg_error] {
+  let inner = tls_listening();
+  let l = listening();
+  let port = local_port(l);
+  let front = spawn serve_tls_front(l, local_port(inner));
+  defer join(front);
+  let server = spawn serve(inner, welcome(), steps().then("", said("UPDATE 1", "I")), 50);
+  defer join(server);
+  expect_eq(over_tls(port, "?sslrootcert=tests/tls/ca.pem")?, 1);
+  Ok(())
+}
+
+// A certificate that nobody vouches for ends it, before the user is named.
+test fn tls_with_an_unknown_certificate() {
+  let inner = tls_listening();
+  let l = listening();
+  let port = local_port(l);
+  let front = spawn serve_tls_front(l, local_port(inner));
+  let server = spawn serve_nobody(inner);
+  match over_tls(port, "") {
+    Ok(k) => expect(false),
+    Err(e) => {
+      expect(text_eq(e.code, PG_CANNOT_CONNECT));
+      expect(text_contains(e.message, "certificate"));
+      free(e);
+    }
+  }
+  join(front);
+  join(server);
+}
+
+// ---- Options ----
+
+fn from_url(url: str) -> text =
+  match pg_options_url(url) {
+    Err(e) => pg_error_text(e),
+    Ok(o) => {
+      let t = f"{o.user}@{o.host}:{o.port}/{o.database} tls {o.tls} {o.connect_ms}";
+      free(o);
+      t
+    }
+  }
+
+test fn urls() {
+  is(from_url("postgres://ann:secret@db.example.org/shop"), "ann@db.example.org:5432/shop tls true 10000");
+  is(from_url("postgresql://a%40b:s%2F%3A@[::1]:6000/my%20shop?sslmode=disable&connect_timeout=3"), "a@b@::1:6000/my shop tls false 3000");
+  is(from_url("postgres://ann@h:1/d?sslmode=disable&sslmode=verify-full&connect_timeout=1"), "ann@h:1/d tls true 1000");
+  is(from_url("postgres://ann@h:65535/x"), "ann@h:65535/x tls true 10000");
+  is(from_url("postgres://ann@localhost?sslmode=verify-full&sslrootcert=ca.pem&application_name=x&sslcert=c&sslkey=k"), "ann@localhost:5432/ann tls true 10000");
+  let weak = "only sslmode=verify-full and sslmode=disable are supported: the others do not check who the server is (sslrootcert names the file with its CA) (SQLSTATE TG007)";
+  is(from_url("postgres://ann:secret@h/d?sslmode=require"), weak);
+  is(from_url("postgres://ann:secret@h/d?sslmode=prefer"), weak);
+  is(from_url("mysql://ann:secret@h/d"), "the connection URL does not begin with postgres:// (SQLSTATE TG007)");
+  is(from_url("postgres://h/d"), "the connection URL names no user (SQLSTATE TG007)");
+  is(from_url("postgres://ann:secret@/d"), "the connection URL names no host (SQLSTATE TG007)");
+  is(from_url("postgres://ann:secret@h:0/d"), "the connection URL has the port 0 (SQLSTATE TG007)");
+  is(from_url("postgres://ann:se cret@h/d"), "the connection URL is malformed (is a special character of the password not written as %XX?) (SQLSTATE TG007)");
+  is(from_url("postgres://ann:secret@h/d?connect_timeout=0"), "connect_timeout is not between 1 and 1000000 seconds (SQLSTATE TG007)");
+  is(from_url("postgres://ann:secret@h/d?connect_timeout=x"), "connect_timeout is not a number of seconds (SQLSTATE TG007)");
+  is(from_url("postgres://ann:secret@h/d?host=x"), "the parameter 'host' of the connection URL is not known (SQLSTATE TG007)");
+}
+
+test fn zero_bytes_in_options() {
+  let name = append_byte(text_of("ann"), 0);
+  let o = pg_options_new(LOCAL, name, "x", "d");
+  is(shown(pg_open(o)), "an option of the connection has a zero byte (SQLSTATE TG007)");
+  free(o);
+  free(name);
+}

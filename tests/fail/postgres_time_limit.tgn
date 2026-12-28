@@ -1,0 +1,7 @@
+// expect: writing 'o.query_ms' may break the invariant of 'o'
+import "std/postgres"
+
+// Without a limit a query could hold its task for ever.
+fn f(o: &pg_options) {
+  o.query_ms = 0;
+}

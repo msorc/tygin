@@ -212,7 +212,10 @@ Rules:
   since it may run many times. It may create and use up its own, and it
   may use up a `var` array or list that it refills in the same
   iteration.
-- The condition may not consume linear values or assign vars.
+- The condition may not consume linear values or assign vars. It may call a
+  function that writes what it borrows, as in `while q.sql_step(db)? {`:
+  what it writes counts as written by the loop, and `decreases` is measured
+  before the condition runs.
 - `decreases a, b` is a tuple compared lexicographically (see
   [Proofs](proofs.md#lexicographic-measures)): on each path to the next
   iteration the first component that changes must shrink and be `>= 0`.

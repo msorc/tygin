@@ -1,0 +1,18 @@
+// expect: cannot show this loop terminates
+// What the condition does to the measure counts too.
+fn up(a: &arr(int, 1)) -> (r: bool)
+  requires a[0] < 1000
+  ensures a[0] == old(a)[0] + 1 && r
+{
+  a[0] = a[0] + 1;
+  true
+}
+
+fn main() {
+  let a = arr_new(1, 5);
+  while up(a) invariant 0 <= a[0] && a[0] < 10 decreases a[0] {
+    a[0] = a[0] - 1;
+  }
+  assert a[0] == 5;
+  free(a);
+}

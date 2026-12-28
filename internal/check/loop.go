@@ -664,12 +664,36 @@ func (fs *fstate) while(s *syntax.WhileS) {
 		if fs.assigns != assigns {
 			errf(s.Cond.Info().Pos, "a loop condition cannot assign to a 'var'")
 		}
-		if len(fs.wrote) != wrote {
+		// What it calls may write what it borrows ('while q.sql_step(db)? {'):
+		// loopStmt forgets that at the loop head as it does for the body.
+		if len(fs.wrote) != wrote && writesItself(s.Cond) {
 			errf(s.Cond.Info().Pos, "a loop condition cannot write into an array")
 		}
 		return c
 	}
 	fs.loopStmt(s.Pos, s.Cond, cond, s.Invs, s.Decreases, s.Body, nil)
+}
+
+// writesItself reports whether e has a statement that writes into an array
+// or a field, or a call of a built-in that does.
+func writesItself(e syntax.Expr) bool {
+	found := false
+	walkExpr(e, func(x syntax.Expr) {
+		switch x := x.(type) {
+		case *syntax.BlockE:
+			for _, s := range x.Stmts {
+				switch s.(type) {
+				case *syntax.AssignIdxS, *syntax.AssignFieldS:
+					found = true
+				}
+			}
+		case *syntax.CallE:
+			if x.Name == "replace" || x.Name == "try_set" {
+				found = true
+			}
+		}
+	})
+	return found
 }
 
 // forCtr is the counter of a 'for' loop: its binding and its range.
@@ -746,7 +770,7 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 	names := map[string]bool{}
 	fs.markIters(body)
 	fs.c.assignedIn(body, names)
-	fs.c.assignedIn(test, names) // it may send and receive
+	fs.c.assignedIn(test, names) // it may send and receive, and call what writes
 	// 1. The invariant holds on entry.
 	var cands []*cand
 	if fs.pass.infer && fs.dead == alive {
@@ -765,6 +789,10 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 	rw := map[string]bool{}
 	fs.c.rowWritesIn(body, rw)
 	fs.fnValueWritesIn(body, names, rw)
+	if test != nil {
+		fs.c.rowWritesIn(test, rw)
+		fs.fnValueWritesIn(test, names, rw)
+	}
 	sw := fs.slotWritesIn(test, body) // a '?' in the test may run a 'defer' that writes
 	entryTy := map[*binding]Ty{}      // what each var was before the loop
 	for _, b := range fs.mutables() {
@@ -830,9 +858,19 @@ func (fs *fstate) loopStmt(pos diag.Pos, test syntax.Expr, cond func() static.Te
 	if ctr != nil && !hiddenIndex(ctr.b.name) { // the hidden index of 'for x in a' (forin.go)
 		fs.recordBind(ctr.b.name, ctr.b.ty, ctr.b.ty, ctr.b.pos)
 	}
+	// The measure is taken where the end of the iteration takes it, before
+	// the condition: one that writes would else hide what it does to it.
 	var before []static.Term
+	for _, b := range muts {
+		if t, ok := loopTy[b]; ok {
+			b.ty = t
+		}
+	}
 	for _, dec := range decs {
 		before = append(before, conv0(dec, fs))
+	}
+	for k, b := range muts {
+		b.ty = saved[k]
 	}
 	var better syntax.Expr // a measure to suggest if these fail (howto.go)
 	var betterAt static.Term

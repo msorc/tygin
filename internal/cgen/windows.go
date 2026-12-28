@@ -622,6 +622,7 @@ const winNone = `
 #define tl_listen_tls_with(...) 1
 #define tl_connect_tls(...) 1
 #define tl_connect_tls_with(...) 1
+#define tl_start_tls(...) 1
 #define tl_tls_alpn(...) false
 #define tl_tls_peer_verified(...) false
 #define tl_argv_strs(...) NULL

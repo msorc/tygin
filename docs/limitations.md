@@ -680,6 +680,13 @@ See [Collections](language/collections.md),
   its worker thread while it runs and cannot be interrupted; only waiting
   for a lock parks the task. No custom functions, backup, incremental
   blobs, statement cache or rows derived into records.
+- **PostgreSQL** (`std/postgres`; [PostgreSQL](language/postgres.md)): no
+  `COPY`, `LISTEN`/`NOTIFY`, pool, cancelling from outside, Unix sockets or
+  channel binding. A result is fetched whole, up to `max_result` bytes. After
+  a time limit the connection is of no more use. SQL, the number of columns
+  and their types are checked when the program runs. That the module follows
+  the protocol is tested, not proved, and passwords are not wiped from
+  memory. The name lookup of the host is not bounded by `connect_ms`.
 - **Numbers as bytes** (`std/bytes`): a float read back is proved equal,
   or NaN for NaN; that every bit of a NaN and the sign of zero survive
   is tested, not proved. `put_i64..`/`get_i64..` state the value under
@@ -773,7 +780,7 @@ See [Concurrency](language/concurrency.md),
 - Windows: x86-64 only, and with a C compiler that has the mingw-w64
   libraries (`zig`, llvm-mingw), not Microsoft's. [Programs
   there](tooling.md#programs-for-windows) have no
-  sockets, TLS, `std/sqlite`, child processes, signals, or permission bits
+  sockets, TLS, `std/sqlite`, `std/postgres`, child processes, signals, or permission bits
   and owners of files (`tygin build` refuses those). A write to a
   pipe that is full holds up its worker thread, so with `TYGIN_WORKERS=1` all
   tasks. A program that writes to a pipe whose reader is gone runs on.

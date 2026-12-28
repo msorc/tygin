@@ -255,6 +255,8 @@ fn main() {
   bytes (`hex_encode` it); in pieces `let s = sha256_new(); sha256_update(s,
   part); let d = sha256_final(s);`. Check a signature with `sha256_equal(a, b)`,
   never `==`.
+- `sha256_pbkdf2(password, salt, rounds)`: a key from a password. `std/scram`:
+  the client of a SCRAM-SHA-256 login.
 - `std/url`: `url_parse(t)` / `url_parse_ref(t)` (`/a?b` too) -> `u.scheme`,
   `u.host` (texts), `u.port` (`-1`: none), `u.path`, `u.query`
   (`option[text]`); `url_encode(t)`, `url_decode(t)`, `url_query_parse(q)` ->

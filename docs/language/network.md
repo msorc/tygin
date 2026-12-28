@@ -30,6 +30,7 @@ so a refused connection or a failed `accept` is a value, never a crash.
 | `connect_tls_ca(host, port, ca)` | `connected` (with `TlsFailed`) | the same, trusting the CA certificates of the PEM file `ca` instead |
 | `listen_tls(host, port, cert, key)` | `listened` (with `CertFailed`) | a listener whose `accept`ed conns speak TLS; `cert` is a PEM chain (leaf first), `key` its private key |
 | `connect_tls_with(host, port, ca, cert, key, alpn, ms)` | `connected` (with `TlsFailed`) | `connect_tls` with options: a CA file, a client certificate, ALPN, a timeout ([TLS options](#tls-options)) |
+| `start_tls(c, host, ca, cert, key, alpn, ms)` | `connected` (with `TlsFailed`) | TLS on a conn that began in plain text ([Starting TLS later](#starting-tls-later)) |
 | `listen_tls_with(host, port, cert, key, client_ca, require, alpn)` | `listened` (with `CertFailed`) | `listen_tls` with client certificates and ALPN |
 | `tls_alpn(c)` | `negotiated` | the ALPN protocol chosen on a TLS conn |
 | `tls_peer_verified(c)` | `bool` | the peer showed a certificate that verified |
@@ -503,6 +504,37 @@ refused clients, ALPN without a common protocol, the timeout and the
 option errors, and
 [`tests/stress/tls_mutual.tgn`](../../tests/stress/tls_mutual.tgn)
 forty clients with and without certificates at once.
+
+### Starting TLS later
+
+In some protocols the client asks for TLS in plain text and goes on
+encrypted: PostgreSQL ([`std/postgres`](postgres.md) does it), SMTP with
+`STARTTLS`, LDAP. `start_tls(c, host, ca, cert, key, alpn, ms)` takes the
+`conn` and gives it back with TLS, once the handshake is done and the
+certificate has been checked against `host`:
+
+```tygin
+fn go_on(c: conn) {
+  match start_tls(c, "mail.example.org", "", "", "", "", 5000) {
+    ConnectFailed(code) => println(f"no handshake in time ({code})"),
+    TlsFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Connected(tls) => {
+      write_text(tls, "EHLO me.example.org\r\n");
+      close_conn(tls);
+    }
+  }
+}
+```
+
+The arguments after the conn are those of `connect_tls_with`. `c` is used up
+in each case, so nothing can be sent in plain text by mistake afterwards, and
+if it fails the connection is closed. Read exactly the server's answer
+before the call: if bytes after it have arrived already, `start_tls` fails.
+Someone in the middle could have put them there, for the program to take for
+what the server said under TLS.
 
 ## Not covered
 

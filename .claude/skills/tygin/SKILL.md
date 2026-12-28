@@ -445,7 +445,7 @@ module whose names you write.
 | services | `log`, `metrics` (Prometheus), `sha256` (HMAC), `time`, `tz`, `errors` (context on `?`), `files` |
 | HTTP services and clients | `http`, `http_server`, `http_client`: [references/http.md](references/http.md) |
 | a whole service over SQLite | copy `apps/stockroom/` of the Tygin repository: [references/http.md](references/http.md#a-whole-service) |
-| databases | `sqlite`: [references/sqlite.md](references/sqlite.md) |
+| databases | `sqlite`: [references/sqlite.md](references/sqlite.md); `postgres`: [references/postgres.md](references/postgres.md) |
 | iterators, defaults, hashing | `iter`, `default`, `hash` |
 | numbers and geometry | `math`, `vec2`, `vec3`, `mat3`, `mat4`, `quat`, `geom`, `bvh`, `grid3`, `predicates` (f32: `mathf`, `vec3f`, ...) |
 
@@ -495,6 +495,7 @@ Each file stands alone, with programs that verify. Read the one you need.
 | [io.md](references/io.md) | files, locks, sockets, TLS, UDP, child processes, signals |
 | [http.md](references/http.md) | an HTTP service with state, routes, JSON answers; a client |
 | [sqlite.md](references/sqlite.md) | connections, statements, rows, transactions, errors |
+| [postgres.md](references/postgres.md) | the same for a PostgreSQL server |
 | [c.md](references/c.md) | `extern fn`, handles, C structs, callbacks, `link` |
 | [modules.md](references/modules.md) | imports, `pub`, packages (`tygin.pkg`) |
 | [gradual.md](references/gradual.md) | `checked`, `trusted`, `assume`, `try_get` |

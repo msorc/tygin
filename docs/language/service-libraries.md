@@ -80,6 +80,7 @@ in [`examples/encodings.tgn`](../../examples/encodings.tgn).
 | `sha256_update_part(s, t, i, j)` | adds `t[i..j]` without copying it (`0 <= i && i <= j && j <= n` proved) |
 | `sha256_hmac(key, t)` | the HMAC-SHA256 of `t`, a `text(32)`; the key may have any length |
 | `sha256_hmac_new(key)`, `sha256_hmac_update(m, t)`, `sha256_hmac_final(m)` | the same in pieces |
+| `sha256_pbkdf2(password, salt, rounds)` | PBKDF2 with HMAC-SHA256, a `text(32)`: a key made from a password, slowly on purpose (`rounds >= 1` proved) |
 | `sha256_equal(a, b)` | are the texts equal? In a time that depends on their lengths only |
 
 A signature that comes from outside is checked with `sha256_equal`, not
@@ -122,6 +123,38 @@ size; to hash many gigabytes, bind OpenSSL's function with an
 and that its arithmetic does not overflow by accident; that the digests
 are right is tested, with the vectors of FIPS 180-4 and RFC 4231 and
 against another implementation. Keys are not wiped from memory.
+
+## Passwords over a network: `std/scram`
+
+SCRAM-SHA-256 (RFC 7677) shows a server that the client knows a password
+without sending it, and shows the client that the server knows it too.
+[`std/postgres`](postgres.md) logs in with it. For another protocol, `std/scram`
+makes the messages, and sending them is up to you:
+
+```tygin
+import "std/scram"
+
+// Sends a message and gives the server's answer.
+fn log_in(ask: fn(&text) -> text, user: &text(n), password: &text(m)) -> result[unit, scram_error] {
+  let s = scram_new(user);
+  defer free(s);
+  let first = scram_first(s);
+  defer free(first);
+  let server_first = ask(first);
+  defer free(server_first);
+  let last = scram_answer(s, password, server_first)?;
+  defer free(last);
+  let server_final = ask(last);
+  defer free(server_final);
+  scram_verify(s, server_final)  // only now it is the server
+}
+```
+
+The number of PBKDF2 rounds comes from the server: fewer than 4096 or more
+than a million are an error (`ScramRounds`). No error holds the password.
+There is no channel binding, so use it over TLS with the certificate
+checked. A password that is not ASCII is taken as its bytes, without the
+normalization of RFC 4013.
 
 ## URLs: `std/url`
 

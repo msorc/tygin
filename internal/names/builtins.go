@@ -111,6 +111,7 @@ close_udp(u: udp) -> bool
 connect_tls(host: str | &text, port: int) -> connected(true)
 connect_tls_ca(host: str | &text, port: int, ca: str | &text) -> connected(true)
 connect_tls_with(host, port, ca, cert, key, alpn, ms) -> connected(true)
+start_tls(c: conn, host, ca, cert, key, alpn, ms) -> connected(true)
 listen_tls(host: str | &text, port: int, cert: str | &text, key: str | &text) -> listened(true)
 listen_tls_with(host, port, cert, key, client_ca, require: bool, alpn) -> listened(true)
 tls_alpn(c: &conn) -> negotiated

@@ -1,0 +1,10 @@
+// expect: 'tx' would leak if this '?' returns early
+import "std/postgres"
+
+fn f(db: &pg_db(d)) -> result[unit, pg_error] {
+  let tx = db.pg_begin()?;
+  db.pg_exec("DELETE FROM t")?;
+  let r = tx.pg_commit(db);
+  free(tx);
+  r
+}
