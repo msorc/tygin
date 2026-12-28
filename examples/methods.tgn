@@ -73,7 +73,5 @@ fn main() {
   // A qualified import: its functions are called as g.area(b); inside
   // the library, its own method calls (b.width()) are renamed with it.
   let b = g.box_new(3, 4);
-  let w = g.widen(b, 2);
-  println(g.area(w));
-  free(w);
+  println(g.area(g.widen(b, 2)));
 }

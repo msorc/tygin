@@ -327,7 +327,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		}
 		return fs.staticOnly(e, "a slice [i..j]")
 	case *syntax.IndexE:
-		t := fs.index(e)
+		t := fs.readPlace(e, func() Ty { return fs.index(e) })
 		if isLinear(t) && fs.placeOK != syntax.Expr(e) {
 			throw(fs.c.archElem(diag.Errorf(e.Pos, "cannot move an element out of the array '%s': reading '%s' only borrows it", describe(e.Arr), describe(e)).
 				Note("use it in place: match on %s, test it with '%s == V' or pass it to a '&' parameter", describe(e), describe(e)).
@@ -397,7 +397,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 				}
 			}
 		}
-		t := fs.fieldPlace(e)
+		t := fs.readPlace(e, func() Ty { return fs.fieldPlace(e) })
 		if isLinear(t) && fs.placeOK != syntax.Expr(e) {
 			rec := e.X.Info().RT.Name
 			throw(diag.Errorf(e.Pos, "cannot move the field '%s' out of '%s': reading a field only borrows it", describe(e), describe(e.X)).
@@ -1004,6 +1004,9 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty { return fs.borrowIn(e, 0) }
 // says (lend.go).
 func (fs *fstate) borrowIn(e syntax.Expr, how lending) Ty {
 	copyOK := how&lendCopy != 0
+	if how&lendTemp != 0 {
+		defer fs.allowTemp(e)()
+	}
 	if how&lendView != 0 {
 		if se, ok := fs.viewPlace(e); ok {
 			return fs.view(se)
@@ -1071,11 +1074,10 @@ func (fs *fstate) borrowIn(e syntax.Expr, how lending) Ty {
 			return t
 		}
 		if isLinear(t) {
-			if c, ok := e.(*syntax.CallE); ok && c.Name == "text_of" && how&lendStr != 0 {
-				throw(diag.Errorf(e.Info().Pos, "this temporary text would be leaked").
-					Note("a str is lent as it is where a text is borrowed: pass %s", srcText(c.Args[0])))
+			if !fs.isTemp(e, t) {
+				throw(fs.tempLeak(e, t)) // temp.go
 			}
-			throw(fs.tempLeak(e, t)) // howto.go
+			return t
 		}
 		if isTup { // a tuple is passed by address, also as a copied T
 			throw(diag.Errorf(e.Info().Pos, "a '&' parameter borrows a tuple held in a variable, and this one is built on the spot").
@@ -1090,6 +1092,9 @@ func (fs *fstate) borrowIn(e syntax.Expr, how lending) Ty {
 		errf(e.Info().Pos, "expected an array or record, found %s", shape(t))
 	}
 	b := fs.use(v)
+	if fs.tempVar(v, b) { // the value of a '?' (temp.go)
+		return b.ty
+	}
 	if _, poison := b.ty.(TyErr); !poison && copyOK && !isLinear(b.ty) {
 		v.RT = rtOf(b.ty)
 		return b.ty
@@ -1216,6 +1221,7 @@ func (fs *fstate) wantBool(e syntax.Expr, t Ty) static.Term {
 // without moving it, which is what a loop over a list needs: 'while cur !=
 // Nil { ... }'. It returns nil for comparisons it does not handle.
 func (fs *fstate) tagTest(e *syntax.BinE) Ty {
+	defer fs.allowTemp(e.L)()
 	if ie, ok := e.L.(*syntax.IndexE); ok {
 		return fs.elemTagTest(e, ie) // linarr.go
 	}
@@ -1235,6 +1241,7 @@ func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 	return fs.tagTestOf(e, x.Name, et, func() {
 		fs.use(x) // read, not moved: only the tag is looked at
 		x.RT = rtOf(b.ty)
+		fs.tempVar(x, b) // temp.go
 	})
 }
 
@@ -1412,14 +1419,14 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		// sum when x is (u64.go), and so is 0xcbf2.. ^ x; the None of
 		// None == f(x) its option's.
 		rt = fs.placeArg(e.R)
-		lt = fs.inferWant(e.L, wantOf(rt))
+		lt = fs.placeWant(e.L, wantOf(rt))
 	} else {
 		lt = fs.placeArg(e.L)
 		rec, isRec := lt.(TyRec)
 		rc, isCall := e.R.(*syntax.CallE)
-		built := isCall && fs.c.genVariants[rc.Name] != nil && !isLinear(lt) // f(x) == Ok(3); a linear one is a temporary (placeArg)
+		built := isCall && fs.c.genVariants[rc.Name] != nil // f(x) == Ok(3)
 		if signedLiteral(e.R) || fs.bareVariant(e.R) || built || isRec && fs.c.isCStruct(rec.Name) && fs.c.recs.at(rec.Name).Generic != "" && (e.Op == "==" || e.Op == "!=") {
-			rt = fs.inferWant(e.R, wantOf(lt)) // also 'h == slotmap_none()'
+			rt = fs.placeWant(e.R, wantOf(lt)) // also 'h == slotmap_none()'
 		} else {
 			rt = fs.placeArg(e.R)
 		}

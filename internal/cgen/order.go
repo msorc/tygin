@@ -285,21 +285,28 @@ func (g *gen) operands(e syntax.Expr) (ops []syntax.Expr, keep, lent []bool) {
 		if e.Erased || e.FnValue || e.Ctor != nil || len(e.ReqChecks) > 0 || len(e.Args) < 2 || e.Name == syntax.FmtName {
 			return nil, nil, nil
 		}
-		prts := g.paramRTs(e)
-		keep, lent = make([]bool, len(e.Args)), make([]bool, len(e.Args))
-		d := g.fdecls[e.Name]
-		for i := range e.Args {
-			keep[i] = prts[i] != nil && prts[i].Ref
-			lent[i] = g.lentArray(e, i)
-			if d != nil && d.Extern && e.CName == "" && i < len(d.Params) {
-				if _, ok := d.Params[i].Ty.(*syntax.TFn); ok {
-					keep[i] = true
-				}
-			}
-		}
+		keep, lent = g.lentArgs(e)
 		return e.Args, keep, lent
 	}
 	return nil, nil, nil
+}
+
+// lentArgs tells which arguments of the call e must stay in place, and which
+// are lent arrays (see operands).
+func (g *gen) lentArgs(e *syntax.CallE) (keep, lent []bool) {
+	prts := g.paramRTs(e)
+	keep, lent = make([]bool, len(e.Args)), make([]bool, len(e.Args))
+	d := g.fdecls[e.Name]
+	for i := range e.Args {
+		keep[i] = prts[i] != nil && prts[i].Ref
+		lent[i] = g.lentArray(e, i)
+		if d != nil && d.Extern && e.CName == "" && i < len(d.Params) {
+			if _, ok := d.Params[i].Ty.(*syntax.TFn); ok {
+				keep[i] = true
+			}
+		}
+	}
+	return keep, lent
 }
 
 // lentArray tells whether argument i of the call e is an array variable
@@ -340,7 +347,10 @@ func lentFx(e syntax.Expr) *fx {
 // evaluated before later ones: it returns their declarations, "" if
 // none is needed. Until done is called, g.expr gives the bound
 // operands' temporaries.
-func (g *gen) order(ops []syntax.Expr, keep, lent []bool) (pre string, done func()) {
+//
+// temps are the temporaries that operands are parts of (temp.go). They are
+// bound too, each in its operand's place.
+func (g *gen) order(ops []syntax.Expr, keep, lent []bool, temps ...syntax.Expr) (pre string, done func()) {
 	n := len(ops)
 	fxs := make([]*fx, n)
 	for i, x := range ops {
@@ -350,7 +360,7 @@ func (g *gen) order(ops []syntax.Expr, keep, lent []bool) (pre string, done func
 		}
 	}
 	bind := make([]bool, n)
-	any := false
+	any := len(temps) > 0
 	for i := 0; i < n-1; i++ {
 		if keep != nil && keep[i] {
 			continue
@@ -367,9 +377,9 @@ func (g *gen) order(ops []syntax.Expr, keep, lent []bool) (pre string, done func
 	}
 	var b strings.Builder
 	var bound []syntax.Expr
-	for i, x := range ops {
-		if !bind[i] {
-			continue
+	hold := func(x syntax.Expr) {
+		if _, ok := g.bound[x]; ok {
+			return // around e already (withTemps)
 		}
 		c := g.expr(x)
 		g.counter++
@@ -380,6 +390,15 @@ func (g *gen) order(ops []syntax.Expr, keep, lent []bool) (pre string, done func
 		}
 		g.bound[x] = tmp
 		bound = append(bound, x)
+	}
+	for i, x := range ops {
+		t := tempRoot(x)
+		if slices.Contains(temps, t) {
+			hold(t)
+		}
+		if bind[i] {
+			hold(x)
+		}
 	}
 	return b.String(), func() {
 		for _, x := range bound {

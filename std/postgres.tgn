@@ -422,9 +422,7 @@ type pg_plan {
 
 impl pg_db {
   fn db_new(c: conn, o: &pg_options) -> pg_db {
-    let raw = random_bytes(8);
-    let id = text_i64be(raw, 0);
-    free(raw);
+    let id = text_i64be(random_bytes(8), 0);
     var plans = arr_empty[T = option[pg_plan]](MAX_PLANS);
     for i in 0..MAX_PLANS invariant len(plans) == i {
       plans = arr_push(plans, None);
@@ -737,9 +735,7 @@ fn server_error(t: &text(n)) -> (e: pg_error, fatal: bool) {
 
 // The last message, as an error.
 fn take_error(db: &pg_db) -> pg_error {
-  let t = body(db);
-  let (e, fatal) = server_error(t);
-  free(t);
+  let (e, fatal) = server_error(body(db));
   if fatal {
     db.broken = true;
   }
@@ -843,9 +839,7 @@ fn collect(db: &pg_db, a: &pg_answer, keep: bool, until: int) -> result[unit, pg
         free(e);
       }
     } else if kind == M_DONE {
-      let t = body(db);
-      let k = changed_rows(t);
-      free(t);
+      let k = changed_rows(body(db));
       if 0 <= a.changed && a.changed < MAX_BUF {
         a.changed = a.changed + k;
       }
@@ -932,9 +926,7 @@ enum pg_secured { NotSecured(e: pg_error), Secured(c: conn) }
 
 // Asks the server for TLS and begins it, on a connection that said nothing yet.
 fn secured(c: conn, o: &pg_options, until: int) -> pg_secured {
-  let ask = put32(put32(text_of(""), 8), 80877103);
-  let sent = write_text_within(c, ask, left_ms(until));
-  free(ask);
+  let sent = write_text_within(c, put32(put32(text_of(""), 8), 80877103), left_ms(until));
   let answer = if !sent {
     -1
   } else {
@@ -1222,9 +1214,7 @@ fn put_stmt_name(b: text, name: int) -> text =
   if name == 0 {
     append_byte(b, 0)
   } else {
-    let t = f"s{name}";
-    let r = put_name(b, t);
-    free(t);
+    let r = put_name(b, f"s{name}");
     r
   }
 

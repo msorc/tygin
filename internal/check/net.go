@@ -248,7 +248,7 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		// everything went out within ms; later writes then fail as well.
 		fs.arity(e, 3)
 		fs.handleArg(e.Args[0], e.Name, false, "conn")
-		fs.strOrTextOut(e.Args[1], e.Name)
+		fs.strOrText(e.Args[1], e.Name)
 		fs.msArg(e.Args[2], e.Name)
 		return TyBool{fs.freshBool("write_text_within(...)")}
 	case "wait_readable":
@@ -268,7 +268,7 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		fs.handleArg(e.Args[0], e.Name, false, "udp")
 		fs.strOrText(e.Args[1], e.Name)
 		fs.portArg(e.Args[2], 1, "UDP")
-		fs.strOrTextOut(e.Args[3], e.Name)
+		fs.strOrText(e.Args[3], e.Name)
 		return TyBool{fs.freshBool("send_to(...)")}
 	case "recv_from":
 		fs.arity(e, 2)

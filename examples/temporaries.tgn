@@ -1,0 +1,75 @@
+// A value that is made on the spot and only looked at needs no name: the call,
+// the comparison or the read that borrows it frees it when it is done.
+import "std/text"
+
+type person {
+  pub name: text,
+  pub age: int,
+}
+
+enum lookup {
+  Found(p: person),
+  Missing(id: int),
+}
+
+impl person {
+  pub fn person_new(name: &text, age: int) -> (r: person)
+    ensures r.age == age
+  = person { name: slice(name, 0, len(name)), age: age }
+}
+
+fn find(id: int) -> lookup {
+  if id == 1 {
+    Found(person_new("Ann", 41))
+  } else {
+    Missing(id)
+  }
+}
+
+fn greeting(name: &text) -> text = f"hello, {name}"
+
+fn half(n: int) -> result[text, text] {
+  if n % 2 == 0 {
+    Ok(int_to_text(n / 2))
+  } else {
+    Err(f"{n} is odd")
+  }
+}
+
+// 'half(n)?' is such a value too; an Err returns before there is a text.
+fn digits(n: int) -> result[int, text] = Ok(len(half(n)?))
+
+fn main() {
+  // arguments of '&' parameters
+  println(greeting(int_to_text(7)));
+  println(text_eq(greeting("Bob"), "hello, Bob"));
+  println(f"[{greeting(f"number {2 + 1}")}]");
+  // both sides of '==', and a test of the variant
+  println(find(1) == Found(person_new("Ann", 41)));
+  println(find(2) == Missing);
+  // a field, an element, a part
+  let age = person_new("Eve", 30).age;
+  assert age == 30;  // what the call promises is known after it
+  println(age);
+  println(arr_new(3, 5)[2]);
+  println(text_of("temporary")[0..4]);
+  println(digits(256));
+  println(digits(7));
+  // One with a name is used up by hand, as before.
+  let g = greeting("Zoe");
+  println(g);
+  println(len(g));
+  free(g);
+}
+
+test fn unknown_ids_are_missing() {
+  expect(find(9) == Missing);
+  expect_eq(find(9), Missing(9));
+  expect(find(1) != Missing);
+}
+
+test fn odd_numbers_have_no_half() -> result[unit, text] {
+  expect(text_eq(half(8)?, "4"));
+  expect(half(3) == Err);
+  Ok(())
+}

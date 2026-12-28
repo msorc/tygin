@@ -68,9 +68,7 @@ checked fn offset_in(lo: int, x: int) -> int = offset(lo, x, lo + 100)
 
 // slice bounds are tested too.
 checked fn tail_len(t: &text(n), i: int) -> int {
-  let s = slice(t, i, n);
-  let k = len(s);
-  free(s);
+  let k = len(slice(t, i, n));
   k
 }
 

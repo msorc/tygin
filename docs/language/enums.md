@@ -329,9 +329,10 @@ fn value_or(r: &result[int, text], other: int) -> int {
 - To deal with one variant of an owned enum and pass the others on, test it
   first: `if j == Failed { match j { Failed(why) => { free(why); Waiting } } }
   else { j }`.
-- A call that gives a copied value can be tested as it is (`parse_int(t) !=
-  IsInt`). One that gives a linear value cannot, since nothing would free it:
-  "this temporary result[int, text] would be leaked". Bind it with `let` first.
+- A call can be tested as it is: `parse_int(t) != IsInt`, `store_add(s, x) ==
+  Ok`. A linear value is freed after the test
+  ([Values without a name](arrays.md#values-without-a-name)), so bind it with
+  `let` if its fields matter, such as the text of an `Err`.
 - The variant of an indexed enum is not part of its type. The branches know the
   `where` clause of `V`, or that one of the others holds, so a `match` can leave
   out an arm if these clauses exclude each other, as in `reply` above.
@@ -351,9 +352,9 @@ loop along its last field of the same type, so a long list takes no stack.
 
 Both sides are only *looked at*: a list, record or other linear value
 named by a variable, a field or an array element is borrowed in place,
-not moved, and can be used afterwards. A linear value that is not a name
-(`a == make()`) would be leaked and is rejected: bind it with `let` and
-free it. Statically the result
+not moved, and can be used afterwards. One that is made there (`a ==
+make()`) is freed after the comparison
+([Values without a name](arrays.md#values-without-a-name)). Statically the result
 is known through the tracked parts: for an enum without indices, the
 tags are equal and, under each variant, its payloads are (so after `if s
 == Circle(3)` a `match` knows `r == 3`), with the same rules as records

@@ -1,0 +1,14 @@
+// expect: this is one that holds a file
+// What is freed after the call that borrows it is memory only.
+type log {
+  f: file,
+  lines: int,
+}
+
+impl log {
+  fn open(f: file) -> log = log { f: f, lines: 0 }
+}
+
+fn lines(f: file) -> int = log.open(f).lines
+
+fn main() {}

@@ -79,9 +79,7 @@ fn main() {
   println(sum8(d));
   println(largest(d));  // 'p' is 112
   free(d);
-  let c = grey(200);
-  println(luma(c));
-  free(c);
+  println(luma(grey(200)));
   println(sat_add(100, 100));
   println(sat_add(-100, -100));
   println(sat_add(-5, 3));

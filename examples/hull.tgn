@@ -158,18 +158,14 @@ test fn square() {
 
 test fn nearly_a_line() {
   let p = on_line(300);
-  let h = hull(p);
-  expect_eq(outside(p, h), 0);
-  free(h);
+  expect_eq(outside(p, hull(p)), 0);
   free(p);
 }
 
 test fn few_points() {
   for n in 0..3 {
     let p = on_line(n);
-    let h = hull(p);
-    expect_eq(len(h), n);
-    free(h);
+    expect_eq(len(hull(p)), n);
     free(p);
   }
 }

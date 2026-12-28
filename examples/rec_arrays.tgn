@@ -91,9 +91,7 @@ fn main() {
   }
   println(vec_len(v));
   println(v.data[9].price);
-  let first = vec_replace(v, 0, new_order(100, 2, 3));
-  println(first.id);
-  free(first);
+  println(vec_replace(v, 0, new_order(100, 2, 3)).id);
   let (top, w) = vec_pop(v);
   println(top);
   free(top);

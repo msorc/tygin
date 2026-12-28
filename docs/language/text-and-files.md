@@ -178,9 +178,7 @@ fn main() {
   println(verb("GET "));     // the length of a literal is known: 4
   let method = text_of("PUT");
   println(text_eq(method, "PUT"));  // the built-ins take one too
-  let line = concat(method, " /");
-  println(line);
-  free(line);
+  println(concat(method, " /"));
   free(method);
   let words = "one two";
   println(spaces(words));  // a str variable: measured at the call
@@ -239,8 +237,8 @@ fn main() {
   `print` writes, such as `pt { x: 1, y: 2 }`, see
   [Enums](enums.md#equality-and-printing)). Arrays and values holding
   files, connections or functions are errors ("... not every part of it
-  has print"); a linear value that is not a name would be leaked and is
-  rejected.
+  has print"). A value that is made in the hole is freed after it
+  ([Values without a name](arrays.md#values-without-a-name)).
 - **Escapes:** `{{` and `}}` are literal braces; `\n`, `\t`, `\r`,
   `\"`, `\\` as in other strings (no `\0`: literals are C strings). An
   unterminated `{`, a single `}`, an empty hole and an unknown escape
@@ -250,14 +248,10 @@ fn main() {
   5 bytes, `{name:<8}` pads on the right) and, for floats, a precision
   (`{x:.3}`, as C's `%.3f`; at most 100). Without a precision a float
   shows its shortest round-trip digits, as `print`.
-- **Printing directly:** `print`, `println`, `write_text` and `send_to`
-  take an f-text as a temporary and free it after the call, so
-  `println(f"total {n}")` needs no `let`. The same goes for any call
-  that returns a text: `println(int_to_text(x))`, `write_text(f,
-  bytes_to_text(b))`. Anywhere else a temporary text is a leak, so it
-  must be bound with `let` (or returned) and freed:
-  `open_read(f"{dir}/x")` is rejected ("this temporary text would be
-  leaked"); bind it first.
+- **Without a `let`:** an f-text that a call only borrows is freed after the
+  call, like any other value made on the spot: `println(f"total {n}")`,
+  `open_read(f"{dir}/x")`, `text_eq(f"{n}", "7")`
+  ([Values without a name](arrays.md#values-without-a-name)).
 
 See [`examples/format.tgn`](../../examples/format.tgn).
 
@@ -778,9 +772,7 @@ fn main() {
   var i = 1;
   let argc = arg_count();
   while i < argc invariant 1 <= i && i <= argc decreases argc - i {
-    let a = arg(i);
-    println(a);
-    free(a);
+    println(arg(i));
     i = i + 1;
   }
   match get_env("HOME") {

@@ -263,6 +263,9 @@ func (g *gen) param(name string, rt *syntax.RType) string {
 // there: variables, fields, elements), else its value.
 func (g *gen) refArg(x syntax.Expr, rt *syntax.RType) string {
 	if rt != nil && rt.Ref {
+		if c, ok := g.bound[x]; ok {
+			return "&(" + c + ")" // a temporary (temp.go)
+		}
 		if rt.Kind == syntax.RRec && !isPlace(x) {
 			// An extern struct built on the spot (callback.go): a
 			// one-element array literal lives until the end of the block.
@@ -1156,6 +1159,9 @@ func (g *gen) expr(e syntax.Expr) string {
 	if c, ok := g.bound[e]; ok {
 		return c // an operand evaluated before the others (order.go)
 	}
+	if ops, temps := g.temps(e); temps != nil {
+		return g.withTemps(e, ops, temps) // temp.go
+	}
 	if ops, keep, lent := g.operands(e); ops != nil {
 		if pre, done := g.order(ops, keep, lent); pre != "" {
 			c := g.expr1(e)
@@ -1619,7 +1625,7 @@ func isByteArr(t *syntax.RType) bool {
 func matchedInPlace(x syntax.Expr) bool {
 	switch x := x.(type) {
 	case *syntax.VarE:
-		return x.Ctor == nil && x.Fn == "" && x.LenOf == ""
+		return x.Ctor == nil && x.Fn == "" && x.LenOf == "" && !x.Temp
 	case *syntax.FieldE:
 		return matchedInPlace(x.X)
 	case *syntax.IndexE:
@@ -2109,11 +2115,6 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 			return fmt.Sprintf("({ char b_%d[48]; tl_i128_fmt(b_%d, %s); %sstr(b_%d); })", g.counter, g.counter, args[0], p, g.counter)
 		case syntax.RArr:
 			p += "text"
-			if isTempText(e.Args[0]) { // a temporary: freed after printing
-				g.counter++
-				return fmt.Sprintf("({ tl_text p_%d = %s; tl_unit r_%d = %s(p_%d); free(p_%d.data); r_%d; })",
-					g.counter, args[0], g.counter, p, g.counter, g.counter, g.counter)
-			}
 		default:
 			p += "int"
 		}

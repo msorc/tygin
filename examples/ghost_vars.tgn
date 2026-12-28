@@ -83,8 +83,6 @@ fn main() {
   }
   println();
   println(index_of(a, 7));
-  let d = doubled(a);
-  println(d[2]);
-  free(d);
+  println(doubled(a)[2]);
   free(a);
 }

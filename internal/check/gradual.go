@@ -110,7 +110,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 	switch e.Name {
 	case "try_get":
 		fs.arity(e, 2)
-		a := fs.borrowArr(e.Args[0], lendView)
+		a := fs.borrowArr(e.Args[0], lendView|lendTemp)
 		if fs.c.linElem(a.Elem) {
 			throw(diag.Errorf(e.Pos, "try_get copies an element out, but the elements of '%s' are linear", exprName(e.Args[0])).
 				Note("look at an element in place: 'if 0 <= i && i < len(%s) { match %s[i] { ... } }'", exprName(e.Args[0]), exprName(e.Args[0])))

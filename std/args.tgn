@@ -292,9 +292,7 @@ pub fn args_usage(a: &args) -> text {
     while len(l) < width decreases width - len(l) {
       l = append_byte(l, 32);
     }
-    let line = f"\n  {l}  {a.opts[k].help}";
-    r = append_text(r, line);
-    free(line);
+    r = append_text(r, f"\n  {l}  {a.opts[k].help}");
     free(l);
   }
   r

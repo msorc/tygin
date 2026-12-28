@@ -157,9 +157,9 @@ status Due, first item item { name: "ink", qty: 2 }, {braces}
   moved), an enum or a record whose fields can be shown. It may be any
   expression, even one with a string in it: `{"total":<10}`.
 - `{{` and `}}` are literal braces.
-- The result is an owned `text`. `println`, `print` and `write_text`
-  take an f-text directly and free it after the call; anywhere else, bind
-  it with `let` and free it like any text (`note` above).
+- The result is an owned `text`. Where it is only borrowed, as by `println`,
+  it needs no name and is freed after the call; otherwise bind it with `let`
+  and free it like any text (`note` above).
 
 ## Reading lines
 
@@ -357,9 +357,8 @@ written: true
   ```
 - **Environment.** `get_env(name)` gives `Unset` or `Set(value)` with an
   owned text.
-- **Paths** are a `str` or a borrowed text. An f-text used as a path
-  must be bound first (`let dir = f"...";`), since only printing calls
-  free temporaries.
+- **Paths** are a `str` or a borrowed text, so an f-text can be used as one:
+  `open_read(f"{dir}/x")`. Give it a name if you need it twice.
 
 ## Sockets: an echo server
 
@@ -531,17 +530,17 @@ let url = concat(int_to_text(2024), s);
 ```
 
 ```text
-error: this temporary text would be leaked; bind it with 'let' first
-  --> slug.tgn:33:20
+error: text 'url' is never freed
+  --> slug.tgn:33:7
    |
 33 |   let url = concat(int_to_text(2024), s);
-   |                    ^
-  = it is only borrowed here, so nothing would free it
-  = write 'let tmp = int_to_text(2024);' before this statement, use 'tmp' here, and 'free(tmp);' after its last use (a result needed later is bound before that: 'let r = ...; free(tmp); r')
+   |       ^
+  = texts are linear: call free(url), return it, or pass it on before it goes out of scope
 ```
 
-`concat` borrows its arguments, so the new text from `int_to_text` would
-never be freed. Bind it, pass it, free it.
+`concat` borrows its arguments and gives a new text, which `url` owns: free it
+after its last use. The text from `int_to_text` has no name and is freed when
+`concat` returns.
 
 A slice that may not fit:
 

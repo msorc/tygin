@@ -92,9 +92,7 @@ fn sorts_to(a: arr(int, n), want: &arr(int, n)) {
 }
 
 test fn sort_small_sizes() {
-  let e = arr_new(0, 0);
-  sort(e);
-  free(e);
+  sort(arr_new(0, 0));
   let one = arr_new(1, 5);
   sort(one);
   expect_eq(one[0], 5);

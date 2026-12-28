@@ -73,6 +73,9 @@ type Node struct {
 	// borrowed (RT stays RStr): cgen makes the text's struct around its
 	// bytes (check/lend.go).
 	AsText bool
+	// Temp is set by the checker on a linear value made where it is only
+	// borrowed: what borrows it frees it when it is done (check/temp.go).
+	Temp bool
 }
 
 func (n *Node) Info() *Node { return n }

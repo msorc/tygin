@@ -96,9 +96,7 @@ fn signed(key: &text(n), message: &text(m), signature: &text(k)) -> bool =
   match hex_decode(signature) {
     Err(_) => false,
     Ok(given) => {
-      let want = sha256_hmac(key, message);
-      let r = sha256_equal(given, want);
-      free(want);
+      let r = sha256_equal(given, sha256_hmac(key, message));
       free(given);
       r
     }

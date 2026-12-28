@@ -475,9 +475,7 @@ fn average(a: &arr(int, n)) -> int
 { ... }
 
 trusted fn middle_average(a: &arr(int, n)) -> (r: int) ensures r >= 0 {
-  let m = slice(a, 1, n - 1);
-  let r = average(m);
-  free(m);
+  let r = average(slice(a, 1, n - 1));
   r
 }
 ```

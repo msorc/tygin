@@ -6,9 +6,7 @@ import "std/json"
 fn show(src: str) {
   match json_parse(src) {
     Ok(v) => {
-      let out = json_to_text(v);
-      println(out);
-      free(out);
+      println(json_to_text(v));
       json_free(v);
     }
     Err(e) => {
@@ -94,9 +92,7 @@ fn main() {
           match json_at(scores, 1) {
             None => println("no second"),
             Some(x) => {
-              let xt = json_to_text(x);
-              println(xt);
-              free(xt);
+              println(json_to_text(x));
               json_free(x);
             }
           }
@@ -104,18 +100,14 @@ fn main() {
         }
       }
       println(json_has(doc, "missing"));
-      let p = json_to_pretty(doc);
-      println(p);
-      free(p);
+      println(json_to_pretty(doc));
       json_free(doc);
     }
   }
 
   // build a value with the constructors and print it
   let built = JObj(JFCons(text_of("id"), JInt(7), JFCons(text_of("tags"), JArr(JCons(JStr(text_of("x\"y")), JNil)), JFNil)));
-  let out = json_to_text(built);
-  println(out);
-  free(out);
+  println(json_to_text(built));
   json_free(built);
 }
 
@@ -135,9 +127,7 @@ fn parse_print(src: str) -> text {
 fn same(t: &text(n), s: str) -> bool = text_eq(t, s)
 
 test fn compact_round_trip() {
-  let a = parse_print("{ \"a\" : [ 1 , 2 ] , \"b\" : null }");
-  expect(same(a, "{\"a\":[1,2],\"b\":null}"));
-  free(a);
+  expect(same(parse_print("{ \"a\" : [ 1 , 2 ] , \"b\" : null }"), "{\"a\":[1,2],\"b\":null}"));
 }
 
 test fn string_escapes() {
@@ -151,21 +141,13 @@ test fn numbers() {
   let a = parse_print("[0, -0, 12, 1.5, 2e3, 1E-2, 9223372036854775808]");
   expect(same(a, "[0,0,12,1.5,2000.0,0.01,9223372036854775808]"));
   free(a);
-  let b = parse_print("-");
-  expect(same(b, "malformed number at 1"));
-  free(b);
+  expect(same(parse_print("-"), "malformed number at 1"));
 }
 
 test fn errors_have_positions() {
-  let a = parse_print("[1, 2");
-  expect(same(a, "unexpected end of input at 5"));
-  free(a);
-  let b = parse_print("{\"a\":1}x");
-  expect(same(b, "trailing data after the value at 7"));
-  free(b);
-  let c = parse_print("[1,,]");
-  expect(same(c, "unexpected character at 3"));
-  free(c);
+  expect(same(parse_print("[1, 2"), "unexpected end of input at 5"));
+  expect(same(parse_print("{\"a\":1}x"), "trailing data after the value at 7"));
+  expect(same(parse_print("[1,,]"), "unexpected character at 3"));
 }
 
 test fn depth_limit() {

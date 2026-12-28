@@ -53,8 +53,6 @@ fn main() {
   let f = random_float();
   println(f >= 0.0 && f < 1.0);
 
-  let xs = arr_new(3, 7);
-  println(pick(xs));
-  free(xs);
+  println(pick(arr_new(3, 7)));
   println(now_ms() >= t0);
 }

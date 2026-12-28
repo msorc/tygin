@@ -21,9 +21,7 @@ fn swap_ends(t: &text(n)) -> text(n) requires n >= 2 {
   let first = slice(t, 0, 1);
   let middle = slice(t, 1, n - 1);
   let last = slice(t, n - 1, n);
-  let a = concat(last, middle);
-  let r = concat(a, first);
-  free(a);
+  let r = concat(concat(last, middle), first);
   free(first);
   free(middle);
   free(last);
@@ -49,9 +47,7 @@ fn print_fields(t: &text(n)) requires n <= 1000000 {
 // "name=value" pairs: text_eq compares contents.
 fn lookup(t: &text(n), key: &text) -> bool {
   let eq = find(t, 61, 0);
-  let name = slice(t, 0, eq);
-  let found = text_eq(name, key);
-  free(name);
+  let found = text_eq(slice(t, 0, eq), key);
   found
 }
 

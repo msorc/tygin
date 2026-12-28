@@ -416,9 +416,7 @@ fn smooth(a: &arr(int, n)) -> int
 }
 
 fn main() {
-  let a = arr_new(1000, 8);
-  println(smooth(a));
-  free(a);
+  println(smooth(arr_new(1000, 8)));
 }
 ```
 

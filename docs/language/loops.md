@@ -161,9 +161,7 @@ fn sum(a: &arr(int, n)) -> int
 }
 
 fn main() {
-  let a = arr_new(4, 2);
-  println(sum(a));
-  free(a);
+  println(sum(arr_new(4, 2)));
 }
 ```
 

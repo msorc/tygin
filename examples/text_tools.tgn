@@ -98,9 +98,7 @@ fn is(t: text, want: str) {
 fn pieces(v: vec[text]) -> text {
   var r = text_of("");
   for i in 0..vec_len(v) {
-    let one = f"[{v.data[i]}]";
-    r = append_text(r, one);
-    free(one);
+    r = append_text(r, f"[{v.data[i]}]");
   }
   free(v);
   r

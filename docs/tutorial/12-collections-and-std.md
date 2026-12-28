@@ -224,9 +224,7 @@ import "std/json"
 fn main() {
   match json_parse("{\"name\": \"shop\", \"port\": 8080, \"debug\": true, \"hosts\": [\"a.local\", \"b.local\"]}") {
     Err(e) => {
-      let msg = json_error_text(e);
-      println(msg);
-      free(msg);
+      println(json_error_text(e));
     }
     Ok(cfg) => {
       let port = match json_get_int(cfg, "port") {
@@ -253,9 +251,7 @@ fn main() {
         None => println("no name"),
       }
       let status = JObj(JFCons(text_of("port"), JInt(port), JFCons(text_of("ok"), JBool(port > 1024), JFNil)));
-      let pretty = json_to_pretty(status);
-      println(pretty);
-      free(pretty);
+      println(json_to_pretty(status));
       json_free(status);
       json_free(cfg);
     }
@@ -263,9 +259,7 @@ fn main() {
 
   match json_parse("{\"port\": 80,}") {
     Err(e) => {
-      let msg = json_error_text(e);
-      println(msg);
-      free(msg);
+      println(json_error_text(e));
     }
     Ok(v) => json_free(v),
   }

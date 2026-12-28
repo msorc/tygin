@@ -75,9 +75,7 @@ fn main() {
   show_max(High, Mid);
   show_max(2.5, 1.5);
   show_max(text_of("pear"), text_of("apple"));  // texts are Ord too
-  let xs = arr_new(4, 1);
-  println(count(xs, 1));
-  free(xs);
+  println(count(arr_new(4, 1), 1));
   let (a, b) = twice("hi");
   println(a);
   println(b);

@@ -749,9 +749,7 @@ pub trusted fn pf_orient3d_exact(ax: float, ay: float, az: float, bx: float, by:
 fn pf_exact_lifted(h: arr(float, k), c: float, x: &arr(float, nx), y: &arr(float, ny), z: &arr(float, nz), det: arr(float, nd)) -> (r: arr(float, _))
   ensures len(r) >= 0
 {
-  let l = pf_add_mul(pf_exact_lift(x, y), 1.0, z, z);
-  let r = pf_add_mul(h, c, l, det);
-  free(l);
+  let r = pf_add_mul(h, c, pf_add_mul(pf_exact_lift(x, y), 1.0, z, z), det);
   free(det);
   r
 }

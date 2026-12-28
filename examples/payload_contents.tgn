@@ -98,9 +98,7 @@ impl bag {
 fn head(b: &bag) -> int = if len(b.items) > 0 { b.items[0] } else { 0 }
 
 fn main() {
-  let g = bag_of(2);
-  println(head(g));
-  free(g);
+  println(head(bag_of(2)));
   let p = Numbers(arr_new(3, 7));
   match p {
     Numbers(a) => {

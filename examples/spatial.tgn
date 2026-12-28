@@ -764,15 +764,11 @@ bench fn all_near_10000_points() {
 
 // What the benchmarks above spend on their input.
 bench fn input_mesh() {
-  let mesh = torus(100, 50);
-  black_box(mesh[0].a.x);
-  free(mesh);
+  black_box(torus(100, 50)[0].a.x);
 }
 
 bench fn input_cloud() {
-  let points = cloud(10_000, 10.0);
-  black_box(points[0].x);
-  free(points);
+  black_box(cloud(10_000, 10.0)[0].x);
 }
 
 // ---- the demo ----

@@ -94,7 +94,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			}
 		}
 		fs.parPlace(e.Args[0]) // no iteration changes a length
-		a := fs.borrowArr(e.Args[0], lendStr|lendView)
+		a := fs.borrowArr(e.Args[0], lendStr|lendView|lendTemp)
 		if _, named := e.Args[0].(*syntax.VarE); (!named || e.Args[0].Info().AsText) && !fs.ghost && fs.erased == 0 {
 			// A run-time int, like a named array's length, which
 			// assumeRuntimeInts knows: 'if k < len(v.data[i]) { k + 1 }'.
@@ -190,7 +190,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			return TyUnit{}
 		}
 		fs.arity(e, 1)
-		t := fs.outArg(e.Args[0]) // text.go: a text is borrowed, or a temporary
+		t := fs.placeArg(e.Args[0])
 		switch t := t.(type) {
 		case TyInt, TyBool, TyStr, TyFloat, TyU64, TyI128:
 		case TyArr:
@@ -329,8 +329,8 @@ func (fs *fstate) callOf(e *syntax.CallE) Ty {
 		if !borrow || how&lendCopy != 0 && signedLiteral(arg) { // a literal has no place
 			return fs.inferExpect(arg, want)
 		}
-		t := fs.borrowIn(arg, how)
-		if v, parts := placePath(arg); v != nil && !arg.Info().AsText {
+		t := fs.borrowIn(arg, how|lendTemp)
+		if v, parts := placePath(arg); v != nil && !arg.Info().AsText && !ofTemp(arg) {
 			b := fs.lookupBinding(v.Name)
 			borrowed[b] = true
 			places = append(places, argPlace{b: b, parts: parts, arg: arg, i: i, at: len(fs.wrote)})

@@ -1,8 +1,20 @@
-// expect: the text of 'get(n)?' would be leaked; bind it with 'let' first
-fn get(n: int) -> result[text, int] = if n > 0 { Ok(text_of("x")) } else { Err(n) }
+// expect: the log of 'get(n)?' would be leaked; bind it with 'let' first
+// It holds a file, so it is not freed by the read of 'lines'.
+type log {
+  f: file,
+  lines: int,
+}
 
-fn size(n: int) -> result[int, int] = Ok(len(get(n)?))
+impl log {
+  fn get(n: int) -> result[log, int] =
+    match open_read("/dev/null") {
+      Opened(f) => Ok(log { f: f, lines: n }),
+      OpenFailed(c) => Err(c),
+    }
+}
+
+fn lines(n: int) -> result[int, int] = Ok(log.get(n)?.lines)
 
 fn main() {
-  println(size(1) == Ok);
+  println(lines(1) == Ok);
 }

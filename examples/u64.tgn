@@ -129,9 +129,7 @@ fn parse_or(t: &text(n), d: u64) -> u64 = match parse_u64(t) {
 test fn parse_and_print() {
   let a = "18446744073709551615";
   expect_eq(parse_or(a, 7), 0xffff_ffff_ffff_ffff);
-  let s = u64_to_text(parse_or(a, 7));
-  expect(text_eq(a, s));
-  free(s);
+  expect(text_eq(a, u64_to_text(parse_or(a, 7))));
   expect_eq(parse_or("18446744073709551616", 7), 7);
   expect_eq(parse_or("-1", 7), 7);
 }

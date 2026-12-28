@@ -1,0 +1,53 @@
+true
+true
+false
+true
+true
+mk
+mk
+true
+mk
+4
+mk
+mk
+mk
+t1
+mk
+2
+mk
+7
+true
+true
+Cons(1, Nil)
+2
+mk
+a
+t
+b
+mk 1 t 1
+6
+mk
+p
+t
+q
+mk 1 t 1
+6
+zero
+1
+xyz
+<xyz>
+same
+7
+Ok(4)
+Err(0)
+outer inner 3 5
+x1
+1
+Some("a")
+1
+c
+false
+yes
+3
+1
+true

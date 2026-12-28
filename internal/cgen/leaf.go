@@ -119,7 +119,7 @@ func quick(e syntax.Expr, size *int) bool {
 	case *syntax.IntE, *syntax.BoolE, *syntax.FloatE, *syntax.UnitE:
 		return true
 	case *syntax.VarE:
-		return e.Fn == ""
+		return e.Fn == "" && !e.Temp // one is freed after it is read (temp.go)
 	case *syntax.UnE:
 		return e.Call == nil && quick(e.X, size)
 	case *syntax.BinE:

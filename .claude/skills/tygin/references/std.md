@@ -101,9 +101,7 @@ derive Json for order { qty as "quantity" }
 fn main() {
   match json_decode[T = order]("""{"id": 1, "quantity": 0, "state": "paid"}""") {
     Ok(o) => {
-      let out = json_encode(o);
-      println(out);
-      free(out);
+      println(json_encode(o));
       free(o);
     }
     Err(e) => {
@@ -137,9 +135,7 @@ import "std/json"
 fn main() {
   match json_parse("{\"items\": [1, 2, 3], \"ok\": true}") {
     Err(e) => {
-      let msg = json_error_text(e);
-      println(msg);
-      free(msg);
+      println(json_error_text(e));
     }
     Ok(doc) => {
       match json_get(doc, "items") {
@@ -179,9 +175,7 @@ fn signed(key: &text(n), body: &text(m), sig: &text(k)) -> bool =
   match hex_decode(sig) {
     Err(_) => false,
     Ok(given) => {
-      let want = sha256_hmac(key, body);
-      let r = sha256_equal(given, want);
-      free(want);
+      let r = sha256_equal(given, sha256_hmac(key, body));
       free(given);
       r
     }
@@ -218,9 +212,7 @@ fn load(out: log_handle, table: &text(n)) {
         more = false;
       }
       CsvFailed(e) => {
-        let why = csv_error_text(e);
-        out.log_warn("bad row").log_text("why", why).log_end();
-        free(why);
+        out.log_warn("bad row").log_text("why", csv_error_text(e)).log_end();
       }
       CsvRow(row) => {
         println(f"{row.data[0]} = {row.data[1]}");  // both proved to be there

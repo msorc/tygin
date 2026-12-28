@@ -116,7 +116,8 @@ func init() {
 	ints := func(k string) *kind {
 		return &kind{decl: lit("var " + k + " = %d;"), places: []place{intPlace(k, k, "")},
 			writes: func(g *gen, v int) []string {
-				return []string{sf("%s = %d;", k, v), sf("%s = %s + 1;", k, k), sf("%s = c;", k)}
+				o := []string{sf("%s = %d;", k, v), sf("%s = %s + 1;", k, k), sf("%s = c;", k)}
+				return append(o, g.tempWrites(k, v)...)
 			}}
 	}
 	arrs := func(k string, n int) *kind {
@@ -522,6 +523,16 @@ func init() {
 					sf("{ var w1 = 0; while w1 < 2 && cm > 0 && { send(tx, %d); true } invariant len(tx) == cm && len(rx) == 4 { w1 = w1 + 1; cm = cm - 1; } }", v)}
 			}},
 	}
+}
+
+// tempWrites are the ways to set the int k from a value that is made on the
+// spot, only borrowed, and freed after that.
+func (g *gen) tempWrites(k string, v int) []string {
+	return []string{sf("%s = len(mktext(%d));", k, v), sf("%s = mkrec(c, %d).k;", k, v), sf("%s = write_ret(arr_new(2, c), %d);", k, v),
+		sf("if orec(c, %d) == None { %s = %d; }", v, k, v), sf("if mktext(c) == mktext(%d) { %s = %d; }", v, k, v),
+		sf("%s = first_byte(mkcoded(%d, 1)) + len(copied(mktext(c)));", k, v), sf("%s = mktwin(%d).b.s[0];", k, v),
+		sf("%s = arrs2(arr_new(2, { %s = %s + 1; %s }), %s, arr_new(1, %d));", k, k, k, k, k, v),
+		sf("%s = len(copied(mktwin(%d).a.s)) + write_ret(rows(c)[0], %d);", k, v, v)}
 }
 
 func sf(format string, args ...any) string { return fmt.Sprintf(format, args...) }
@@ -930,7 +941,14 @@ func (g *gen) compound() *node {
 			if g.result {
 				call = sf("res(c, %d)", v)
 			}
-			if g.r.Intn(2) == 0 {
+			switch g.r.Intn(6) {
+			case 0: // the value of a '?' that is only borrowed
+				call = sf("len(otext(c, %d)?)", v)
+				if g.result {
+					call = sf("len(rtext(c, %d)?)", v)
+				}
+				return text(sf("let y%d = %s;", g.id(), call))
+			case 1, 2, 3:
 				return branch([]string{"{ errdefer { ", sf(" }; let y%d = %s?;", g.id(), call), "}"}, g.cleanup(), g.few())
 			}
 			return text(sf("let y%d = %s?;", g.id(), call))

@@ -184,9 +184,7 @@ fn main() {
   println(longest(album));
   let rest = skip(album, 2);
   println(rest);
-  let back = reverse(rest);
-  println(back);
-  free(back);
+  println(reverse(rest));
 }
 ```
 
@@ -367,9 +365,7 @@ fn sum(l: &list(n)) -> int decreases n =
   match l { Nil => 0, Cons(h, t) => h + sum(t) }
 
 fn main() {
-  let l = range(1, 1000000);
-  println(sum(l));
-  free(l);
+  println(sum(range(1, 1000000)));
 }
 ```
 

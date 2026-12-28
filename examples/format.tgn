@@ -34,9 +34,7 @@ fn main() {
   println(f"len {len(d)}, bytes {d:3}");
   free(d);
   close_order(o);
-  let t = f"x={n}";
-  println(t);
-  free(t);
+  println(f"x={n}");
   match open_write("/tmp/tygin_format_out.txt") {
     OpenFailed(c) => {
       println(f"cannot open: {c}");

@@ -1,0 +1,9 @@
+// expect: 'name' was already used up
+// Some(name) moves the text into the option, which goes after the '=='.
+fn first() -> option[text] = Some(text_of("ann"))
+
+fn main() {
+  let name = text_of("ann");
+  println(first() == Some(name));
+  free(name);
+}

@@ -180,14 +180,10 @@ fn main() {
   println(measure(count_a, "banana"));  // through a function value
 
   let words = text_split("red, green, blue", SEPARATOR);
-  let line = text_join(words, " | ");
-  println(line);
-  free(line);
+  println(text_join(words, " | "));
   free(words);
 
-  let a = arrow("a=1");
-  println(a);
-  free(a);
+  println(arrow("a=1"));
 
   println(c_write(1, "") == 0);  // through an extern fn
 }
@@ -206,12 +202,8 @@ test fn strs_are_texts() {
 }
 
 test fn arrows() {
-  let a = arrow("key=value");
-  expect(text_eq(a, "key -> value"));
-  free(a);
-  let b = arrow("no pair");
-  expect(text_eq(b, "no pair"));
-  free(b);
+  expect(text_eq(arrow("key=value"), "key -> value"));
+  expect(text_eq(arrow("no pair"), "no pair"));
 }
 
 test fn halves() {

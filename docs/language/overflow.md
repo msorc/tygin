@@ -76,9 +76,7 @@ impl rgb {
 }
 
 fn main() {
-  let c = grey(200);
-  println(luma(c));
-  free(c);
+  println(luma(grey(200)));
 }
 ```
 
@@ -475,9 +473,7 @@ fn popcount(x: int) -> (r: int) requires x >= 0 ensures r >= 0 {
 fn main() {
   println(low_byte(-1));           // 255
   println(popcount(0b1011_0110));  // 5
-  let t = arr_new(8, 1);
-  println(slot(t, 12345));
-  free(t);
+  println(slot(arr_new(8, 1), 12345));
 }
 ```
 

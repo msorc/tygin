@@ -97,17 +97,13 @@ test fn replaces_a_text_value() {
   m = hashmap_insert(m, text_of("k"), text_of("a"));
   m = hashmap_insert(m, text_of("k"), text_of("b"));
   expect_eq(hashmap_size(m), 1);
-  let k = text_of("k");
-  let (o, rest) = hashmap_take(m, k);
-  free(k);
+  let (o, rest) = hashmap_take(m, text_of("k"));
   match o {
     None => {
       expect(false);
     }
     Some(v) => {
-      let b = text_of("b");
-      expect(v == b);
-      free(b);
+      expect(v == text_of("b"));
       free(v);
     }
   }
@@ -121,16 +117,10 @@ test fn many_text_keys() {
     m = hashmap_insert(m, int_to_text(i), i);
   }
   for i in 0..1000 step 3 invariant true {
-    let k = int_to_text(i);
-    m = hashmap_remove(m, k);
-    free(k);
+    m = hashmap_remove(m, int_to_text(i));
   }
   expect_eq(hashmap_size(m), 666);
-  let k = int_to_text(500);
-  expect_eq(hashmap_get_or(m, k, -1), 500);
-  free(k);
-  let gone = int_to_text(501);
-  expect(!hashmap_has(m, gone));
-  free(gone);
+  expect_eq(hashmap_get_or(m, int_to_text(500), -1), 500);
+  expect(!hashmap_has(m, int_to_text(501)));
   free(m);
 }

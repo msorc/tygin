@@ -208,9 +208,7 @@ checked fn main() {
       println("dropped");
     }
   }
-  let back = recv(h_rx);
-  println(len(back));
-  free(back);
+  println(len(recv(h_rx)));
   close(h_tx);
   close(h_rx);
 }

@@ -124,7 +124,12 @@ func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 		return TyUnit{}
 	}
 	fs.arity(e, 2)
-	lt, rt := fs.placeArg(e.Args[0]), fs.placeArg(e.Args[1])
+	lt := fs.placeArg(e.Args[0])
+	want := ""
+	if en, ok := lt.(TyEnum); ok {
+		want = en.Name // expect_eq(parse(t), Err(Bad))
+	}
+	rt := fs.placeWant(e.Args[1], want)
 	bad := func(t Ty) {
 		throw(diag.Errorf(e.Pos, "expect_eq compares ints, bools, floats, strs, records and enums, not %s", shape(t)).
 			Note("compare the parts: expect_eq(p.x, 3); for texts, use expect(text_eq(a, b))"))

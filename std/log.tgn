@@ -135,9 +135,7 @@ pub fn log_start_at(l: log_handle, level: log_level, unix_s: int, msg: str) -> l
 // A time that is no date (before the year 1, after 9999) stays a number.
 fn time_text(unix_s: int) -> text =
   if -62135596800 <= unix_s && unix_s < 253402300800 {
-    let d = date_from_unix(unix_s);
-    let t = date_format(d);
-    free(d);
+    let t = date_format(date_from_unix(unix_s));
     t
   } else {
     int_to_text(unix_s)
@@ -147,9 +145,7 @@ fn time_text(unix_s: int) -> text =
 pub fn log_text(l: log_line, key: str, v: &text(n)) -> log_line {
   if l.on {
     let (_, line) = line_parts(l);
-    let start = f" {key}=";
-    let r = append_text(line, start);
-    free(start);
+    let r = append_text(line, f" {key}=");
     line_new(true, log_value_onto(r, v))
   } else {
     l
@@ -166,9 +162,7 @@ pub fn log_str(l: log_line, key: str, v: str) -> log_line =
 
 pub fn log_int(l: log_line, key: str, v: int) -> log_line =
   if l.on {
-    let t = int_to_text(v);
-    let r = log_text(l, key, t);
-    free(t);
+    let r = log_text(l, key, int_to_text(v));
     r
   } else {
     l
@@ -176,9 +170,7 @@ pub fn log_int(l: log_line, key: str, v: int) -> log_line =
 
 pub fn log_float(l: log_line, key: str, v: float) -> log_line =
   if l.on {
-    let t = float_to_text(v);
-    let r = log_text(l, key, t);
-    free(t);
+    let r = log_text(l, key, float_to_text(v));
     r
   } else {
     l

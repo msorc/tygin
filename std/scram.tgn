@@ -58,9 +58,7 @@ impl scram_client {
   // scram_new starts a login. The user may be empty where the protocol has
   // named it already, as PostgreSQL's does.
   pub fn scram_new(user: &text(n)) -> scram_client {
-    let raw = random_bytes(18);
-    let nonce = base64_encode(raw);
-    free(raw);
+    let nonce = base64_encode(random_bytes(18));
     scram_with_nonce(user, nonce)
   }
 

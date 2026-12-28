@@ -49,8 +49,6 @@ fn main() {
   scores[5] = 93;
   scores[6] = 40;
   scores[7] = 66;
-  let h = histogram(scores, 5);
-  show(h);
-  free(h);
+  show(histogram(scores, 5));
   free(scores);
 }

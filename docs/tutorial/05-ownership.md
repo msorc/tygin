@@ -129,6 +129,10 @@ How the checker keeps borrows safe:
   variables or data structures, so there is nothing like a dangling
   reference.
 
+That is also why an array that is made for one call needs no name:
+`total(arr_new(3, 5))` frees it when `total` returns
+([Values without a name](../language/arrays.md#values-without-a-name)).
+
 ## Every path, the same values
 
 Both branches of an `if` (and all arms of a `match`) must use up the

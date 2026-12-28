@@ -211,6 +211,53 @@ fn comments(lines: &arr(text, n)) -> (r: nat)
 [`examples/borrowed_slices.tgn`](../../examples/borrowed_slices.tgn) shows
 both.
 
+### Values without a name
+
+A value may be made where it is only borrowed. What borrows it (the call, the
+comparison, or the read of a field or an element) frees it when it is done:
+
+```tygin
+type person {
+  name: text,
+  age: int,
+}
+
+impl person {
+  fn person_new(name: text, age: int) -> person = person { name: name, age: age }
+}
+
+fn lookup(id: int) -> option[person] =
+  if id == 1 { Some(person_new(text_of("Ann"), 41)) } else { None }
+
+fn half(n: int) -> result[text, int] =
+  if n % 2 == 0 { Ok(int_to_text(n / 2)) } else { Err(n) }
+
+fn digits(n: int) -> result[int, int] = Ok(len(half(n)?))  // the text of the '?'
+
+fn main() {
+  println(len(int_to_text(1234)));              // 4
+  println(lookup(2) == None);                   // true
+  println(person_new(text_of("Eve"), 30).age);  // 30
+  println(digits(256));                         // Ok(3)
+}
+```
+
+- **Only memory** goes this way: texts, arrays, and records, enums and tuples
+  of these. A file, a connection, a channel endpoint, a task, an `own fn`, a
+  `dyn` value, a handle from C, or anything that holds one is an error ("this
+  temporary log would be leaked; bind it with 'let' first"): how it ends
+  matters, so the program says it.
+- **A value with a name** is used up by hand, as everywhere else: `len({ a })`
+  and `len(if c { a } else { b })` are errors. `x == Some(a)` moves `a` into
+  the option, so it goes with it.
+- It is freed after that one call, not at the end of the statement, so `let t =
+  &make();` and `for x in make()` are errors.
+- A call whose result nothing looks at (`make();`) stays an error, and so does a
+  value that is held while a later `?` may return: `f(get(1)?, get(2)?)`.
+- Each such value is an allocation: name one that a loop needs many times.
+
+See [`examples/temporaries.tgn`](../../examples/temporaries.tgn).
+
 ## Passing ownership
 
 ```tygin

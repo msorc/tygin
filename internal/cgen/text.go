@@ -186,9 +186,6 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 			n, n, g.cstr(e.Args[0], args[0]), wr, n, n,
 			g.variant("opened", "OpenFailed", fmt.Sprintf("(int64_t)e_%d", n)), g.variant("opened", "Opened", fmt.Sprintf("f_%d", n)))
 	case "write_text":
-		if isTempText(e.Args[1]) { // a temporary: freed after the write
-			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_write_bytes(%s, w_%d.data, w_%d.len); free(w_%d.data); r_%d; })", n, args[1], n, args[0], n, n, n, n)
-		}
 		if isTextRT(e.Args[1].Info().RT) {
 			return fmt.Sprintf("({ tl_text w_%d = %s; tl_write_bytes(%s, w_%d.data, w_%d.len); })", n, args[1], args[0], n, n)
 		}
@@ -208,14 +205,6 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 			g.variant("env", "Set", fmt.Sprintf("tl_text_of(v_%d)", n)), g.variant("env", "Unset"))
 	}
 	panic("cgen: unknown text built-in " + e.Name)
-}
-
-// isTempText tells whether e, an argument that is written out, is a new
-// text that a call returns (f"...", bytes_to_text(b)): nothing else owns
-// it, so it is freed after the write (check.outArg).
-func isTempText(e syntax.Expr) bool {
-	_, ok := e.(*syntax.CallE)
-	return ok && isTextRT(e.Info().RT)
 }
 
 // fmtText builds the text of an f"...": the literal pieces and the

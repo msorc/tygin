@@ -71,9 +71,7 @@ test fn range_of_one() {
 }
 
 test fn mean_of_sample() {
-  let a = sample();
-  expect_eq(mean(a), 3.5);
-  free(a);
+  expect_eq(mean(sample()), 3.5);
 }
 ```
 

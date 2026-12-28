@@ -124,7 +124,5 @@ fn main() {
   println(set_size(seen));
   free(seen);
 
-  let p = new_panel();
-  println(knows_off(p));
-  free(p);
+  println(knows_off(new_panel()));
 }

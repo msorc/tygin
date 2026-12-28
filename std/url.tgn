@@ -418,9 +418,7 @@ pub fn url_text(u: &url) -> text {
     }
     r = append_text(r, u.host);
     if u.port >= 0 {
-      let port = int_to_text(u.port);
-      r = append_text(append_byte(r, 58), port);
-      free(port);
+      r = append_text(append_byte(r, 58), int_to_text(u.port));
     }
   }
   r = append_text(r, u.path);
@@ -454,9 +452,7 @@ pub fn url_resolve(base: &url, r: &url) -> url {
   } else if same {
     text_copy(base.path)
   } else {
-    let all = merged(base, r.path);
-    let p = without_dots(all);
-    free(all);
+    let p = without_dots(merged(base, r.path));
     p
   };
   let query = if same && r.query == None {

@@ -35,9 +35,7 @@ fn main() {
             going = false;
           }
           Line(t) => {
-            let u = upper(t);
-            println(u);
-            free(u);
+            println(upper(t));
             free(t);
           }
         }
@@ -62,8 +60,8 @@ fn main() {
   `f("x")` for `t: &text(n)`); the length and bytes of a literal are known,
   those of another str are not. `text_of("...")` makes an owned one. Paths
   and `write_text`/`print` accept either.
-- Other arguments to borrowing parameters must be names, not temporaries
-  (`concat(int_to_text(n), t)` is an error).
+- A text made where it is only borrowed needs no name and is freed after the
+  call: `concat(int_to_text(n), t)`, `open_read(f"{dir}/x")`.
 - File writes are buffered: `flush(f)` writes them out early, and
   `close_file(f)` always does.
 

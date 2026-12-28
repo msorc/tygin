@@ -214,14 +214,10 @@ test fn rejects_bad_data() {
   let f = footed(100000, "");  // an offset beyond 18 hours
   expect_eq(code(tz_parse(f)), 4);
   if len(f) >= 60 {
-    let cut = slice(f, 0, 60);
-    expect_eq(code(tz_parse(cut)), 4);
-    free(cut);
+    expect_eq(code(tz_parse(slice(f, 0, 60))), 4);
   }
   free(f);
-  let ok = footed(3600, "");
-  expect_eq(code(tz_parse(ok)), 0);
-  free(ok);
+  expect_eq(code(tz_parse(footed(3600, ""))), 0);
 }
 
 test fn rejects_bad_names() {
@@ -234,9 +230,7 @@ test fn rejects_bad_names() {
 fn abbr_is(z: &zone(k), t: int, want: &text(m)) -> bool
   requires tz_time_ok(t)
 {
-  let a = tz_abbrev(z, t);
-  let r = text_eq(a, want);
-  free(a);
+  let r = text_eq(tz_abbrev(z, t), want);
   r
 }
 
@@ -328,18 +322,14 @@ fn plain(c: int) -> text
 }
 
 test fn rejects_bad_abbreviations() {
-  let ok = plain(85);
-  expect_eq(code(tz_parse(ok)), 0);
-  free(ok);
+  expect_eq(code(tz_parse(plain(85))), 0);
   let space = plain(32);  // " TC": a space is not allowed
   expect_eq(code(tz_parse(space)), 4);
   free(space);
   let empty = plain(0);  // "": no abbreviation at all
   expect_eq(code(tz_parse(empty)), 4);
   free(empty);
-  let comma = plain(44);
-  expect_eq(code(tz_parse(comma)), 4);
-  free(comma);
+  expect_eq(code(tz_parse(plain(44))), 4);
 }
 
 test fn berlin_wall_clock() {
@@ -450,7 +440,5 @@ test fn julian_rules() {
   let c = footed(3600, "AAA-1BBB,J0,J300");  // J counts from 1: invalid
   expect_eq(code(tz_parse(c)), 4);
   free(c);
-  let d = footed(3600, "AAA-1BBB,366,J300");
-  expect_eq(code(tz_parse(d)), 4);
-  free(d);
+  expect_eq(code(tz_parse(footed(3600, "AAA-1BBB,366,J300"))), 4);
 }

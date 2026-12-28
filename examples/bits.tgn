@@ -75,7 +75,5 @@ fn main() {
   px[1] = 250;
   println(brightest(px));
   free(px);
-  let table = arr_new(8, 1);
-  println(slot(table, 12345));
-  free(table);
+  println(slot(arr_new(8, 1), 12345));
 }

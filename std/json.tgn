@@ -170,17 +170,13 @@ fn write_float(out: text, x: float) -> text {
   if x - x != 0.0 {
     put(out, "null")
   } else {
-    let t = float_to_text(x);
-    let r = append_text(out, t);
-    free(t);
+    let r = append_text(out, float_to_text(x));
     r
   }
 }
 
 fn write_int(out: text, x: int) -> text {
-  let t = int_to_text(x);
-  let r = append_text(out, t);
-  free(t);
+  let r = append_text(out, int_to_text(x));
   r
 }
 

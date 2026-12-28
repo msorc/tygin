@@ -14,6 +14,6 @@ Waiting for someone who needs them: sockets,
 TLS, SQLite and child processes in
 [programs for Windows](docs/tooling.md#programs-for-windows).
 
-Not planned, by design (see DESIGN.md): implicit drops (use `defer`),
+Not planned, by design (see DESIGN.md): implicit drops of values with a name (use `defer`),
 method names derived from the receiver (`v.push` for `vec_push`), preemptive tasks, shared mutable state
 and atomics.

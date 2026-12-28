@@ -1,0 +1,12 @@
+// expect: this temporary text would be leaked; bind it with 'let' first
+// 'a' and 'b' have names, so they are used up by hand.
+fn pick(a: text, b: text, c: bool) -> int =
+  len(if c {
+    free(b);
+    a
+  } else {
+    free(a);
+    b
+  })
+
+fn main() {}

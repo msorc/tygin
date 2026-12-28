@@ -221,8 +221,12 @@ test fn lower_text_keeps_the_length() {
   lent where a `&text` is only read: `text_find(t, ",")`, `concat("/", t)`,
   `text_eq(t, "x")`. `text_of("x")` makes an owned text, for a field, a `text`
   parameter or a map key. `a == b` compares two texts. `print`, `println`,
-  `write_text` take both, and a temporary `f"{n} {x:.2}"` too. Bytes are ints:
-  `t[i]`, 0..255, `65` for `A`.
+  `write_text` take both. Bytes are ints: `t[i]`, 0..255, `65` for `A`.
+- **A value made where it is only borrowed needs no name and no `free`**:
+  `text_eq(int_to_text(n), "4")`, `println(f"{n} {x:.2}")`, `find(3) == None`,
+  `len(get(k)?)`, `make().n`. It is freed after that call, comparison or read.
+  Only values made of memory (texts, arrays, records and enums of these); one
+  that holds a file, a connection, a task or an `own fn` needs a `let`.
 - Quotes or several lines in a literal (SQL, JSON, usage text): write it
   between `"""`, with the opening `"""` ending its line and the closing one
   alone on its line. The whitespace before the closing quotes is removed from
@@ -391,7 +395,7 @@ proved where a value is stored (`append_byte` needs 0..255: give your helper
 | Symptom | Fix |
 |---|---|
 | `expected an expression, found '&'` | Pass `x`, not `&x`: borrowing is in the parameter's type |
-| `this temporary text would be leaked` | A literal is passed as it is: `f("x")`. Another borrowed argument needs a name: `let s = int_to_text(n); f(s); free(s);` (the note gives the lines) |
+| `this temporary session would be leaked` | It holds a file, a connection, ..., so it needs a name: `let s = open(p); f(s); free(s);` (the note gives the lines) |
 | `cannot compare text with str` | `text_eq(t, "GET")` |
 | `cannot move borrowed text 'line'` | Copy it, `slice(line, 0, len(line))`, or take it by value |
 | `text 't' is never freed`, `'t' would leak if this '?' returns early` | Use it up on every path, or write `defer free(t);` right after it is made |

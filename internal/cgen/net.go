@@ -127,10 +127,6 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 			n, n, args[0], args[1], args[2], n, n, g.variant("timed_chunk", "TimedData", fmt.Sprintf("t_%d", n)), n,
 			g.variant("timed_chunk", "TimedClosed"), g.variant("timed_chunk", "TimedOut"))
 	case "write_text_within":
-		if isTempText(e.Args[1]) { // a temporary: freed after the write
-			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_write_within(%s, w_%d.data, w_%d.len, %s); free(w_%d.data); r_%d; })",
-				n, args[1], n, args[0], n, n, args[2], n, n)
-		}
 		if isTextRT(e.Args[1].Info().RT) {
 			return fmt.Sprintf("({ tl_text w_%d = %s; tl_write_within(%s, w_%d.data, w_%d.len, %s); })", n, args[1], args[0], n, n, args[2])
 		}
@@ -142,10 +138,6 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 			fmt.Sprintf("tl_bind_udp(%s, %s, &h_%d)", g.cstr(e.Args[0], args[0]), args[1], n))
 	case "send_to":
 		host := g.cstr(e.Args[1], args[1])
-		if isTempText(e.Args[3]) { // a temporary: freed after the send
-			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_send_to(%s, %s, %s, w_%d.data, w_%d.len); free(w_%d.data); r_%d; })",
-				n, args[3], n, args[0], host, args[2], n, n, n, n)
-		}
 		if isTextRT(e.Args[3].Info().RT) {
 			return fmt.Sprintf("({ tl_text w_%d = %s; tl_send_to(%s, %s, %s, w_%d.data, w_%d.len); })", n, args[3], args[0], host, args[2], n, n)
 		}

@@ -72,12 +72,8 @@ fn main() {
   show_decoded("aGVs bG8=");
   let t = "a text";
   println(hex_encode(t));  // 612074657874
-  let u = there_and_back(t);
-  println(u);
-  free(u);
-  let w = hex_there_and_back(t);
-  println(w);
-  free(w);
+  println(there_and_back(t));
+  println(hex_there_and_back(t));
 }
 
 // ---- Tests ----

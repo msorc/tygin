@@ -571,6 +571,17 @@ fn mktext(n: int) -> (t: text)
   }
 }
 
+fn otext(c: int, k: int) -> option[text] =
+  if c == k { None } else { Some(mktext(c)) }
+
+fn rtext(c: int, k: int) -> result[text, small] =
+  if c == k { Err(Small(k)) } else { Ok(mktext(c)) }
+
+fn arrs2(a: &arr(int, n), x: int, b: &arr(int, m)) -> (r: int)
+  requires n > 0 && m > 0
+  ensures r == a[0] + x + b[0]
+= a[0] + x + b[0]
+
 // A str lent as a text: t is as long as the literal at the call.
 fn copied(s: &text(n)) -> text(n) = slice(s, 0, n)
 

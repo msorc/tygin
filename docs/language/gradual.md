@@ -88,9 +88,7 @@ checked fn sum_first(a: &arr(int, n), k: int) -> int {
 }
 
 fn main() {
-  let a = arr_new(3, 5);
-  println(sum_first(a, 2));
-  free(a);
+  println(sum_first(arr_new(3, 5), 2));
 }
 ```
 
@@ -191,9 +189,7 @@ checked fn total(a: &arr(int, n)) -> int {
 }
 
 fn main() {
-  let a = arr_new(3, 5);
-  println(total(a));
-  free(a);
+  println(total(arr_new(3, 5)));
 }
 ```
 
@@ -250,9 +246,7 @@ fn pick(a: &arr(int, n), i: int, j: int) -> int
 checked fn spread(a: &arr(int, n), i: int, j: int) -> int = pick(a, i, j)
 
 fn main() {
-  let a = arr_new(4, 0);
-  println(spread(a, 1, 3));
-  free(a);
+  println(spread(arr_new(4, 0), 1, 3));
 }
 ```
 
@@ -296,9 +290,7 @@ fn mean(a: &arr(int, n)) -> int {
 }
 
 fn main() {
-  let a = arr_new(4, 3);
-  println(mean(a));
-  free(a);
+  println(mean(arr_new(4, 3)));
 }
 ```
 
@@ -438,9 +430,7 @@ trusted fn at(a: &arr(int, n), i: int) -> int {
 }
 
 fn main() {
-  let a = arr_new(3, 1);
-  println(at(a, 2));
-  free(a);
+  println(at(arr_new(3, 1), 2));
 }
 ```
 

@@ -88,9 +88,7 @@ fn main() {
   s[3] = 5;
   s[4] = 8;
   s[5] = 9;
-  let w = window(s, 2, 5);
-  show(w);
-  free(w);
+  show(window(s, 2, 5));
   free(s);
 
   let el = slice("hello", 1, 3);  // texts too: byte k is t[1 + k]
@@ -99,9 +97,7 @@ fn main() {
   free(el);
 
   let words = arr_new(3, "tygin");
-  let tail = slice(words, 1, 3);
-  println(tail[0]);
-  free(tail);
+  println(slice(words, 1, 3)[0]);
   free(words);
   free(a);
 }

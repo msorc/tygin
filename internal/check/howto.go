@@ -52,14 +52,6 @@ func (fs *fstate) bindFirst(val string, t Ty) string {
 		name, val, name, dropCode(t, name), dropCode(t, name))
 }
 
-// tempLeak is the error for a linear value made where it is only
-// borrowed.
-func (fs *fstate) tempLeak(e syntax.Expr, t Ty) *diag.Error {
-	return fs.c.archLinear(diag.Errorf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t)).
-		Note("it is only borrowed here, so nothing would free it").
-		Note("%s", fs.bindFirst(fs.written(e), t)), t)
-}
-
 // written is srcText with each value of a '?' as the program has it
 // (try.go), not under the name that the checker gave it.
 func (fs *fstate) written(e syntax.Expr) string {

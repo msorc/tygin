@@ -1,0 +1,5 @@
+// expect: this temporary T would be leaked
+// A T without Copy may be a file.
+fn same[T: Eq](mk: fn() -> T, y: &T) -> bool = mk() == y
+
+fn main() {}

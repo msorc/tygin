@@ -39,17 +39,20 @@ const (
 	// lendView: an argument where an array or a text is borrowed. A part
 	// a[i..j] is lent in place (view.go).
 	lendView
+	// lendTemp: an argument that is only looked at until the call returns. A
+	// value made on the spot is lent, and freed then (temp.go).
+	lendTemp
 )
 
 // lendingFor is what may be lent to a parameter of type t.
 func lendingFor(t Ty) lending {
 	if isText(t) {
-		return lendStr | lendView
+		return lendStr | lendView | lendTemp
 	}
 	if _, ok := t.(TyArr); ok {
-		return lendView
+		return lendView | lendTemp
 	}
-	return 0
+	return lendTemp
 }
 
 // strAsText lends e, a str, as a text: the length and bytes of a literal

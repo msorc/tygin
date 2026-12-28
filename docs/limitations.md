@@ -698,11 +698,15 @@ See [Collections](language/collections.md),
   `"""` literal, which has no raw form (a backslash is `\\` there too) and
   whose `f"""` holes still open and close on one line. Adjacent literals
   are not joined (`"a" "b"` is an error, so a forgotten comma is caught).
-- An **f-text** has an unknown length and unknown bytes; only
-  `print`/`println`/`write_text`/`send_to` take one, or any other call
-  that returns a text, as a temporary (bind it with `let` elsewhere), a
-  hole is one expression (no `{x:?}`, no nested f-text temporaries) and
-  specs are only width, `<` and a float precision.
+- An **f-text** has an unknown length and unknown bytes, a hole is one
+  expression (no `{x:?}`) and specs are only width, `<` and a float
+  precision.
+- A linear value that is made where it is only borrowed is freed after that
+  only if it is made of [memory](language/arrays.md#values-without-a-name).
+  One that holds a file, a connection, an endpoint, a task, an `own fn`, a
+  `dyn` value or a handle from C needs a name, and so does one that `let t =
+  &..;`, `for x in ..` or a borrowed `match` looks at, or that is held while a
+  later `?` may return.
 
 ## Concurrency and I/O
 

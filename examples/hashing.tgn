@@ -45,9 +45,7 @@ fn signed(secret: &text(n), body: &text(m), header: &text(k)) -> bool {
     match hex_decode(header[len("sha256=")..len(header)]) {
       Err(_) => false,
       Ok(given) => {
-        let want = sha256_hmac(secret, body);
-        let r = sha256_equal(given, want);
-        free(want);
+        let r = sha256_equal(given, sha256_hmac(secret, body));
         free(given);
         r
       }
@@ -58,9 +56,7 @@ fn signed(secret: &text(n), body: &text(m), header: &text(k)) -> bool {
 // A session token of 128 bits that nobody can guess: random_bytes takes
 // them from the system's secure generator (random_int is not for secrets).
 fn session_token() -> text(32) {
-  let raw = random_bytes(16);
-  let r = hex_encode(raw);
-  free(raw);
+  let r = hex_encode(random_bytes(16));
   r
 }
 
@@ -192,16 +188,12 @@ bench fn sha256_1_mib() {
   for i in 0..256 {
     sha256_update(s, part);
   }
-  let d = sha256_final(s);
-  black_box(d[0]);
-  free(d);
+  black_box(sha256_final(s)[0]);
   free(part);
 }
 
 bench fn pbkdf2_4096_rounds() {
-  let k = sha256_pbkdf2("password", "salt", 4096);
-  black_box(k[0]);
-  free(k);
+  black_box(sha256_pbkdf2("password", "salt", 4096)[0]);
 }
 
 test fn tokens_differ() {

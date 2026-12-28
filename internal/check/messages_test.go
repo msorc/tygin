@@ -15,13 +15,10 @@ func TestNotes(t *testing.T) {
 		want, not []string
 	}{
 		{"temporary", `
-fn size(t: &text) -> int = len(t)
-fn f(tmp: int) -> int = size(int_to_text(5))`,
-			[]string{`write 'let tmp2 = int_to_text(5);' before this statement, use 'tmp2' here, and 'free(tmp2);' after its last use`}, nil},
-		{"a text of a str, only borrowed", `
-fn size(t: &text) -> int = len(t)
-fn f() -> int = size(text_of("x"))`,
-			[]string{`a str is lent as it is where a text is borrowed: pass "x"`}, []string{"let tmp"}},
+type log { f: file, n: int }
+impl log { fn open(f: file) -> log = log { f: f, n: 0 } }
+fn f(g: file, tmp: int) -> int = open(g).n`,
+			[]string{"a value without a name is freed after the call only if it is made of memory: this is one that holds a file", `write 'let tmp2 = open(g);' before this statement, use 'tmp2' here, and 'free(tmp2);' after its last use`}, nil},
 		{"str for an owned text", `
 fn eat(t: text) { free(t); }
 fn f() { eat("x"); }`,

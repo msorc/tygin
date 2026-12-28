@@ -122,9 +122,7 @@ fn main() {
 }
 
 test fn a_failure_is_forgotten_and_nothing_else() {
-  let j = forget_failure(Running(7));
-  expect(j == Running);
-  free(j);
+  expect(forget_failure(Running(7)) == Running);
 }
 
 test fn readings() {

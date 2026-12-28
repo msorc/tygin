@@ -192,16 +192,6 @@ var argcVar = &static.Var{ID: "argc", Display: "arg_count()", S: static.SInt}
 // contents; longer literals give their length only.
 const maxLiteralFacts = 256
 
-// printArg infers the argument of print or of a call that takes a str
-// or a text: a text variable or field is borrowed, not moved.
-func (fs *fstate) printArg(e syntax.Expr) Ty { return fs.placeArg(e) }
-
-// outArg infers an argument that is written out (print, write_text,
-// send_to): printArg, but a text that a call returns (f"...",
-// bytes_to_text(b)) may be passed as it is. Nobody else can own it, so
-// the generated C frees it after the call (cgen.isTempText).
-func (fs *fstate) outArg(e syntax.Expr) Ty { return fs.placeOrText(e, true) }
-
 // fmtText checks an interpolated text f"...": each hole is an int, bool,
 // float, str, a borrowed text or a simple enum. The result is a new
 // owned text of unknown length.
@@ -213,7 +203,7 @@ func (fs *fstate) fmtText(e *syntax.CallE) Ty {
 		}
 		arg := e.Args[k]
 		k++
-		t := fs.printArg(arg) // a text variable or field is borrowed
+		t := fs.placeArg(arg)
 		pos := arg.Info().Pos
 		switch t := t.(type) {
 		case TyInt, TyBool, TyStr, TyErr, TyU64, TyI128:
@@ -248,14 +238,9 @@ func (fs *fstate) fmtText(e *syntax.CallE) Ty {
 	return fs.newText(nil, nil)
 }
 
-// strOrTextOut is strOrText for an argument that is written out (outArg).
-func (fs *fstate) strOrTextOut(e syntax.Expr, fn string) {
-	fs.wantStrOrText(e, fs.outArg(e), fn)
-}
-
 // textRef borrows a text argument of fn; a str is lent as one.
 func (fs *fstate) textRef(e syntax.Expr, fn string) TyArr {
-	t := fs.borrowIn(e, lendStr|lendView)
+	t := fs.borrowIn(e, lendStr|lendView|lendTemp)
 	if hasErr(t) {
 		return fs.newText(nil, nil)
 	}
@@ -269,7 +254,7 @@ func (fs *fstate) textRef(e syntax.Expr, fn string) TyArr {
 // sliceRef borrows the array or text (or str) that 'slice' copies from;
 // false if it is poisoned.
 func (fs *fstate) sliceRef(e syntax.Expr) (TyArr, bool) {
-	t := fs.borrowIn(e, lendStr|lendView)
+	t := fs.borrowIn(e, lendStr|lendView|lendTemp)
 	if hasErr(t) {
 		return TyArr{}, false
 	}
@@ -330,7 +315,7 @@ func (fs *fstate) ownedText(e syntax.Expr, fn string) TyArr {
 
 // strOrText checks an argument that may be a str or a (borrowed) text.
 func (fs *fstate) strOrText(e syntax.Expr, fn string) {
-	fs.wantStrOrText(e, fs.printArg(e), fn)
+	fs.wantStrOrText(e, fs.placeArg(e), fn)
 }
 
 func (fs *fstate) wantStrOrText(e syntax.Expr, t Ty, fn string) {
@@ -508,7 +493,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 	case "write_text":
 		fs.arity(e, 2)
 		fs.fileRef(e.Args[0], e.Name)
-		fs.strOrTextOut(e.Args[1], e.Name)
+		fs.strOrText(e.Args[1], e.Name)
 		return TyBool{fs.freshBool("write_text(...)")}
 	case "close_file":
 		fs.arity(e, 1)

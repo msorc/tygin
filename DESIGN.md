@@ -1383,7 +1383,31 @@ has a structural error, the `Ok` arm, which holds the rest of the
 function, is checked with a poisoned value, so later errors still show.
 The early path would skip the code that
 uses up linear values, so an owned linear value alive at a `?` is an
-error rather than an implicit drop: every use stays written.
+error rather than an implicit drop: every use of a value that has a name
+stays written.
+
+*Temporaries* (`check/temp.go`, `cgen/temp.go`) are the one exception. A
+linear value that is made where it is only borrowed, as in `expect(find(3) ==
+None)`, `text_eq(int_to_text(n), "4")` or `make().n`, is freed when that call,
+comparison or read is done. For a long time it was an error whose message gave
+the three lines to write instead (`let`, the use, `free`). Every recorded agent
+that wrote tests with owned results ran into it, and std, the examples and the
+apps had over two hundred such triples, which say nothing that the one line does
+not. It is safe because the value has no name, so nothing can use it later, and
+a call cannot give back what it borrowed. Neither reason against destructors
+applies: values with a name stay linear, and only values made of memory go this
+way, whose end has no result to lose. A file, a connection, a task, a function
+value with captures, a trait object or a C handle (or what holds one) still
+needs a name, and so does a type parameter without `Copy`, which may be one of
+these. An `Err` can go unseen in `f(x) == Ok`, but it was compared; a result
+that nothing looks at stays an error. The value goes right after the call and
+not at the end of the statement, as in C++ and Rust: a longer life would only
+matter to a borrow that outlives its call, which does not exist. The checker
+marks the expression that makes the value (`Node.Temp`), and the generated C
+binds it, in its place among the operands, in a statement expression around the
+borrower. The value of a `?` is a variable there already (its `Ok` arm's), so
+borrowing it uses that variable up. One that is held while a later `?` may
+return stays an error, as for every other value.
 
 *Deferred cleanup* (`defer e;`, `errdefer e;`) lifts most of that cost
 without giving the principle up. Destructors that run implicitly (Rust's
@@ -2393,10 +2417,8 @@ them, so every failure is handled where it happens, with no runtime
 checks beyond the OS calls. Interpolation `f"... {x} ..."` is a text
 built by appending the pieces; it parses to an ordinary call whose
 arguments are the holes, so the checker's borrow and leak rules apply
-unchanged, and only `print`, `println`, `write_text` and `send_to` take
-one as a temporary and free it. They do so for any call that returns a
-text, not just an f-text: the generated code frees the argument whenever
-it is a call.
+unchanged, and one that is only borrowed is a temporary like any other
+value (*Temporaries*).
 
 A literal between `"""` quotes (SQL, JSON, usage texts) is only a new
 way to spell the same token: the lexer gives the checker and the code

@@ -44,9 +44,7 @@ fn number(i: int) -> (r: int)
     println("usage: spec_first A B (two numbers up to 100)");
     exit(2)
   } else {
-    let t = arg(i);
-    let n = parse_int(t);
-    free(t);
+    let n = parse_int(arg(i));
     match n {
       IsInt(v) => if 0 <= v && v <= 100 { v } else { exit(2) },
       NotInt => exit(2),

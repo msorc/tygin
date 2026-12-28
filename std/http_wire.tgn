@@ -1180,9 +1180,7 @@ pub fn http_request_text(r: &http_request, chunked: bool) -> text {
   } else {
     let quiet = text_eq(r.method, "GET") || text_eq(r.method, "HEAD");
     if length(r.body) > 0 || !quiet {
-      let size = f"Content-Length: {length(r.body)}\r\n";
-      t = append_text(t, size);
-      free(size);
+      t = append_text(t, f"Content-Length: {length(r.body)}\r\n");
     }
     append_text(str_onto(t, "\r\n"), r.body)
   }
@@ -1218,9 +1216,7 @@ pub fn http_response_text(r: &http_response, head: bool, old: bool, date: int) -
     }
     None => {
       if !bare {
-        let size = f"Content-Length: {length(r.body)}\r\n";
-        t = append_text(t, size);
-        free(size);
+        t = append_text(t, f"Content-Length: {length(r.body)}\r\n");
       }
       t = str_onto(t, "\r\n");
       if !head && !bare {
@@ -1284,15 +1280,11 @@ fn hex_number(x: int) -> text
 pub fn http_write_request(w: &http_wire, r: &http_request, next: &option[own fn() -> option[text]], ms: nat) -> bool =
   match next {
     Some(f) => {
-      let t = http_request_text(r, true);
-      let ok = write_wire(w, t, ms);
-      free(t);
+      let ok = write_wire(w, http_request_text(r, true), ms);
       ok && write_pieces(w, f, true, ms)
     }
     None => {
-      let t = http_request_text(r, false);
-      let ok = write_wire(w, t, ms);
-      free(t);
+      let ok = write_wire(w, http_request_text(r, false), ms);
       ok
     }
   }
@@ -1300,9 +1292,7 @@ pub fn http_write_request(w: &http_wire, r: &http_request, next: &option[own fn(
 // http_write_response sends r, each write within ms; the rest as for
 // http_response_text.
 pub fn http_write_response(w: &http_wire, r: &http_response, head: bool, old: bool, date: int, ms: nat) -> bool {
-  let t = http_response_text(r, head, old, date);
-  let ok = write_wire(w, t, ms);
-  free(t);
+  let ok = write_wire(w, http_response_text(r, head, old, date), ms);
   match r.stream {
     Some(next) => if ok && !head && r.status != 204 && r.status != 304 {
       write_pieces(w, next, !old, ms)

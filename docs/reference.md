@@ -327,6 +327,9 @@ Pages: [Basics](language/basics.md#built-ins) ([abort, todo, exit](language/basi
 
 A `str` may stand for any text that is only borrowed: `text_eq(t, "GET")`,
 `concat("/", t)`, `f("x")` for a parameter `&text` ([rules](language/text-and-files.md#a-str-where-a-text-is-borrowed)).
+A text, or another value made of memory, that a call makes where it is only
+borrowed is freed after that: `text_eq(int_to_text(n), "7")`
+([rules](language/arrays.md#values-without-a-name)).
 
 Page: [Texts and files](language/text-and-files.md). Searching, splitting and
 the like: [`std/text`](language/text-tools.md#texts-stdtext).

@@ -146,9 +146,7 @@ fn main() {
   let e = dup(a);
   assert e == a;
   pt_free(e);
-  let s = shelf_of(2);
-  let t = dup(s);
-  free(s);
+  let t = dup(shelf_of(2));
   free(t);
   let d = pass(a);
   assert d == b && d.y == 2;

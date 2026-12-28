@@ -174,8 +174,8 @@ fn main() {
 - `==`, `!=`, `print`, `println` and `f"{x}"` work on records and enums
   with payloads when all fields do (not `str` for `==`; not files, conns,
   functions): `order { id: 3, price: 10 }`, `Cons(1, Cons(2, Nil))`,
-  arrays `[1, 2]`, texts quoted. Operands are borrowed, never moved, but
-  a linear temporary (`l == make()`) is rejected as a leak: bind it.
+  arrays `[1, 2]`, texts quoted. Operands are borrowed, never moved, and
+  a value made there (`l == make()`) is freed after the comparison.
   An enum that holds an array, record, text or linear enum, or is
   recursive, is linear.
 - `x == V`, `x != V` with only the variant's name test which variant `x` is

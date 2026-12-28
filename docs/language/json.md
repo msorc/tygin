@@ -11,18 +11,14 @@ import "std/json"
 fn main() {
   match json_parse("{\"name\": \"Ana\", \"tags\": [\"a\", \"b\"], \"age\": 31}") {
     Err(e) => {
-      let msg = json_error_text(e);
-      println(msg);
-      free(msg);
+      println(json_error_text(e));
     }
     Ok(doc) => {
       match json_get_int(doc, "age") {
         Some(age) => println(f"age {age}"),
         None => println("no age"),
       }
-      let compact = json_to_text(doc);
-      println(compact);
-      free(compact);
+      println(json_to_text(doc));
       json_free(doc);
     }
   }
@@ -110,15 +106,11 @@ fn main() {
   match json_decode[T = order](src) {
     Ok(o) => {
       assert o.qty <= o.max_qty;
-      let out = json_encode(o);
-      println(out);
-      free(out);
+      println(json_encode(o));
       free(o);
     }
     Err(e) => {
-      let msg = decode_error_text(e);
-      println(msg);
-      free(msg);
+      println(decode_error_text(e));
       free(e);
     }
   }

@@ -150,9 +150,7 @@ fn tz_year(t: int, off: int) -> (y: int)
   requires tz_time_ok(t) && off_ok(off)
   ensures 1 <= y && y <= 9999
 {
-  let d = date_from_unix(t + off);
-  let y = d.year;
-  free(d);
+  let y = date_from_unix(t + off).year;
   y
 }
 

@@ -614,9 +614,7 @@ ones. A session token of 128 bits:
 import "std/hex"
 
 fn token() -> text(32) {
-  let raw = random_bytes(16);
-  let r = hex_encode(raw);
-  free(raw);
+  let r = hex_encode(random_bytes(16));
   r
 }
 

@@ -14,8 +14,8 @@ import (
 // (compared field by field, in declaration order), and '==' and '<' on
 // texts (bytes; a proper prefix comes first). Both sides
 // of '==' and the argument of print are borrowed, never moved (linear
-// values are looked at in place), and a value that is not a name or a
-// place would be leaked, so it is rejected. The satisfaction rules also
+// values are looked at in place), and a value that is made there is freed
+// after it (temp.go). The satisfaction rules also
 // give such types the bounds Eq and Show (bounds.go).
 
 // structural tells whether the record or enum type t has the bound b
@@ -164,13 +164,13 @@ func (fs *fstate) needStruct(t Ty, b string, pos diag.Pos, what string) {
 }
 
 // placeArg infers an operand that is only looked at: a linear value
-// named by a variable, a field or an element is borrowed in place.
-// Anything else linear would be leaked.
-func (fs *fstate) placeArg(e syntax.Expr) Ty { return fs.placeOrText(e, false) }
+// named by a variable, a field or an element is borrowed in place, and one
+// that is made on the spot is freed when what looks at it is done (temp.go).
+func (fs *fstate) placeArg(e syntax.Expr) Ty { return fs.placeWant(e, "") }
 
-// placeOrText is placeArg; with temp set, a call that gives a new text
-// is fine too, since the built-in it is passed to frees it (outArg).
-func (fs *fstate) placeOrText(e syntax.Expr, temp bool) Ty {
+// placeWant is placeArg where a value of the enum instance want is expected.
+func (fs *fstate) placeWant(e syntax.Expr, want string) Ty {
+	defer fs.allowTemp(e)()
 	// A comparison inside the index (a[s - 1] == k) runs placeArg again:
 	// the outer place stays allowed after it.
 	prev := fs.placeOK
@@ -188,17 +188,14 @@ func (fs *fstate) placeOrText(e syntax.Expr, temp bool) Ty {
 			fs.placeOK = e
 		}
 	}
-	t := fs.infer(e)
+	t := fs.inferWant(e, want)
 	fs.placeOK = prev
-	if _, isCall := e.(*syntax.CallE); temp && isCall && isText(t) {
-		return t
-	}
 	if isLinear(t) {
 		_, isPlace := e.(*syntax.FieldE)
 		_, isElem := e.(*syntax.IndexE)
 		_, isVar := e.(*syntax.VarE) // a variant without a payload is a static node
-		if _, isEnum := t.(TyEnum); !(isPlace || isElem || isVar && isEnum) {
-			throw(fs.tempLeak(e, t)) // howto.go
+		if _, isEnum := t.(TyEnum); !(isPlace || isElem || isVar && isEnum) && !fs.isTemp(e, t) {
+			throw(fs.tempLeak(e, t))
 		}
 	}
 	return t

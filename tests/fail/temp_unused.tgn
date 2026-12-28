@@ -1,0 +1,5 @@
+// expect: this text result is dropped and would leak
+// Nothing looks at it.
+fn main() {
+  int_to_text(3);
+}

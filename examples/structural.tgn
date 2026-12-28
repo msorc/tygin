@@ -77,9 +77,7 @@ fn main() {
   println(li);
   println(li.it == y);
   println(li.shape == Rect(2, 3));
-  let s = f"[{y}] and [{li.shape}]";
-  println(s);
-  free(s);
+  println(f"[{y}] and [{li.shape}]");
   free(li);
   free(y);
   free(z);

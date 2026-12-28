@@ -245,9 +245,7 @@ pub fn sha256_hmac_new(key: &text(n)) -> sha256_hmac_state {
 // The state that has hashed a key's block, for the HMACs under that key.
 fn key_state(key: &text(n), pad: u8) -> sha256_state =
   if len(key) > BLOCK {
-    let short = sha256(key);
-    let s = pad_state(short, pad);
-    free(short);
+    let s = pad_state(sha256(key), pad);
     s
   } else {
     pad_state(key, pad)
@@ -280,9 +278,7 @@ pub fn sha256_hmac_update(m: &sha256_hmac_state, t: &text(n)) {
 // sha256_hmac_final is the code of everything added to m, which it uses up.
 pub fn sha256_hmac_final(m: sha256_hmac_state) -> text(SHA256_SIZE) {
   let (inner, outer) = hmac_parts(m);
-  let digest = sha256_final(inner);
-  sha256_update(outer, digest);
-  free(digest);
+  sha256_update(outer, sha256_final(inner));
   sha256_final(outer)
 }
 

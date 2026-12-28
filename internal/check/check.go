@@ -593,6 +593,9 @@ type fstate struct {
 	// placeOK is a field or element expression that may be linear
 	// because it is only looked at (placeArg, structural.go).
 	placeOK syntax.Expr
+	// tempOK is the value or the variable of a '?' that may be a temporary
+	// where it is borrowed next (temp.go).
+	tempOK syntax.Expr
 	// want is the enum instance a value is expected to have ("" if
 	// unknown), so a bare None of a generic enum can find its type.
 	want string

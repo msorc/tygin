@@ -297,9 +297,7 @@ fn stl_write(path: &text(k), m: &mesh(nv, ni)) -> bool {
   match open_write(path) {
     OpenFailed(_) => false,
     Opened(f) => {
-      let buf = stl_bytes(m);
-      let wrote = write_bytes(f, buf);
-      free(buf);
+      let wrote = write_bytes(f, stl_bytes(m));
       close_file(f) && wrote
     }
   }
@@ -359,15 +357,11 @@ fn round_trip(path: &text(k), m: &mesh(nv, ni)) {
 }
 
 fn main() {
-  let b = box(2.0f32, 3.0f32, 4.0f32);
-  report("box", b);
-  free(b);
+  report("box", box(2.0f32, 3.0f32, 4.0f32));
   let m = ring();
   report("ring", m);
   if arg_count() > 1 {
-    let path = arg(1);
-    round_trip(path, m);
-    free(path);
+    round_trip(arg(1), m);
   } else {
     let path = f"/tmp/tygin_mesh_{process_id()}.stl";
     round_trip(path, m);
@@ -380,9 +374,7 @@ fn main() {
 // ---- Tests ----
 
 fn stl_text(m: &mesh(nv, ni)) -> text(84 + 50 * (ni / 3)) {
-  let buf = stl_bytes(m);
-  let t = bytes_to_text(buf);
-  free(buf);
+  let t = bytes_to_text(stl_bytes(m));
   t
 }
 
@@ -466,9 +458,7 @@ test fn round_trip_keeps_every_bit() {
 }
 
 test fn bad_input_is_rejected() {
-  let m = box(1.0f32, 1.0f32, 1.0f32);
-  let buf = stl_bytes(m);
-  free(m);
+  let buf = stl_bytes(box(1.0f32, 1.0f32, 1.0f32));
   let whole = bytes_to_text(buf);
   let head = slice(whole, 0, 83);
   expect_eq(verdict(head), 1);

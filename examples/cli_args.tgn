@@ -34,9 +34,7 @@ fn greet(a: &args, n: int) -> text {
   var out = text_of("");
   for round in 0..n {
     for i in 0..len(a.rest) {
-      let line = f"{word}, {a.rest[i]}!\n";
-      out = append_text(out, line);
-      free(line);
+      out = append_text(out, f"{word}, {a.rest[i]}!\n");
     }
   }
   free(word);
@@ -85,9 +83,7 @@ fn is(t: text, want: str) {
 
 // Parses the words of line.
 fn parse(line: str) -> result[args, args_error] {
-  let argv = text_words(line);
-  let r = args_parse_from(options(), argv);
-  free(argv);
+  let r = args_parse_from(options(), text_words(line));
   r
 }
 
@@ -171,9 +167,7 @@ test fn usage() {
   let a = options();
   is(args_usage(a), "usage: cli_args [options] NAME..\n\nGreets every NAME.\n\noptions:\n  -h, --help           show this help\n  -s, --shout          in capital letters\n  -g, --greeting WORD  the word instead of Hello\n      --times N        how often (1 to 9)");
   free(a);
-  let none = args_new("plain", "Takes nothing.");
-  is(args_usage(none), "usage: plain\n\nTakes nothing.");
-  free(none);
+  is(args_usage(args_new("plain", "Takes nothing.")), "usage: plain\n\nTakes nothing.");
 }
 
 test fn error_text() {

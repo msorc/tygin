@@ -98,7 +98,7 @@ func (g *gen) addTails(d *syntax.FnDecl, e syntax.Expr) {
 			}
 		}
 	case *syntax.CallE:
-		if g.selfCall(d, e) && !e.RTConv {
+		if _, temps := g.temps(e); g.selfCall(d, e) && !e.RTConv && temps == nil { // temporaries go after the call
 			g.tails[e] = true
 		}
 	}

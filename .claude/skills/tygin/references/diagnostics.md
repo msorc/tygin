@@ -142,7 +142,7 @@ error: array index may be out of bounds
 | `the 'errdefer' on line n runs only where a '?' returns early` (a note) | A branch has `Err(x)` as its value | `Err(x)?` there, or free the value in that branch |
 | `the text 'm.t' cannot be named here: the type that holds it records neither its bytes nor its length` | A contract about a text that a variant of an enum holds | `match` and speak of the text that the arm names, or let the variant hold a record with the text in a field |
 | `a counted endpoint cannot be borrowed` | Every `send` or `recv` changes its count | Take it by value and return it: `-> sender[int](k - 1)` |
-| `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | A literal: pass `"x"` itself. Else `let s = int_to_text(n);`, pass `s`, then `free(s)` |
+| `this temporary log would be leaked; bind it with 'let' first` | A value made where it is only borrowed is freed after that if it is made of memory; this one holds a file, a connection, a task, an `own fn`, ... (a note says which), or has a name in a branch: `len(if c { a } else { b })` | `let l = open(p);`, pass `l`, then use it up |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
 | `task 't' (task[int]) is never joined` | A `let t = spawn f(x);` handle is never used up | `let r = join(t);` (also for a `task[unit]`), or pass `t` to a function that joins it |
 | `a spawned function must return nothing, but 'f' returns int` | The statement `spawn f(x);` would drop a result | `let t = spawn f(x);` and later `join(t)` |

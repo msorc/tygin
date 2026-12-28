@@ -11,9 +11,7 @@ fn show(d: &date(y, mo, d2, h, mi, s)) {
 fn main() {
   let d = date_from_unix(1796983200);
   show(d);
-  let later = date_add_days(d, 100);
-  show(later);
-  free(later);
+  show(date_add_days(d, 100));
 
   // 2024 is a leap year: February 29th exists, in 2023 it does not.
   match date_check(2024, 2, 29, 0, 0, 0) {
@@ -46,17 +44,13 @@ fn main() {
   }
   let secs = wall_time_s();
   if 0 <= secs && secs < 253402300800 {
-    let now = date_from_unix(secs);
-    show(now);
-    free(now);
+    show(date_from_unix(secs));
   }
 }
 
 // is_iso: the date prints as want.
 fn is_iso(d: &date(y, mo, d2, h, mi, s), want: str) -> bool {
-  let t = date_format(d);
-  let r = text_eq(t, want);
-  free(t);
+  let r = text_eq(date_format(d), want);
   r
 }
 
@@ -86,33 +80,23 @@ test fn roundtrip() {
 }
 
 test fn known_dates() {
-  let a = date_from_unix(951782400);
-  expect(is_iso(a, "2000-02-29T00:00:00Z"));
-  free(a);
-  let b = date_from_unix(253402300799);
-  expect(is_iso(b, "9999-12-31T23:59:59Z"));
-  free(b);
+  expect(is_iso(date_from_unix(951782400), "2000-02-29T00:00:00Z"));
+  expect(is_iso(date_from_unix(253402300799), "9999-12-31T23:59:59Z"));
 }
 
 test fn before_1970() {
-  let a = date_from_unix(-1);
-  expect(is_iso(a, "1969-12-31T23:59:59Z"));
-  free(a);
+  expect(is_iso(date_from_unix(-1), "1969-12-31T23:59:59Z"));
   let b = date_from_unix(-62135596800);
   expect(is_iso(b, "0001-01-01T00:00:00Z"));
   expect_eq(date_weekday(b), 0);
   free(b);
-  let c = date_from_unix(-86400 * 365 * 100);
-  expect_eq(date_unix(c), -86400 * 365 * 100);
-  free(c);
+  expect_eq(date_unix(date_from_unix(-86400 * 365 * 100)), -86400 * 365 * 100);
 }
 
 test fn roundtrip_negative() {
   var t = -62135596800;
   while t < 0 invariant -62135596800 <= t decreases 0 - t {
-    let d = date_from_unix(t);
-    expect_eq(date_unix(d), t);
-    free(d);
+    expect_eq(date_unix(date_from_unix(t)), t);
     t = t + 7919 * 86400 + 12345;
   }
 }
