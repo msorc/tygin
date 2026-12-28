@@ -1,0 +1,61 @@
+{
+  "task": "ranges",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:07:29Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 35,
+  "tool_calls": {
+    "Bash": 32,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 31,
+  "check_errors": [
+    "this '+' may overflow int64",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "assertion may not hold",
+    "postcondition may not hold",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "postcondition may not hold",
+    "assertion may not hold",
+    "the loop invariant may not hold when the loop starts",
+    "unknown variable 'x'"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 70,
+    "cache_read": 2118516,
+    "cache_write": 88881,
+    "output": 40320
+  },
+  "cost_usd": 0.9707156,
+  "wall_seconds": 794.389695986
+}

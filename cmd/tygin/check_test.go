@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +154,48 @@ total: 1 passed, 2 failed
 	}
 	if status, _, errs := runCheck(t, checkCmd{cmd: "test", test: testOptions{pattern: "zz"}}); status != 1 || !strings.Contains(errs, `no test matches -run "zz"`) {
 		t.Errorf("status %d: %s", status, errs)
+	}
+}
+
+// A test that ends and leaves a process with its output open does not hold up
+// the others.
+func TestLeftProcess(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no child processes there")
+	}
+	for _, tool := range []string{"z3", "cc", "sh"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs ", tool)
+		}
+	}
+	file := auditSrc(t, `fn leave() {
+  let argv = arr_new(3, "sh");
+  argv[1] = "-c";
+  argv[2] = "sleep 20 &";
+  match spawn_process(argv, Discard, Inherit, Inherit) {
+    SpawnFailed(_) => abort("no sh"),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      expect_eq(wait_process(p), 0);
+    }
+  }
+  free(argv);
+}
+
+test fn passes() { leave(); }
+
+test fn fails() {
+  leave();
+  expect(false);
+}
+`)
+	var out bytes.Buffer
+	c := &checkCmd{cmd: "test", files: []string{file}, test: testOptions{timeout: 15 * time.Second}, out: &out, errw: &out}
+	start := time.Now()
+	c.run()
+	if took := time.Since(start); took > 15*time.Second || !strings.HasPrefix(out.String(), "ok passes\nFAIL fails\n") {
+		t.Errorf("after %v:\n%s", took, out.String())
 	}
 }

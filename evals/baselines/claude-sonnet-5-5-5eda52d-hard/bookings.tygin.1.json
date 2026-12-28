@@ -1,0 +1,46 @@
+{
+  "task": "bookings",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:04:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 2,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 22,
+  "tool_calls": {
+    "Bash": 19,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 22,
+  "check_errors": [
+    "expected an expression, found '=\u003e'",
+    "this '+' may overflow int64",
+    "cannot derive Json for 'request': a decoder cannot test the rule 'pinnedSlot == None || 0 \u003c= pinnedSlot.value \u0026\u0026 pinnedSlot.value \u003c= 255'",
+    "single '}' in f-text literal"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 42,
+    "cache_read": 825822,
+    "cache_write": 50071,
+    "output": 17957
+  },
+  "cost_usd": 0.4625202,
+  "wall_seconds": 168.461287301
+}

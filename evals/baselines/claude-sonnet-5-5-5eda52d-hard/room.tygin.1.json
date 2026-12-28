@@ -1,0 +1,51 @@
+{
+  "task": "room",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:09:21Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 31,
+  "tool_calls": {
+    "Bash": 28,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 24,
+  "check_errors": [
+    "unknown type 'conn'",
+    "unknown type 'conn'",
+    "cannot assign the field 'x.buf': it holds text, and the old value would be dropped without being freed",
+    "this '+' may overflow int64",
+    "conn 'c' is never closed",
+    "unknown function 'flush_stdout'",
+    "expected an expression, found 'fn'",
+    "expected an expression, found 'fn'",
+    "expected an expression, found 'fn'",
+    "expected an expression, found 'fn'",
+    "unknown function 'eprintln'"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 62,
+    "cache_read": 1558781,
+    "cache_write": 65333,
+    "output": 28083
+  },
+  "cost_usd": 0.6981641000000002,
+  "wall_seconds": 411.667465666
+}

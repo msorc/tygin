@@ -1,0 +1,54 @@
+// needs: sqlite3.h
+// Students enrol in courses: a service with JSON over HTTP, over SQLite.
+import "std/log"
+import "std/sqlite"
+import "api"
+import "config"
+import "store"
+
+fn main() {
+  let status = match config_load() {
+    Version => {
+      println("enrol 1.0");
+      0
+    }
+    Wrong(why) => {
+      complain("bad options", why);
+      2
+    }
+    Run(c) => match run(c) {
+      Ok(_) => 0,
+      Err(why) => {
+        complain("cannot start", why);
+        1
+      }
+    }
+  };
+  if status != 0 {
+    exit(status);
+  }
+}
+
+fn run(c: config) -> result[unit, text] {
+  let (path, port, token) = config_parts(c);
+  defer free(path);
+  errdefer free(token);
+  let db = store_open(path).sql_err_text("opening the database")?;
+  match listen_tcp("127.0.0.1", port) {
+    ListenFailed(code) => {
+      free(db);
+      free(token);
+      Err(f"cannot listen on port {port} (errno {code})")
+    }
+    Listening(l) => {
+      app_run(app_new(db, token), l);
+      Ok(())
+    }
+  }
+}
+
+// A line on the standard error.
+fn complain(what: str, why: text) {
+  log_new(LogError).log_error(what).log_text("why", why).log_end();
+  free(why);
+}

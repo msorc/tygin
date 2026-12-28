@@ -1,0 +1,7 @@
+{
+  "tier": "hard",
+  "kind": "service",
+  "file": "main.tgn",
+  "files": ["roll.tgn", "store.tgn", "api.tgn", "config.tgn"],
+  "no_runtime_checks": true
+}

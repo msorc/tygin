@@ -1,0 +1,44 @@
+{
+  "task": "room",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:24:09Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 17,
+  "tool_calls": {
+    "Bash": 12,
+    "Read": 2,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "unknown type 'vec'",
+    "cannot show this loop terminates",
+    "cannot show this loop terminates"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 34,
+    "cache_read": 645749,
+    "cache_write": 51992,
+    "output": 17846
+  },
+  "cost_usd": 0.45107090000000005,
+  "wall_seconds": 171.553478297
+}

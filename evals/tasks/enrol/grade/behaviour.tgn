@@ -1,0 +1,495 @@
+// Runs the built program ./prog and asks it over HTTP.
+import "std/http"
+import "std/http_client"
+import "std/text"
+import "std/vec"
+
+// ---- The program ----
+
+// A port that is free now.
+fn free_port() -> int =
+  match listen_tcp("127.0.0.1", 0) {
+    Listening(l) => {
+      let port = local_port(l);
+      close_listener(l);
+      port
+    }
+    ListenFailed(_) => abort("no port is free"),
+  }
+
+type service {
+  proc: process,
+  port: int,
+}
+
+impl service {
+  // Starts ./prog and waits until it answers.
+  fn start(db: str, token: str) -> service {
+    let port = free_port();
+    var argv = vec_empty[T = text]();
+    argv = vec_push(argv, text_of("./prog"));
+    argv = vec_push(argv, text_of("--db"));
+    argv = vec_push(argv, text_of(db));
+    argv = vec_push(argv, text_of("--port"));
+    argv = vec_push(argv, f"{port}");
+    if len(token) > 0 {
+      argv = vec_push(argv, text_of("--token"));
+      argv = vec_push(argv, text_of(token));
+    }
+    match spawn_process(argv.data[0..vec_len(argv)], Discard, Discard, Discard) {
+      SpawnFailed(_) => abort("./prog does not start"),
+      Spawned(p, i, o, e) => {
+        free(i);
+        free(o);
+        free(e);
+        free(argv);
+        var tries = 0;
+        while tries < 60 && !up(port) decreases 60 - tries {
+          sleep_ms(50);
+          tries += 1;
+        }
+        if tries == 60 {
+          kill_process(p, SigKill);
+          abort("the service does not answer GET /healthz");
+        }
+        service { proc: p, port: port }
+      }
+    }
+  }
+
+  // Ends it with a signal and gives its status.
+  fn stop(s: service, how: signal) -> int {
+    let service { proc, port } = s;
+    kill_process(proc, how);
+    wait_process(proc)
+  }
+}
+
+fn up(port: int) -> bool =
+  match http_get(f"http://127.0.0.1:{port}/healthz") {
+    Ok(r) => {
+      let ok = r.status == 200;
+      free(r);
+      ok
+    }
+    Err(e) => {
+      free(e);
+      false
+    }
+  }
+
+fn new_db(name: str) {
+  remove_file(name);
+  let wal = concat(name, "-wal");
+  remove_file(wal);
+  free(wal);
+  let shm = concat(name, "-shm");
+  remove_file(shm);
+  free(shm);
+}
+
+// ---- Asking ----
+
+fn send_to_service(port: int, method: str, path: &text, body: &text, token: str) -> result[http_response, http_failure] {
+  var r = http_request_new(method, f"http://127.0.0.1:{port}{path}");
+  if len(body) > 0 {
+    r = r.http_with_body("application/json", text_copy(body));
+  }
+  if len(token) > 0 {
+    r = r.http_with_header("Authorization", f"Bearer {token}");
+  }
+  var o = http_client_new();
+  o.total_ms = 20000;
+  http_send(r, o)
+}
+
+// The status, or 0 if there is no answer.
+fn status(s: &service, method: str, path: &text, body: &text, token: str) -> int =
+  match send_to_service(s.port, method, path, body, token) {
+    Ok(a) => {
+      let n = a.status;
+      free(a);
+      n
+    }
+    Err(e) => {
+      println(http_failure_text(e));
+      0
+    }
+  }
+
+// The answer has this status and exactly this body.
+fn gives(s: &service, method: str, path: &text, body: &text, code: int, want: &text) {
+  match send_to_service(s.port, method, path, body, "") {
+    Ok(a) => {
+      if a.status != code || !(a.body == want) {
+        println(f"{method} {path} {body}: got {a.status} {a.body}, want {code} {want}");
+      }
+      expect(a.status == code && a.body == want);
+      expect(json_type(a));
+      free(a);
+    }
+    Err(e) => {
+      println(http_failure_text(e));
+      expect(false);
+    }
+  }
+}
+
+fn json_type(a: &http_response) -> bool =
+  match http_get_header(a, "Content-Type") {
+    None => false,
+    Some(t) => {
+      defer free(t);
+      text_starts_with(t, "application/json")
+    }
+  }
+
+// The answer is an error with this status: {"error": ..}.
+fn fails(s: &service, method: str, path: &text, body: &text, code: int) {
+  match send_to_service(s.port, method, path, body, "") {
+    Ok(a) => {
+      let shape = text_starts_with(a.body, "{\"error\":\"")
+        && text_ends_with(a.body, "\"}");
+      if a.status != code || !shape {
+        println(f"{method} {path} {body}: got {a.status} {a.body}, want {code} and an error");
+      }
+      expect(a.status == code && shape);
+      free(a);
+    }
+    Err(e) => {
+      println(http_failure_text(e));
+      expect(false);
+    }
+  }
+}
+
+fn located(s: &service, path: str, body: str, want: str) {
+  match send_to_service(s.port, "POST", path, body, "") {
+    Ok(a) => {
+      expect_eq(a.status, 201);
+      match http_get_header(a, "Location") {
+        Some(l) => {
+          expect(text_eq(l, want));
+          free(l);
+        }
+        None => expect(false),
+      }
+      free(a);
+    }
+    Err(e) => {
+      println(http_failure_text(e));
+      expect(false);
+    }
+  }
+}
+
+fn add(s: &service, body: str) {
+  expect_eq(status(s, "POST", "/courses", body, ""), 201);
+}
+
+// Enrols a student: the status.
+fn enrol(s: &service, path: str, student: &text) -> int {
+  let body = f"""{{"student":"{student}"}}""";
+  defer free(body);
+  status(s, "POST", path, body, "")
+}
+
+// ---- Tests ----
+
+test fn the_examples() {
+  new_db("a.db");
+  let s = start("a.db", "");
+  gives(s, "GET", "/healthz", "", 200, """{"ok":true}""");
+  gives(s, "GET", "/courses", "", 200, """{"courses":[]}""");
+  gives(s, "POST", "/courses", """{"code":"CS1","title":"Logic","credits":6,"seats":2}""", 201, """{"code":"CS1","title":"Logic","credits":6,"seats":2,"enrolled":0,"waiting":0}""");
+  gives(s, "POST", "/courses/CS1/enrolments", """{"student":"ann"}""", 201, """{"id":1,"course":"CS1","student":"ann","state":"enrolled","position":null}""");
+  gives(s, "POST", "/courses/CS1/enrolments", """{"student":"bob"}""", 201, """{"id":2,"course":"CS1","student":"bob","state":"enrolled","position":null}""");
+  gives(s, "POST", "/courses/CS1/enrolments", """{"student":"cy"}""", 201, """{"id":3,"course":"CS1","student":"cy","state":"waiting","position":1}""");
+  gives(s, "GET", "/courses/CS1", "", 200, """{"code":"CS1","title":"Logic","credits":6,"seats":2,"enrolled":2,"waiting":1}""");
+  gives(s, "GET", "/courses/CS1/enrolments", "", 200, """{"course":"CS1","enrolled":["ann","bob"],"waiting":["cy"]}""");
+  gives(s, "GET", "/students/cy", "", 200, """{"student":"cy","credits":6,"enrolments":[{"id":3,"course":"CS1","student":"cy","state":"waiting","position":1}]}""");
+  gives(s, "GET", "/students/nobody", "", 200, """{"student":"nobody","credits":0,"enrolments":[]}""");
+  located(s, "/courses", """{"code":"X9","title":"A \\"title\\" \\\\ of ü","credits":1,"seats":0,"more":[1]}""", "/courses/X9");
+  located(s, "/courses/X9/enrolments", """{"student":"d.e-1"}""", "/enrolments/4");
+  gives(s, "GET", "/courses/X9", "", 200, """{"code":"X9","title":"A \\"title\\" \\\\ of ü","credits":1,"seats":0,"enrolled":0,"waiting":1}""");
+  expect_eq(stop(s, SigTerm), 0);
+}
+
+test fn a_free_seat_goes_to_who_waited_longest() {
+  new_db("b.db");
+  let s = start("b.db", "");
+  add(s, """{"code":"AA","title":"a","credits":1,"seats":1}""");
+  add(s, """{"code":"BB","title":"b","credits":2,"seats":0}""");
+  expect_eq(enrol(s, "/courses/AA/enrolments", "ann"), 201);  // 1
+  expect_eq(enrol(s, "/courses/AA/enrolments", "bob"), 201);  // 2, waits
+  expect_eq(enrol(s, "/courses/BB/enrolments", "cy"), 201);   // 3, waits for BB
+  expect_eq(enrol(s, "/courses/AA/enrolments", "cy"), 201);   // 4, waits
+  expect_eq(enrol(s, "/courses/AA/enrolments", "di"), 201);   // 5, waits
+  gives(s, "GET", "/enrolments/5", "", 200, """{"id":5,"course":"AA","student":"di","state":"waiting","position":3}""");
+
+  // One who waits goes: those behind move up, and nobody gets a seat.
+  gives(s, "DELETE", "/enrolments/2", "", 200, """{"id":2,"course":"AA","student":"bob","state":"dropped","position":null}""");
+  gives(s, "GET", "/enrolments/5", "", 200, """{"id":5,"course":"AA","student":"di","state":"waiting","position":2}""");
+  gives(s, "GET", "/courses/AA/enrolments", "", 200, """{"course":"AA","enrolled":["ann"],"waiting":["cy","di"]}""");
+
+  // One with a seat goes, and comes again: to the end of the list.
+  gives(s, "DELETE", "/enrolments/1", "", 200, """{"id":1,"course":"AA","student":"ann","state":"dropped","position":null}""");
+  gives(s, "GET", "/enrolments/4", "", 200, """{"id":4,"course":"AA","student":"cy","state":"enrolled","position":null}""");
+  gives(s, "POST", "/courses/AA/enrolments", """{"student":"ann"}""", 201, """{"id":6,"course":"AA","student":"ann","state":"waiting","position":2}""");
+  gives(s, "GET", "/enrolments/1", "", 200, """{"id":1,"course":"AA","student":"ann","state":"dropped","position":null}""");
+  fails(s, "DELETE", "/enrolments/1", "", 409);
+  gives(s, "GET", "/students/ann", "", 200, """{"student":"ann","credits":1,"enrolments":[{"id":6,"course":"AA","student":"ann","state":"waiting","position":2}]}""");
+  gives(s, "GET", "/students/cy", "", 200, """{"student":"cy","credits":3,"enrolments":[{"id":3,"course":"BB","student":"cy","state":"waiting","position":1},{"id":4,"course":"AA","student":"cy","state":"enrolled","position":null}]}""");
+
+  // More seats: only so many get one as there are, or as wait.
+  gives(s, "PUT", "/courses/AA/seats", """{"seats":2}""", 200, """{"code":"AA","title":"a","credits":1,"seats":2,"enrolled":2,"waiting":1}""");
+  gives(s, "GET", "/courses/AA/enrolments", "", 200, """{"course":"AA","enrolled":["cy","di"],"waiting":["ann"]}""");
+  fails(s, "PUT", "/courses/AA/seats", """{"seats":1}""", 409);
+  gives(s, "GET", "/courses/AA", "", 200, """{"code":"AA","title":"a","credits":1,"seats":2,"enrolled":2,"waiting":1}""");
+  gives(s, "PUT", "/courses/AA/seats", """{"seats":500}""", 200, """{"code":"AA","title":"a","credits":1,"seats":500,"enrolled":3,"waiting":0}""");
+  gives(s, "PUT", "/courses/AA/seats", """{"seats":3}""", 200, """{"code":"AA","title":"a","credits":1,"seats":3,"enrolled":3,"waiting":0}""");
+  gives(s, "GET", "/courses/BB/enrolments", "", 200, """{"course":"BB","enrolled":[],"waiting":["cy"]}""");
+  expect_eq(stop(s, SigTerm), 0);
+}
+
+test fn credits_and_doubles() {
+  new_db("c.db");
+  let s = start("c.db", "");
+  add(s, """{"code":"C20","title":"a","credits":20,"seats":0}""");
+  add(s, """{"code":"C10","title":"b","credits":10,"seats":9}""");
+  add(s, """{"code":"C1","title":"c","credits":1,"seats":9}""");
+  expect_eq(enrol(s, "/courses/C20/enrolments", "ann"), 201);
+  expect_eq(enrol(s, "/courses/C10/enrolments", "ann"), 201);  // 30: just right
+  expect_eq(enrol(s, "/courses/C1/enrolments", "ann"), 409);
+  expect_eq(enrol(s, "/courses/C20/enrolments", "ann"), 409);
+  expect_eq(status(s, "DELETE", "/enrolments/1", "", ""), 200);
+  gives(s, "POST", "/courses/C1/enrolments", """{"student":"ann"}""", 201, """{"id":3,"course":"C1","student":"ann","state":"enrolled","position":null}""");
+  expect_eq(enrol(s, "/courses/C1/enrolments", "ann"), 409);
+  fails(s, "POST", "/courses", """{"code":"C1","title":"other","credits":1,"seats":9}""", 409);
+  gives(s, "GET", "/courses/C1", "", 200, """{"code":"C1","title":"c","credits":1,"seats":9,"enrolled":1,"waiting":0}""");
+  expect_eq(stop(s, SigTerm), 0);
+}
+
+test fn a_waiting_list_has_an_end() {
+  new_db("d.db");
+  let s = start("d.db", "");
+  add(s, """{"code":"DD","title":"d","credits":1,"seats":0}""");
+  for i in 0..100 {
+    let who = f"s{i}";
+    expect_eq(enrol(s, "/courses/DD/enrolments", who), 201);
+    free(who);
+  }
+  expect_eq(enrol(s, "/courses/DD/enrolments", "late"), 409);
+  expect_eq(status(s, "DELETE", "/enrolments/50", "", ""), 200);
+  gives(s, "POST", "/courses/DD/enrolments", """{"student":"late"}""", 201, """{"id":101,"course":"DD","student":"late","state":"waiting","position":100}""");
+  expect_eq(stop(s, SigTerm), 0);
+}
+
+test fn courses_in_pages() {
+  new_db("e.db");
+  let s = start("e.db", "");
+  for i in 0..60 {
+    let body = f"""{{"code":"P{99 - i}","title":"p","credits":1,"seats":0}}""";
+    expect_eq(status(s, "POST", "/courses", body, ""), 201);
+    free(body);
+  }
+  gives(s, "GET", "/courses?limit=2", "", 200, """{"courses":[{"code":"P40","title":"p","credits":1,"seats":0,"enrolled":0,"waiting":0},{"code":"P41","title":"p","credits":1,"seats":0,"enrolled":0,"waiting":0}]}""");
+  gives(s, "GET", "/courses?after=P97&limit=100", "", 200, """{"courses":[{"code":"P98","title":"p","credits":1,"seats":0,"enrolled":0,"waiting":0},{"code":"P99","title":"p","credits":1,"seats":0,"enrolled":0,"waiting":0}]}""");
+  gives(s, "GET", "/courses?limit=1&after=P980", "", 200, """{"courses":[{"code":"P99","title":"p","credits":1,"seats":0,"enrolled":0,"waiting":0}]}""");
+  gives(s, "GET", "/courses?after=Q", "", 200, """{"courses":[]}""");
+  expect_eq(count(s, "/courses"), 50);
+  expect_eq(count(s, "/courses?limit=100"), 60);
+  fails(s, "GET", "/courses?limit=0", "", 422);
+  fails(s, "GET", "/courses?limit=101", "", 422);
+  fails(s, "GET", "/courses?limit=ten", "", 400);
+  expect_eq(stop(s, SigTerm), 0);
+}
+
+// How many courses are in the answer?
+fn count(s: &service, path: str) -> int =
+  match send_to_service(s.port, "GET", path, "", "") {
+    Ok(a) => {
+      let parts = text_split(a.body, "\"code\"");
+      let n = vec_len(parts) - 1;
+      free(parts);
+      free(a);
+      n
+    }
+    Err(e) => {
+      free(e);
+      -1
+    }
+  }
+
+test fn bad_requests() {
+  new_db("f.db");
+  let s = start("f.db", "");
+  add(s, """{"code":"ABCDEFGHIJ12","title":"long","credits":30,"seats":500}""");
+  fails(s, "GET", "/", "", 404);
+  fails(s, "GET", "/courses/ABCDEFGHIJ12/seats/1", "", 404);
+  fails(s, "DELETE", "/courses", "", 405);
+  fails(s, "POST", "/enrolments/1", "", 405);
+  fails(s, "POST", "/courses", "", 400);
+  fails(s, "POST", "/courses", "{", 400);
+  fails(s, "POST", "/courses", "[1]", 400);
+  fails(s, "POST", "/courses", """{"code":"AB","title":"t","credits":1}""", 400);
+  fails(s, "POST", "/courses", """{"code":"AB","title":"t","credits":"1","seats":1}""", 400);
+  fails(s, "POST", "/courses", """{"code":"AB","title":"t","credits":1.5,"seats":1}""", 400);
+  fails(s, "POST", "/courses", """{"code":"A","title":"t","credits":1,"seats":1}""", 422);
+  fails(s, "POST", "/courses", """{"code":"ABCDEFGHIJ123","title":"t","credits":1,"seats":1}""", 422);
+  fails(s, "POST", "/courses", """{"code":"ab","title":"t","credits":1,"seats":1}""", 422);
+  fails(s, "POST", "/courses", """{"code":"AB","title":"","credits":1,"seats":1}""", 422);
+  fails(s, "POST", "/courses", """{"code":"AB","title":"t","credits":0,"seats":1}""", 422);
+  fails(s, "POST", "/courses", """{"code":"AB","title":"t","credits":31,"seats":1}""", 422);
+  fails(s, "POST", "/courses", """{"code":"AB","title":"t","credits":1,"seats":501}""", 422);
+  fails(s, "POST", "/courses", """{"code":"AB","title":"t","credits":1,"seats":-1}""", 422);
+  let title = text_repeat("t", 101);
+  let body = f"""{{"code":"AB","title":"{title}","credits":1,"seats":1}}""";
+  fails(s, "POST", "/courses", body, 422);
+  free(title);
+  free(body);
+  fails(s, "GET", "/courses/AB", "", 404);
+  fails(s, "GET", "/courses/ab", "", 404);
+  fails(s, "GET", "/courses/AB/enrolments", "", 404);
+  fails(s, "PUT", "/courses/AB/seats", """{"seats":1}""", 404);
+  fails(s, "PUT", "/courses/AB/seats", """{"seats":501}""", 422);
+  fails(s, "PUT", "/courses/ABCDEFGHIJ12/seats", """{"seat":1}""", 400);
+  fails(s, "POST", "/courses/AB/enrolments", """{"student":"ann"}""", 404);
+  fails(s, "POST", "/courses/ABCDEFGHIJ12/enrolments", """{"student":"Ann"}""", 422);
+  fails(s, "POST", "/courses/ABCDEFGHIJ12/enrolments", """{"student":""}""", 422);
+  fails(s, "POST", "/courses/ABCDEFGHIJ12/enrolments", """{"student":"a123456789b123456789c123456789d123456789e"}""", 422);
+  fails(s, "POST", "/courses/ABCDEFGHIJ12/enrolments", """{"student":7}""", 400);
+  fails(s, "GET", "/students/Ann", "", 422);
+  fails(s, "GET", "/enrolments/1", "", 404);
+  fails(s, "DELETE", "/enrolments/1", "", 404);
+  gives(s, "GET", "/courses", "", 200, """{"courses":[{"code":"ABCDEFGHIJ12","title":"long","credits":30,"seats":500,"enrolled":0,"waiting":0}]}""");
+  expect_eq(stop(s, SigTerm), 0);
+}
+
+test fn changes_need_the_token() {
+  new_db("g.db");
+  let s = start("g.db", "t0ken");
+  let body = """{"code":"GG","title":"g","credits":1,"seats":1}""";
+  fails(s, "POST", "/courses", body, 401);
+  expect_eq(status(s, "POST", "/courses", body, "t0ke"), 401);
+  expect_eq(status(s, "POST", "/courses", body, "t0ken1"), 401);
+  fails(s, "POST", "/courses", "{", 401);
+  fails(s, "DELETE", "/enrolments/1", "", 401);
+  gives(s, "GET", "/courses", "", 200, """{"courses":[]}""");
+  expect_eq(status(s, "POST", "/courses", body, "t0ken"), 201);
+  expect_eq(status(s, "GET", "/courses/GG", "", ""), 200);
+  expect_eq(stop(s, SigTerm), 0);
+}
+
+// ---- Many at once, and the end of the process ----
+
+// Students a, b, .. each enrol in the course, then every second one drops.
+fn crowd(port: int, name: str, out: sender[int]) {
+  let session = http_session_new(http_client_new());
+  defer free(session);
+  for i in 0..12 {
+    let r = http_request_new("POST", f"http://127.0.0.1:{port}/courses/HH/enrolments")
+      .http_with_body("application/json", f"""{{"student":"{name}{i}"}}""");
+    match http_session_send(session, r) {
+      Ok(a) => {
+        send(out, a.status);
+        if i % 2 == 0 {
+          match http_get_header(a, "Location") {
+            Some(l) => {
+              let d = http_request_new("DELETE", f"http://127.0.0.1:{port}{l}");
+              free(l);
+              match http_session_send(session, d) {
+                Ok(b) => {
+                  send(out, b.status);
+                  free(b);
+                }
+                Err(e) => {
+                  free(e);
+                  send(out, 0);
+                }
+              }
+            }
+            None => send(out, 0),
+          }
+        }
+        free(a);
+      }
+      Err(e) => {
+        free(e);
+        send(out, 0);
+      }
+    }
+  }
+  close(out);
+}
+
+test fn many_at_once_and_a_kill() {
+  new_db("h.db");
+  let s = start("h.db", "");
+  add(s, """{"code":"HH","title":"h","credits":1,"seats":10}""");
+  let (tx, rx) = channel[T = int](8);
+  spawn crowd(s.port, "a", clone(tx));
+  spawn crowd(s.port, "b", clone(tx));
+  spawn crowd(s.port, "c", clone(tx));
+  spawn crowd(s.port, "d", clone(tx));
+  spawn crowd(s.port, "e", clone(tx));
+  spawn crowd(s.port, "f", tx);
+  var made = 0;
+  var dropped = 0;
+  for i in 0..6 * 18 {
+    let n = recv(rx);
+    if n == 201 {
+      made += 1;
+    } else if n == 200 {
+      dropped += 1;
+    } else {
+      println(n);
+    }
+  }
+  close(rx);
+  expect_eq(made, 72);
+  expect_eq(dropped, 36);
+  let want = """{"code":"HH","title":"h","credits":1,"seats":10,"enrolled":10,"waiting":26}""";
+  gives(s, "GET", "/courses/HH", "", 200, want);
+  // Killed at once: what was answered is kept, and ids go on.
+  stop(s, SigKill);
+  let s = start("h.db", "");
+  gives(s, "GET", "/courses/HH", "", 200, want);
+  gives(s, "POST", "/courses/HH/enrolments", """{"student":"last"}""", 201, """{"id":73,"course":"HH","student":"last","state":"waiting","position":27}""");
+  gives(s, "DELETE", "/enrolments/73", "", 200, """{"id":73,"course":"HH","student":"last","state":"dropped","position":null}""");
+  expect_eq(stop(s, SigTerm), 0);
+  let s = start("h.db", "");
+  gives(s, "POST", "/courses/HH/enrolments", """{"student":"last"}""", 201, """{"id":74,"course":"HH","student":"last","state":"waiting","position":27}""");
+  expect_eq(stop(s, SigTerm), 0);
+}
+
+// The status of ./prog with these arguments.
+fn ends_with(line: str) -> int {
+  var argv = vec_empty[T = text]();
+  argv = vec_push(argv, text_of("./prog"));
+  let words = text_words(line);
+  for i in 0..vec_len(words) invariant argv.n == i + 1 {
+    argv = vec_push(argv, text_copy(words.data[i]));
+  }
+  free(words);
+  let code = match spawn_process(argv.data[0..vec_len(argv)], Discard, Discard, Discard) {
+    SpawnFailed(_) => -1,
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      wait_process(p)
+    }
+  };
+  free(argv);
+  code
+}
+
+test fn the_command_line() {
+  expect_eq(ends_with(""), 2);
+  expect_eq(ends_with("--port 8080"), 2);
+  expect_eq(ends_with("--db i.db --port http"), 2);
+  expect_eq(ends_with("--db i.db --port 65536"), 2);
+  expect_eq(ends_with("--db i.db --nonsense"), 2);
+  expect_eq(ends_with("--db /nonexistent/i.db --port 0"), 1);
+}

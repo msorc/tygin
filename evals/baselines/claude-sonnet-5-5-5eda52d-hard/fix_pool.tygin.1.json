@@ -1,0 +1,43 @@
+{
+  "task": "fix_pool",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:02:48Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 10,
+  "tool_calls": {
+    "Bash": 7,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 6,
+  "check_errors": [
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "unknown name 'r' in static expression"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 18,
+    "cache_read": 221835,
+    "cache_write": 31812,
+    "output": 8037
+  },
+  "cost_usd": 0.22983749999999997,
+  "wall_seconds": 80.990682696
+}

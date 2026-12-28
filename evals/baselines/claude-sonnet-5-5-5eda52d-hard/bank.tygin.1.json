@@ -1,0 +1,50 @@
+{
+  "task": "bank",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:04:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 39,
+  "tool_calls": {
+    "Bash": 36,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 32,
+  "check_errors": [
+    "precondition of 'ledger_change' may not hold",
+    "'from_json' is also declared in std/json.tgn, which this file imports",
+    "cannot move borrowed text 'k'",
+    "array index may be out of bounds",
+    "a 'where' clause constrains enum indices, but 'request' has none; declare them like 'enum request(n) { ... }'",
+    "unknown name 'limit' in static expression",
+    "precondition of 'field_amount' may not hold",
+    "this '+' may overflow int64",
+    "a '_' arm would drop this request without freeing it"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 76,
+    "cache_read": 2833792,
+    "cache_write": 105054,
+    "output": 49060
+  },
+  "cost_usd": 1.1943472000000002,
+  "wall_seconds": 432.279768307
+}

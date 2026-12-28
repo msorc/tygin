@@ -1,0 +1,53 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "4bd8cec",
+  "started": "2026-12-28T08:22:02Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 6,
+    "multiline": 66,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 46,
+  "tool_calls": {
+    "Bash": 43,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 47,
+  "check_errors": [
+    "comparisons do not chain; write 'a \u003c b \u0026\u0026 b \u003c c'",
+    "expected an expression, found '=\u003e'",
+    "roll 'r' is never used up",
+    "precondition of 'roll_leave' may not hold",
+    "'code' would leak if this '?' returns early",
+    "'join' is a built-in and cannot be redefined",
+    "precondition of 'store_course_new' may not hold",
+    "precondition of 'config_make' may not hold",
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 90,
+    "cache_read": 4108051,
+    "cache_write": 136438,
+    "output": 71217
+  },
+  "cost_usd": 1.6689071000000004,
+  "wall_seconds": 731.319526913
+}

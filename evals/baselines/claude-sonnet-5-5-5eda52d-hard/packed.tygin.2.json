@@ -1,0 +1,50 @@
+{
+  "task": "packed",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:20:51Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 19,
+  "tool_calls": {
+    "Bash": 16,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 18,
+  "check_errors": [
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "a 'spec fn' body cannot call itself",
+    "cannot infer the index of this packed",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 38,
+    "cache_read": 937531,
+    "cache_write": 61864,
+    "output": 20266
+  },
+  "cost_usd": 0.5439451000000001,
+  "wall_seconds": 369.457544673
+}

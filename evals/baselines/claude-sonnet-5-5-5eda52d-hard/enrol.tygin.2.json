@@ -1,0 +1,51 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "4bd8cec",
+  "started": "2026-12-28T08:22:02Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 9,
+    "multiline": 86,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 40,
+  "tool_calls": {
+    "Bash": 37,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 29,
+  "check_errors": [
+    "comparisons do not chain; write 'a \u003c b \u0026\u0026 b \u003c c'",
+    "expected an expression, found '=\u003e'",
+    "roll 'r' is never used up",
+    "precondition of 'standing_make' may not hold",
+    "cannot compare text with str",
+    "config 'c' is never used up",
+    "argument 'body' should be str, found text"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 76,
+    "cache_read": 2981553,
+    "cache_write": 113845,
+    "output": 50921
+  },
+  "cost_usd": 1.2628973000000003,
+  "wall_seconds": 469.894265679
+}

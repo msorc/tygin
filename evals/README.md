@@ -1,6 +1,6 @@
 # Evals: how well an agent writes Tygin
 
-35 tasks, each given to `claude -p` in an empty directory with the `tygin`
+36 tasks, each given to `claude -p` in an empty directory with the `tygin`
 binary and the skill, and graded by files the agent never sees. Use it to
 decide whether a change to the language, the diagnostics, the library or the
 skill helps.
@@ -10,10 +10,10 @@ The tasks have two tiers:
 | Tier | Tasks | What for |
 |---|---|---|
 | `easy` | 25 small programs, repairs and proofs | saturated: strong models pass nearly all of them ([baselines](baselines/README.md)), so the pass rate says nothing, and the other measures only a little. A check that nothing broke, and a measure for small models |
-| `hard` | 10: larger proofs, programs of several files, changes to existing ones | telling whether a change helps: by checks, tokens and cost, as Sonnet passes most of these too |
+| `hard` | 11: larger proofs, programs of several files, changes to existing ones, and `enrol`, a whole service of some 1200 lines over HTTP and SQLite | telling whether a change helps: by checks, tokens and cost, as Sonnet passes most of these too |
 
 **Running it costs money.** Every run is a full agent session. The hard tier
-is 30 sessions for 3 runs. Measure one or two tasks with your model first, and
+is 33 sessions for 3 runs. Measure one or two tasks with your model first, and
 multiply ([baselines](baselines/README.md) has the costs of some models).
 `tests/run.sh` runs only the offline `selftest`.
 

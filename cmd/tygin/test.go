@@ -79,9 +79,14 @@ func (c *checkCmd) runTests(prog *syntax.Program, file string, r *jsonFile) bool
 		ctx, cancel := context.WithTimeout(context.Background(), opt.timeout)
 		c1 := exec.CommandContext(ctx, bin, name)
 		told := traceTo(c1, tmp)
+		// A process that the test started and left may hold the output open.
+		c1.WaitDelay = time.Second
 		out, err := c1.CombinedOutput()
 		timedOut := ctx.Err() != nil
 		cancel()
+		if errors.Is(err, exec.ErrWaitDelay) {
+			err = nil // the test itself ended well
+		}
 		if err == nil {
 			*r.Passed++
 			if c.json {

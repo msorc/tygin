@@ -1,0 +1,49 @@
+{
+  "task": "holds",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:31:22Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 22,
+  "tool_calls": {
+    "Bash": 19,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 16,
+  "check_errors": [
+    "writing 'l.balance' may break the invariant of 'l' (ledger)",
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "a 'spec fn' body cannot call itself",
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "this '+' may overflow int64",
+    "this 'match' does not cover 'Hold'",
+    "a bound variable is an int, a bool, a float, an f32, a real or an extern struct without a str field, not arr(int)",
+    "postcondition may not hold"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 42,
+    "cache_read": 998234,
+    "cache_write": 67593,
+    "output": 31425
+  },
+  "cost_usd": 0.6845294000000001,
+  "wall_seconds": 278.68885864
+}

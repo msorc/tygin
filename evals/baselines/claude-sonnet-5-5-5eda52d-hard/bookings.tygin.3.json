@@ -1,0 +1,44 @@
+{
+  "task": "bookings",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:29:20Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 18,
+  "tool_calls": {
+    "Bash": 15,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 14,
+  "check_errors": [
+    "cannot tell which 'option' this 'None' is",
+    "postcondition may not hold",
+    "calendar has no field 'n'"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 34,
+    "cache_read": 664029,
+    "cache_write": 46995,
+    "output": 19822
+  },
+  "cost_usd": 0.4526709,
+  "wall_seconds": 190.458027146
+}

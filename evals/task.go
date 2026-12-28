@@ -23,7 +23,7 @@ import (
 type task struct {
 	Name    string   `json:"-"`
 	Tier    string   `json:"tier"`                        // easy or hard
-	Kind    string   `json:"kind"`                        // text, cli, json, collections, files, tasks, tcp, repair, proof, program
+	Kind    string   `json:"kind"`                        // text, cli, json, collections, files, tasks, tcp, repair, proof, program, service
 	File    string   `json:"file"`                        // the file the agent writes: the main one, if there are more
 	Files   []string `json:"files,omitempty"`             // the other files that must be there, checked and audited like it
 	HeldOut bool     `json:"held_out,omitempty"`          // not to be used for tuning

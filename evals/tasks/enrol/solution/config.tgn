@@ -1,0 +1,114 @@
+// The command line. What comes out is checked, so nobody checks it again.
+import "std/args"
+import "std/text"
+
+pub type config
+  requires 0 <= port && port <= 65535
+{
+  pub db: text,
+  pub port: int,
+  pub token: option[text],
+}
+
+pub enum loaded {
+  Run(c: config),
+  Version,
+  Wrong(why: text),
+}
+
+fn options() -> args {
+  var a = args_new("prog --db FILE [--port N] [--token T]", "Serves courses and enrolments as JSON over HTTP.");
+  a = args_option(a, "db", "", "FILE", "the database, made if it is not there");
+  a = args_option(a, "port", "", "N", "port at 127.0.0.1, 0 for a free one (8080)");
+  a = args_option(a, "token", "", "T", "what a change needs as Authorization: Bearer T");
+  a = args_flag(a, "version", "", "print the version");
+  a
+}
+
+pub fn config_load() -> loaded =
+  match args_parse(options()) {
+    Err(e) => {
+      let why = args_error_text(e);
+      free(e);
+      Wrong(why)
+    }
+    Ok(a) => read_args(a),
+  }
+
+fn read_args(a: args) -> loaded {
+  defer free(a);
+  if args_has(a, "version") {
+    Version
+  } else {
+    match read_config(a) { Ok(c) => Run(c), Err(why) => Wrong(why) }
+  }
+}
+
+impl config {
+  fn read_config(a: &args) -> result[config, text] {
+    let port = read_port(args_value_or(a, "port", "8080"))?;
+    match args_value(a, "db") {
+      Some(db) => Ok(config { db: db, port: port, token: args_value(a, "token") }),
+      None => Err(text_of("--db is missing")),
+    }
+  }
+
+  pub fn config_parts(c: config) -> (db: text, port: int, token: option[text])
+    ensures 0 <= port && port <= 65535
+  {
+    let config { db, port, token } = c;
+    (db, port, token)
+  }
+}
+
+fn read_port(t: text) -> (r: result[int, text])
+  ensures r == Ok ==> 0 <= r.value && r.value <= 65535
+{
+  defer free(t);
+  match parse_int(t) {
+    IsInt(p) => if 0 <= p && p <= 65535 {
+      Ok(p)
+    } else {
+      Err(f"port {p} is not in 0..65535")
+    },
+    NotInt => Err(f"the port is '{t}', not a number"),
+  }
+}
+
+// ---- Tests ----
+
+fn outcome(line: str) -> text {
+  let argv = text_words(line);
+  defer free(argv);
+  match args_parse_from(options(), argv) {
+    Err(e) => {
+      free(e);
+      text_of("no options")
+    }
+    Ok(a) => match read_args(a) {
+      Version => text_of("version"),
+      Wrong(why) => why,
+      Run(c) => {
+        defer free(c);
+        f"{c.db} {c.port}"
+      }
+    }
+  }
+}
+
+fn expect_outcome(line: str, want: str) {
+  let t = outcome(line);
+  println(t);
+  expect(text_eq(t, want));
+  free(t);
+}
+
+test fn options_are_read_and_checked() {
+  expect_outcome("--db a.db", "a.db 8080");
+  expect_outcome("--db a.db --port 0 --token x", "a.db 0");
+  expect_outcome("--version", "version");
+  expect_outcome("--port 80", "--db is missing");
+  expect_outcome("--db a.db --port 65536", "port 65536 is not in 0..65535");
+  expect_outcome("--db a.db --port http", "the port is 'http', not a number");
+  expect_outcome("--db", "no options");
+}

@@ -14,6 +14,7 @@ their totals.
 | `claude-haiku-5-5-197c877` | easy | claude-haiku-5-5 | 197c877 | 2.1.353 | 3 |
 | `claude-haiku-5-5-197c877-hard` | hard | claude-haiku-5-5 | 197c877 | 2.1.353 | 1 |
 | `claude-sonnet-5-5-hard` | hard | claude-sonnet-5-5 | see below | 2.1.353 | 1 |
+| `claude-sonnet-5-5-5eda52d-hard` | hard, with `bookings` and `enrol` | claude-sonnet-5-5 | 5eda52d, `enrol` see below | 2.1.358 | 3 |
 
 46187e5 is the tree before `std/text`, `tygin doc` and the import hints, with
 `tygin audit` and the evals added. To compare with a baseline, use the same
@@ -127,11 +128,58 @@ invariants, views `a[i..j]` and borrowed locals. Haiku 5.5, the same CLI; $4.50 
 - `holds` failed: the agent could not state that the money held is the sum of the live
   holds, said so, and left two functions unproved rather than use an escape hatch.
 
-## The hard tier
+## The hard tier in December 2026: 5eda52d
+
+Sonnet 5.5, 3 runs of each task, **33/33 passed** for $21.29. This is the baseline
+to compare the hard tier with; the one below has one run of each task.
+
+| | pass | first ok | checks | output tokens | cost | seconds |
+|---|---|---|---|---|---|---|
+| `bank` | 3/3 | 1/3 | 27 | 41836 | $0.976 | 333 |
+| `bookings` | 3/3 | 3/3 | 17 | 19822 | $0.463 | 168 |
+| `enrol` | 3/3 | 0/3 | 29 | 50921 | $1.263 | 470 |
+| `fix_pool` | 3/3 | 1/3 | 8 | 8910 | $0.247 | 81 |
+| `holds` | 3/3 | 2/3 | 12 | 23093 | $0.560 | 195 |
+| `kvlog` | 3/3 | 0/3 | 11 | 18856 | $0.498 | 217 |
+| `ranges` | 3/3 | 2/3 | 19 | 40320 | $0.881 | 619 |
+| `stable_order` | 3/3 | 0/3 | 3 | 14253 | $0.344 | 150 |
+| 3 held out (medians) | 9/9 | 1/9 | 12 | 20266 | $0.504 | 174 |
+
+- **The pass rate is saturated here too.** With Sonnet the hard tier tells by checks, tokens and
+  cost only.
+- Against the single runs below, the six tasks that both have took 33% fewer tokens and
+  cost 42% less, beyond the noise by the measure of `report`. Read it with care:
+  one side has one run of each task, the grader of `stable_order` changed in between, and the
+  CLI is five patch versions newer. The three held-out tasks show no such gain (tokens -5%, cost
+  -13%, checks +31%, all noise), so it may be the tasks and not the language.
+- One session of `stable_order` took 2509 of the 2700 seconds it may, the others 110 and 150.
+
+**`enrol`** is the first task of the size of `apps/stockroom`: a service in five files (the
+three have 1200 to 1800 lines, with their tests) over HTTP and SQLite, with
+rules for waiting lists, a token, many clients at once, and SIGKILL. No run left
+a runtime check, and all used `derive Json`.
+
+- A first session, which is not among the records, failed ($1.259, 36 checks): the agent wrote
+  all the files into a directory `svc/`. The prompt said "all in this directory", and
+  now says it more plainly. Made again from the transcript, those files pass every
+  grader.
+- `enrol` ran on 4bd8cec, 5eda52d with this task and a fix of `tygin test` added (squashed since).
+
+What went wrong on the way, for whoever improves the language next:
+
+- **`<==>`**: the first error in all four sessions of `enrol`. The agent writes `ensures (r ==
+  Some) <==> P`, as in Dafny. Tygin has `==>` but no `<==>`, and the messages
+  ("comparisons do not chain", "expected an expression, found '=>'") do not say to write
+  `==` with parentheses. `(got == Seated) == r.enrolled < r.seats` is the next stumble.
+- **The skill says to copy `apps/stockroom/`**, which an agent without the Tygin repository does
+  not have. All four sessions of `enrol` looked for it on the disk.
+- The largest group of errors in `enrol` is ownership (8 of 24): an old record that is not freed after its
+  fields were read, and `?` while a text is held.
+
+## The hard tier: first runs
 
 One run of each task, made while the tier was written: enough to see that the tasks
-are fair and what they cost, not enough to compare with. Make a baseline with 3 runs
-first; that is about $25 with Sonnet.
+are fair and what they cost, not enough to compare with.
 
 | | pass | first ok | checks | output tokens | cost | seconds |
 |---|---|---|---|---|---|---|

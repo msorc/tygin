@@ -1,0 +1,52 @@
+{
+  "task": "ranges",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:23:11Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 18,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 16,
+  "check_errors": [
+    "postcondition may not hold",
+    "this '+' may overflow int64",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "assertion may not hold",
+    "assertion may not hold",
+    "assertion may not hold",
+    "array index may be out of bounds"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 42,
+    "cache_read": 956273,
+    "cache_write": 58065,
+    "output": 20504
+  },
+  "cost_usd": 0.5330113000000001,
+  "wall_seconds": 395.189065462
+}

@@ -1,0 +1,52 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "4bd8cec",
+  "started": "2026-12-28T08:22:02Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 8,
+    "multiline": 1,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 30,
+  "tool_calls": {
+    "Bash": 27,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 29,
+  "check_errors": [
+    "comparisons do not chain; write 'a \u003c b \u0026\u0026 b \u003c c'",
+    "roll 'r' is never used up",
+    "precondition of 'roll_leave' may not hold",
+    "'sql_text?' would leak if this '?' returns early",
+    "'c' was already used up at line 271:25, before the 'defer' on line 255 runs",
+    "the loop invariant may not be preserved by the loop body",
+    "this temporary text would be leaked; bind it with 'let' first",
+    "'!=' compares ints, bools, enums, texts or records, not str"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 58,
+    "cache_read": 1902806,
+    "cache_write": 99694,
+    "output": 45554
+  },
+  "cost_usd": 1.0447126000000002,
+  "wall_seconds": 362.920228529
+}

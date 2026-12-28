@@ -1,0 +1,87 @@
+import "roll"
+
+fn always(r: &roll) {
+  assert 0 <= r.seats && r.seats <= 500 && 0 <= r.waiting && r.waiting <= 100;
+  assert 0 <= r.enrolled && r.enrolled <= r.seats;
+  assert r.waiting > 0 ==> r.enrolled == r.seats;
+}
+
+spec fn fits(seats: int, enrolled: int, waiting: int) -> bool =
+  0 <= seats && seats <= 500 && 0 <= enrolled && enrolled <= seats
+    && 0 <= waiting && waiting <= 100 && (waiting > 0 ==> enrolled == seats)
+
+fn made(seats: int) requires 0 <= seats && seats <= 500 {
+  let r = roll_new(seats);
+  assert r.seats == seats && r.enrolled == 0 && r.waiting == 0;
+  free(r);
+}
+
+fn from_outside(seats: int, enrolled: int, waiting: int) {
+  let r = roll_of(seats, enrolled, waiting);
+  assert (r == Some) == fits(seats, enrolled, waiting);
+  match r {
+    Some(v) => {
+      assert v.seats == seats && v.enrolled == enrolled && v.waiting == waiting;
+      free(v);
+    }
+    None => {}
+  }
+}
+
+fn joined(r: roll) {
+  ghost let s = r.seats;
+  ghost let e = r.enrolled;
+  ghost let w = r.waiting;
+  let (next, p) = roll_join(r);
+  assert next.seats == s;
+  assert e < s ==> p == Seated && next.enrolled == e + 1 && next.waiting == w;
+  assert e == s && w < 100 ==> p == Queued && next.enrolled == e && next.waiting == w + 1;
+  assert e == s && w == 100 ==> p == Full && next.enrolled == e && next.waiting == w;
+  free(next);
+}
+
+fn left_seat(r: roll) requires r.enrolled > 0 {
+  ghost let s = r.seats;
+  ghost let e = r.enrolled;
+  ghost let w = r.waiting;
+  let (next, promoted) = roll_leave(r, true);
+  assert next.seats == s && promoted == (w > 0);
+  assert w > 0 ==> next.enrolled == e && next.waiting == w - 1;
+  assert w == 0 ==> next.enrolled == e - 1 && next.waiting == 0;
+  free(next);
+}
+
+fn left_list(r: roll) requires r.waiting > 0 {
+  ghost let s = r.seats;
+  ghost let e = r.enrolled;
+  ghost let w = r.waiting;
+  let (next, promoted) = roll_leave(r, false);
+  assert !promoted && next.seats == s && next.enrolled == e && next.waiting == w - 1;
+  free(next);
+}
+
+fn resized(r: roll, seats: int) requires 0 <= seats && seats <= 500 {
+  ghost let s = r.seats;
+  ghost let e = r.enrolled;
+  ghost let w = r.waiting;
+  let (next, up) = roll_resize(r, seats);
+  assert (up == -1) == (e > seats);
+  assert e > seats ==> next.seats == s && next.enrolled == e && next.waiting == w;
+  assert e <= seats ==> next.seats == seats && 0 <= up && next.enrolled == e + up && next.waiting == w - up;
+  assert e <= seats && seats - e <= w ==> up == seats - e;
+  assert e <= seats && seats - e >= w ==> up == w;
+  free(next);
+}
+
+fn a_day() {
+  let r = roll_new(1);
+  let (r, a) = roll_join(r);
+  let (r, b) = roll_join(r);
+  let (r, c) = roll_join(r);
+  assert a == Seated && b == Queued && c == Queued;
+  let (r, up) = roll_leave(r, true);
+  assert up && r.enrolled == 1 && r.waiting == 1;
+  let (r, more) = roll_resize(r, 5);
+  assert more == 1 && r.enrolled == 2 && r.waiting == 0;
+  free(r);
+}

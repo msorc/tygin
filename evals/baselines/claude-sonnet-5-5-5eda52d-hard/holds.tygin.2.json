@@ -1,0 +1,47 @@
+{
+  "task": "holds",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:19:50Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 18,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 12,
+  "check_errors": [
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "a 'spec fn' body cannot call itself",
+    "writing 'l.balance' may break the invariant of 'l' (ledger)",
+    "expected ')', found ';'",
+    "vec[hold] 'holds' is never used up",
+    "vec[hold] 'holds' is never used up"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 40,
+    "cache_read": 925007,
+    "cache_write": 59001,
+    "output": 23093
+  },
+  "cost_usd": 0.5595147000000001,
+  "wall_seconds": 194.572131176
+}

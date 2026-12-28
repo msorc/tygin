@@ -1,0 +1,96 @@
+// The seats of one course. The rule is the invariant of 'roll': counts that
+// break it cannot be made, here or in any other file.
+
+pub const MAX_SEATS = 500
+
+pub const MAX_WAITING = 100
+
+pub spec fn is_roll(seats: int, enrolled: int, waiting: int) -> bool =
+  0 <= enrolled && enrolled <= seats && seats <= MAX_SEATS && 0 <= waiting
+    && waiting <= MAX_WAITING && (waiting > 0 ==> enrolled == seats)
+
+pub type roll
+  requires is_roll(seats, enrolled, waiting)
+{
+  pub seats: int,
+  pub enrolled: int,
+  pub waiting: int,
+}
+
+pub enum place { Seated, Queued, Full }
+
+pub spec fn least(a: int, b: int) -> int = if a <= b { a } else { b }
+
+impl roll {
+  pub fn roll_new(seats: int) -> (r: roll)
+    requires 0 <= seats && seats <= MAX_SEATS
+    ensures r.seats == seats && r.enrolled == 0 && r.waiting == 0
+  = roll { seats: seats, enrolled: 0, waiting: 0 }
+
+  pub fn roll_of(seats: int, enrolled: int, waiting: int) -> (r: option[roll])
+    ensures (r == Some) == is_roll(seats, enrolled, waiting)
+    ensures r == Some ==> r.value.seats == seats && r.value.enrolled == enrolled && r.value.waiting == waiting
+  = if 0 <= enrolled && enrolled <= seats && seats <= MAX_SEATS && 0 <= waiting && waiting <= MAX_WAITING && (waiting == 0 || enrolled == seats) {
+    Some(roll { seats: seats, enrolled: enrolled, waiting: waiting })
+  } else {
+    None
+  }
+  // roll_join: a student comes.
+  pub fn roll_join(r: roll) -> (next: roll, got: place)
+    ensures (got == Seated) == (r.enrolled < r.seats)
+    ensures got == Full ==> r.enrolled == r.seats
+    ensures next.seats == r.seats
+    ensures next.enrolled == r.enrolled + (if got == Seated { 1 } else { 0 })
+    ensures next.waiting == r.waiting + (if got == Queued { 1 } else { 0 })
+  {
+    let roll { seats, enrolled, waiting } = r;
+    if enrolled < seats {
+      (roll { seats: seats, enrolled: enrolled + 1, waiting: waiting }, Seated)
+    } else if waiting < MAX_WAITING {
+      (roll { seats: seats, enrolled: enrolled, waiting: waiting + 1 }, Queued)
+    } else {
+      (roll { seats: seats, enrolled: enrolled, waiting: waiting }, Full)
+    }
+  }
+
+  // roll_leave: a student goes, from a seat or from the waiting list.
+  pub fn roll_leave(r: roll, seated: bool) -> (next: roll, promoted: bool)
+    requires if seated { r.enrolled > 0 } else { r.waiting > 0 }
+    ensures promoted == (seated && r.waiting > 0)
+    ensures next.seats == r.seats
+    ensures next.enrolled == r.enrolled - (if seated && !promoted { 1 } else { 0 })
+    ensures next.waiting == r.waiting - (if seated && !promoted { 0 } else { 1 })
+  {
+    let roll { seats, enrolled, waiting } = r;
+    if seated && waiting == 0 {
+      (roll { seats: seats, enrolled: enrolled - 1, waiting: 0 }, false)
+    } else {
+      (roll { seats: seats, enrolled: enrolled, waiting: waiting - 1 }, seated)
+    }
+  }
+
+  // roll_resize gives the course other seats, and those that are free then to
+  // the ones who wait.
+  pub fn roll_resize(r: roll, seats: int) -> (next: roll, promoted: int)
+    requires 0 <= seats && seats <= MAX_SEATS
+    ensures (promoted == -1) == (r.enrolled > seats)
+    ensures promoted == -1 ==> next.seats == r.seats && next.enrolled == r.enrolled && next.waiting == r.waiting
+    ensures promoted != -1 ==> promoted == least(seats - r.enrolled, r.waiting)
+    ensures promoted != -1 ==> next.seats == seats && next.enrolled == r.enrolled + promoted && next.waiting == r.waiting - promoted
+  {
+    let had = r.seats;
+    let enrolled = r.enrolled;
+    let waiting = r.waiting;
+    free(r);
+    if enrolled > seats {
+      (roll { seats: had, enrolled: enrolled, waiting: waiting }, -1)
+    } else {
+      let up = if seats - enrolled <= waiting {
+        seats - enrolled
+      } else {
+        waiting
+      };
+      (roll { seats: seats, enrolled: enrolled + up, waiting: waiting - up }, up)
+    }
+  }
+}

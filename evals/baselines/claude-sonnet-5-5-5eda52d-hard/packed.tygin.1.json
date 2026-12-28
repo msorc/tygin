@@ -1,0 +1,49 @@
+{
+  "task": "packed",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 1,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:06:53Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 15,
+    "Read": 3,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 13,
+  "check_errors": [
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "a 'spec fn' body cannot call itself",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "cannot infer the index of this packed",
+    "assertion may not hold",
+    "this packed breaks the type's invariant"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 38,
+    "cache_read": 843993,
+    "cache_write": 57582,
+    "output": 21483
+  },
+  "cost_usd": 0.5296333,
+  "wall_seconds": 190.804432175
+}

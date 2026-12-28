@@ -1,0 +1,44 @@
+{
+  "task": "kvlog",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:20:27Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 20,
+  "tool_calls": {
+    "Bash": 16,
+    "Skill": 1,
+    "Write": 1
+  },
+  "denied": null,
+  "checks": 9,
+  "check_errors": [
+    "unknown function 'read_file'",
+    "this temporary text would be leaked; bind it with 'let' first",
+    "expected an expression, found '['"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 38,
+    "cache_read": 861429,
+    "cache_write": 59560,
+    "output": 17261
+  },
+  "cost_usd": 0.4970688999999999,
+  "wall_seconds": 216.534316586
+}

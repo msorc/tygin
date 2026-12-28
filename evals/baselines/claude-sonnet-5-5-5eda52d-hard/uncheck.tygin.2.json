@@ -1,0 +1,45 @@
+{
+  "task": "uncheck",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:27:05Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 15,
+  "tool_calls": {
+    "Bash": 12,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 10,
+  "check_errors": [
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "precondition of 'literals' may not hold",
+    "'p' is a ghost: it exists only in proofs",
+    "precondition of 'lz_unpack' may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 497527,
+    "cache_write": 42378,
+    "output": 17128
+  },
+  "cost_usd": 0.3906007,
+  "wall_seconds": 132.319173765
+}

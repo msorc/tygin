@@ -1,0 +1,47 @@
+{
+  "task": "bank",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:14:11Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 27,
+  "tool_calls": {
+    "Bash": 21,
+    "Read": 3,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 27,
+  "check_errors": [
+    "precondition of 'show_amount' may not hold",
+    "old(...) is only allowed in 'ensures', on a borrowed array parameter",
+    "cannot tell which 'result' this 'Ok' is",
+    "expected ';', found '::'",
+    "this '+' may overflow int64"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 50,
+    "cache_read": 1688046,
+    "cache_write": 97158,
+    "output": 41836
+  },
+  "cost_usd": 0.9758966000000001,
+  "wall_seconds": 332.980710882
+}

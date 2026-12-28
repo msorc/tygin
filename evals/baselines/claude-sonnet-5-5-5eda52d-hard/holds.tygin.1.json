@@ -1,0 +1,45 @@
+{
+  "task": "holds",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:04:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 15,
+  "tool_calls": {
+    "Bash": 12,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 7,
+  "check_errors": [
+    "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma",
+    "a 'spec fn' body cannot call itself",
+    "writing 'l.balance' may break the invariant of 'l' (ledger)",
+    "only functions inside 'impl book' can take a book apart"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 28,
+    "cache_read": 509111,
+    "cache_write": 48638,
+    "output": 16542
+  },
+  "cost_usd": 0.41093910000000006,
+  "wall_seconds": 129.278661577
+}

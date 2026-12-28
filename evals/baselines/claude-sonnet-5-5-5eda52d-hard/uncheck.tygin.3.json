@@ -1,0 +1,46 @@
+{
+  "task": "uncheck",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": true,
+  "run": 3,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:38:33Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 16,
+  "tool_calls": {
+    "Bash": 13,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 12,
+  "check_errors": [
+    "a parameter of a 'spec fn' must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents",
+    "'max2' cannot be called in a static expression (only len(a) and 'spec fn's)",
+    "the loop invariant may not be preserved by the loop body",
+    "this temporary option[text] would be leaked; bind it with 'let' first",
+    "precondition of 'lz_unpack' may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 30,
+    "cache_read": 628521,
+    "cache_write": 54329,
+    "output": 22389
+  },
+  "cost_usd": 0.5041181,
+  "wall_seconds": 173.902418362
+}

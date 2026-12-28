@@ -1,0 +1,42 @@
+{
+  "task": "stable_order",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:27:03Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 8,
+  "tool_calls": {
+    "Bash": 5,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 3,
+  "check_errors": [
+    "the 'spec fn' lt can only be used in erased code"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 16,
+    "cache_read": 194161,
+    "cache_write": 35742,
+    "output": 11608
+  },
+  "cost_usd": 0.2784961,
+  "wall_seconds": 109.581237933
+}

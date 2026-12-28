@@ -1,0 +1,46 @@
+{
+  "task": "bookings",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:16:17Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 18,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 17,
+  "check_errors": [
+    "expected a parameter name, found 'arr'",
+    "this expression is not allowed in a static (compile-time) position",
+    "precondition of 'mk_document' may not hold",
+    "postcondition may not hold",
+    "this temporary text would be leaked; bind it with 'let' first"
+  ],
+  "first_ok": true,
+  "tokens": {
+    "input": 40,
+    "cache_read": 818113,
+    "cache_write": 48798,
+    "output": 19879
+  },
+  "cost_usd": 0.47587330000000005,
+  "wall_seconds": 160.307032935
+}

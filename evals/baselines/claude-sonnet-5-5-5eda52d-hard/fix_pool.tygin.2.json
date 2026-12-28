@@ -1,0 +1,44 @@
+{
+  "task": "fix_pool",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:19:05Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 11,
+  "tool_calls": {
+    "Bash": 8,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 8,
+  "check_errors": [
+    "postcondition may not hold",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 20,
+    "cache_read": 279452,
+    "cache_write": 32934,
+    "output": 8910
+  },
+  "cost_usd": 0.24882120000000002,
+  "wall_seconds": 79.026438169
+}

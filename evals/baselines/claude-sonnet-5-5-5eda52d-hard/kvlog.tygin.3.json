@@ -1,0 +1,45 @@
+{
+  "task": "kvlog",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:32:37Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 21,
+  "tool_calls": {
+    "Bash": 18,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 11,
+  "check_errors": [
+    "slice bounds may be out of range",
+    "in a static expression, '.1' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'",
+    "the right side of '\u0026\u0026' may not run, so it cannot consume an array",
+    "'r[0..8]' may not be a range of 'r'",
+    "a byte must be in 0..255"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 42,
+    "cache_read": 906949,
+    "cache_write": 54700,
+    "output": 18856
+  },
+  "cost_usd": 0.4981389000000001,
+  "wall_seconds": 160.753749285
+}

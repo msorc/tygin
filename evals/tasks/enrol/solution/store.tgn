@@ -1,0 +1,549 @@
+// needs: sqlite3.h
+// Courses and enrolments in an SQLite database. This is the only file with SQL.
+//
+// The counts of a course are not stored: they are counted from its enrolments,
+// in the transaction that changes them, and roll.tgn decides what may follow.
+import "std/sqlite"
+import "std/text"
+import "std/vec"
+import "roll"
+
+pub const MAX_CREDITS = 30
+
+pub enum store_error {
+  NoCourse,
+  NoEnrolment,
+  CourseExists,
+  HasOne,
+  TooManyCredits(have: int, more: int),
+  ListFull,
+  SeatsTaken(enrolled: int),
+  DroppedAlready,
+  Corrupt(what: str),
+  Broken(error: sql_error),
+}
+
+pub fn store_error_text(e: store_error) -> text =
+  match e {
+    NoCourse => text_of("no such course"),
+    NoEnrolment => text_of("no such enrolment"),
+    CourseExists => text_of("there is a course with this code already"),
+    HasOne => text_of("the student is in this course already"),
+    TooManyCredits(have, more) => f"the student has {have} credits, and {more} more are over {MAX_CREDITS}",
+    ListFull => text_of("the waiting list is full"),
+    SeatsTaken(enrolled) => f"{enrolled} students are enrolled",
+    DroppedAlready => text_of("the enrolment is dropped already"),
+    Corrupt(what) => f"the database is damaged: {what}",
+    Broken(error) => sql_error_text(error),
+  }
+
+convert fn from_sql(e: sql_error) -> store_error = Broken(e)
+
+// ---- What is kept ----
+
+pub spec fn is_credits(n: int) -> bool = 1 <= n && n <= MAX_CREDITS
+
+pub type course
+  requires is_credits(credits)
+{
+  pub code: text,
+  pub title: text,
+  pub credits: int,
+  pub roll: roll,
+}
+
+pub enum state { Enrolled, Waiting, Dropped }
+
+pub fn state_name(s: state) -> str =
+  match s { Enrolled => "enrolled", Waiting => "waiting", Dropped => "dropped" }
+
+fn state_of(t: &text(n)) -> option[state] =
+  if text_eq(t, "enrolled") {
+    Some(Enrolled)
+  } else if text_eq(t, "waiting") {
+    Some(Waiting)
+  } else if text_eq(t, "dropped") {
+    Some(Dropped)
+  } else {
+    None
+  }
+
+pub type enrolment {
+  pub id: int,
+  pub course: text,
+  pub student: text,
+  pub now: state,
+  pub position: option[int],  // on the waiting list, from 1
+}
+
+pub type course_lists {
+  pub enrolled: vec[text],
+  pub waiting: vec[text],
+}
+
+pub type student_record {
+  pub credits: int,
+  pub enrolments: vec[enrolment],
+}
+
+// ---- Opening ----
+
+pub fn store_open(path: &text(n)) -> result[sql_db, sql_error] {
+  var o = sql_defaults();
+  o.wal = true;
+  let db = sql_open(path, o)?;
+  errdefer free(db);
+  make_tables(db)?;
+  Ok(db)
+}
+
+// An empty store in memory, for tests.
+pub fn store_memory() -> result[sql_db, sql_error] {
+  let db = sql_memory()?;
+  errdefer free(db);
+  make_tables(db)?;
+  Ok(db)
+}
+
+// AUTOINCREMENT: an id is never used again. The index says once more that a
+// student has one enrolment in a course.
+fn make_tables(db: &sql_db(d)) -> result[int, sql_error] {
+  db.sql_exec("""
+    CREATE TABLE IF NOT EXISTS courses (
+      code TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      credits INTEGER NOT NULL,
+      seats INTEGER NOT NULL
+    )
+    """)?;
+  db.sql_exec("""
+    CREATE TABLE IF NOT EXISTS enrolments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course TEXT NOT NULL REFERENCES courses,
+      student TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('enrolled', 'waiting', 'dropped'))
+    )
+    """)?;
+  db.sql_exec("""
+    CREATE UNIQUE INDEX IF NOT EXISTS one_each ON enrolments (course, student)
+      WHERE state != 'dropped'
+    """)?;
+  db.sql_exec("CREATE INDEX IF NOT EXISTS by_state ON enrolments (course, state, id)")?;
+  db.sql_exec("CREATE INDEX IF NOT EXISTS by_student ON enrolments (student, id)")
+}
+
+// What does not fit the rules in a row is damage, not a mistake of a client.
+fn sound[T: type](o: option[T], what: str) -> result[T, store_error] =
+  match o { Some(v) => Ok(v), None => Err(Corrupt(what)) }
+
+// ---- Courses ----
+
+impl course {
+  pub fn store_add_course(db: &sql_db(d), code: &text(n), title: &text(m), credits: int, seats: int) -> result[course, store_error]
+    requires is_credits(credits) && 0 <= seats && seats <= MAX_SEATS
+  {
+    match insert_course(db, code, title, credits, seats) {
+      Ok(_) => Ok(course { code: text_copy(code), title: text_copy(title), credits: credits, roll: roll_new(seats) }),
+      Err(e) => if sql_is_duplicate(e) {
+        free(e);
+        Err(CourseExists)
+      } else {
+        Err(Broken(e))
+      },
+    }
+  }
+}
+
+fn insert_course(db: &sql_db(d), code: &text(n), title: &text(m), credits: int, seats: int) -> result[int, sql_error] {
+  let st = db.sql_prepare("INSERT INTO courses (code, title, credits, seats) VALUES (?, ?, ?, ?)")?;
+  defer free(st);
+  st.sql_bind_text(1, code);
+  st.sql_bind_text(2, title);
+  st.sql_bind_int(3, credits);
+  st.sql_bind_int(4, seats);
+  st.sql_run(db)
+}
+
+impl course {
+  // The course in the current row of a query for code, title, credits, seats
+  // and the two counts.
+  fn course_row(q: &sql_stmt(d, 6)) -> result[course, store_error] {
+    let credits = q.sql_int(2)?;
+    if 1 <= credits && credits <= MAX_CREDITS {
+      let r = sound(roll_of(q.sql_int(3)?, q.sql_int(4)?, q.sql_int(5)?), "the seats of a course")?;
+      errdefer free(r);
+      let code = q.sql_text(0)?;
+      errdefer free(code);
+      let title = q.sql_text(1)?;
+      Ok(course { code: code, title: title, credits: credits, roll: r })
+    } else {
+      Err(Corrupt("the credits of a course"))
+    }
+  }
+
+  // course_roll is the credits and the roll alone.
+  fn course_roll(c: course) -> (credits: int, r: roll)
+    ensures is_credits(credits)
+  {
+    let course { code, title, credits, roll } = c;
+    free(code);
+    free(title);
+    (credits, roll)
+  }
+}
+
+pub fn store_course(db: &sql_db(d), code: &text(n)) -> result[course, store_error] {
+  let q = db.sql_query("""
+    SELECT code, title, credits, seats,
+      (SELECT count(*) FROM enrolments WHERE course = code AND state = 'enrolled'),
+      (SELECT count(*) FROM enrolments WHERE course = code AND state = 'waiting')
+    FROM courses WHERE code = ?
+    """, 6)?;
+  defer free(q);
+  q.sql_bind_text(1, code);
+  if q.sql_step(db)? { course_row(q) } else { Err(NoCourse) }
+}
+
+// store_courses gives at most limit courses in the order of their codes, the
+// first ones after the given code ("" for the beginning).
+pub fn store_courses(db: &sql_db(d), after: &text(n), limit: int) -> result[vec[course], store_error] {
+  let q = db.sql_query("""
+    SELECT code, title, credits, seats,
+      (SELECT count(*) FROM enrolments WHERE course = code AND state = 'enrolled'),
+      (SELECT count(*) FROM enrolments WHERE course = code AND state = 'waiting')
+    FROM courses WHERE code > ? ORDER BY code LIMIT ?
+    """, 6)?;
+  defer free(q);
+  q.sql_bind_text(1, after);
+  q.sql_bind_int(2, limit);
+  var all = vec_empty[T = course]();
+  errdefer free(all);
+  while q.sql_step(db)? {
+    all = vec_push(all, course_row(q)?);
+  }
+  Ok(all)
+}
+
+// store_resize gives the course other seats and lets those who wait have them.
+pub fn store_resize(db: &sql_db(d), code: &text(n), seats: int) -> result[course, store_error]
+  requires 0 <= seats && seats <= MAX_SEATS
+{
+  let tx = db.sql_begin()?;
+  defer free(tx);  // rolls back, unless it was committed
+  let (_, r) = course_roll(store_course(db, code)?);
+  let (r, promoted) = roll_resize(r, seats);
+  let enrolled = r.enrolled;
+  free(r);
+  if promoted < 0 {
+    Err(SeatsTaken(enrolled))
+  } else {
+    write_seats(db, code, seats)?;
+    promote(db, code, promoted)?;
+    let c = store_course(db, code)?;
+    errdefer free(c);
+    tx.sql_commit(db)?;
+    Ok(c)
+  }
+}
+
+fn write_seats(db: &sql_db(d), code: &text(n), seats: int) -> result[int, sql_error] {
+  let st = db.sql_prepare("UPDATE courses SET seats = ? WHERE code = ?")?;
+  defer free(st);
+  st.sql_bind_int(1, seats);
+  st.sql_bind_text(2, code);
+  st.sql_run(db)
+}
+
+// The first n of the waiting list get a seat.
+fn promote(db: &sql_db(d), code: &text(n), many: int) -> result[int, sql_error] {
+  let st = db.sql_prepare("""
+    UPDATE enrolments SET state = 'enrolled' WHERE id IN
+      (SELECT id FROM enrolments WHERE course = ? AND state = 'waiting' ORDER BY id LIMIT ?)
+    """)?;
+  defer free(st);
+  st.sql_bind_text(1, code);
+  st.sql_bind_int(2, many);
+  st.sql_run(db)
+}
+
+impl course_lists {
+  pub fn store_lists(db: &sql_db(d), code: &text(n)) -> result[course_lists, store_error] {
+    let tx = db.sql_begin_read()?;
+    defer free(tx);
+    free(store_course(db, code)?);
+    let enrolled = names(db, code, Enrolled)?;
+    errdefer free(enrolled);
+    let waiting = names(db, code, Waiting)?;
+    Ok(course_lists { enrolled: enrolled, waiting: waiting })
+  }
+
+  pub fn lists_parts(l: course_lists) -> (enrolled: vec[text], waiting: vec[text]) {
+    let course_lists { enrolled, waiting } = l;
+    (enrolled, waiting)
+  }
+}
+
+fn names(db: &sql_db(d), code: &text(n), s: state) -> result[vec[text], sql_error] {
+  let q = db.sql_query("SELECT student FROM enrolments WHERE course = ? AND state = ? ORDER BY id", 1)?;
+  defer free(q);
+  q.sql_bind_text(1, code);
+  let word = state_name(s);
+  q.sql_bind_text(2, word);
+  var all = vec_empty[T = text]();
+  errdefer free(all);
+  while q.sql_step(db)? {
+    all = vec_push(all, q.sql_text(0)?);
+  }
+  Ok(all)
+}
+
+// ---- Enrolments ----
+
+// store_enrol gives the student a seat, or a place on the waiting list.
+pub fn store_enrol(db: &sql_db(d), code: &text(n), student: &text(m)) -> result[enrolment, store_error] {
+  let tx = db.sql_begin()?;
+  defer free(tx);
+  let (credits, r) = course_roll(store_course(db, code)?);
+  let (r, got) = roll_join(r);
+  free(r);
+  if in_course(db, code, student)? {
+    Err(HasOne)
+  } else {
+    let have = credits_of(db, student)?;
+    if have > MAX_CREDITS - credits {
+      Err(TooManyCredits(have, credits))
+    } else if got == Full {
+      Err(ListFull)
+    } else {
+      insert_enrolment(db, code, student, if got == Seated {
+        Enrolled
+      } else {
+        Waiting
+      })?;
+      let e = store_enrolment(db, db.sql_last_id())?;
+      errdefer free(e);
+      tx.sql_commit(db)?;
+      Ok(e)
+    }
+  }
+}
+
+fn in_course(db: &sql_db(d), code: &text(n), student: &text(m)) -> result[bool, sql_error] {
+  let q = db.sql_query("SELECT 1 FROM enrolments WHERE course = ? AND student = ? AND state != 'dropped'", 1)?;
+  defer free(q);
+  q.sql_bind_text(1, code);
+  q.sql_bind_text(2, student);
+  q.sql_step(db)
+}
+
+fn credits_of(db: &sql_db(d), student: &text(n)) -> result[int, store_error] {
+  let q = db.sql_query("""
+    SELECT coalesce(sum(credits), 0) FROM enrolments JOIN courses ON code = course
+    WHERE student = ? AND state != 'dropped'
+    """, 1)?;
+  defer free(q);
+  q.sql_bind_text(1, student);
+  if q.sql_step(db)? { Ok(q.sql_int(0)?) } else { Err(Corrupt("no sum")) }
+}
+
+fn insert_enrolment(db: &sql_db(d), code: &text(n), student: &text(m), s: state) -> result[int, sql_error] {
+  let st = db.sql_prepare("INSERT INTO enrolments (course, student, state) VALUES (?, ?, ?)")?;
+  defer free(st);
+  let word = state_name(s);
+  st.sql_bind_text(1, code);
+  st.sql_bind_text(2, student);
+  st.sql_bind_text(3, word);
+  st.sql_run(db)
+}
+
+impl enrolment {
+  // The enrolment in the current row of a query for id, course, student, state
+  // and the number of those who wait up to this one.
+  fn enrolment_row(q: &sql_stmt(d, 5)) -> result[enrolment, store_error] {
+    let word = q.sql_text(3)?;
+    defer free(word);
+    match state_of(word) {
+      None => Err(Corrupt("the state of an enrolment")),
+      Some(s) => {
+        let id = q.sql_int(0)?;
+        let before = q.sql_int(4)?;
+        let code = q.sql_text(1)?;
+        errdefer free(code);
+        let student = q.sql_text(2)?;
+        Ok(enrolment { id: id, course: code, student: student, now: s, position: if s == Waiting {
+          Some(before)
+        } else {
+          None
+        } })
+      }
+    }
+  }
+}
+
+pub fn store_enrolment(db: &sql_db(d), id: int) -> result[enrolment, store_error] {
+  let q = db.sql_query("""
+    SELECT id, course, student, state,
+      (SELECT count(*) FROM enrolments w WHERE w.course = e.course AND w.state = 'waiting' AND w.id <= e.id)
+    FROM enrolments e WHERE id = ?
+    """, 5)?;
+  defer free(q);
+  q.sql_bind_int(1, id);
+  if q.sql_step(db)? { enrolment_row(q) } else { Err(NoEnrolment) }
+}
+
+// store_drop ends an enrolment. If it had a seat, the first one on the waiting
+// list gets it.
+pub fn store_drop(db: &sql_db(d), id: int) -> result[enrolment, store_error] {
+  let tx = db.sql_begin()?;
+  defer free(tx);
+  let e = store_enrolment(db, id)?;
+  defer free(e);
+  if e.now == Dropped {
+    Err(DroppedAlready)
+  } else {
+    let (_, r) = course_roll(store_course(db, e.course)?);
+    let seated = e.now == Enrolled;
+    if if seated { r.enrolled > 0 } else { r.waiting > 0 } {
+      let (r, promoted) = roll_leave(r, seated);
+      free(r);
+      write_dropped(db, id)?;
+      if promoted {
+        promote(db, e.course, 1)?;
+      }
+      let after = store_enrolment(db, id)?;
+      errdefer free(after);
+      tx.sql_commit(db)?;
+      Ok(after)
+    } else {
+      free(r);
+      Err(Corrupt("an enrolment that its course does not count"))
+    }
+  }
+}
+
+fn write_dropped(db: &sql_db(d), id: int) -> result[int, sql_error] {
+  let st = db.sql_prepare("UPDATE enrolments SET state = 'dropped' WHERE id = ?")?;
+  defer free(st);
+  st.sql_bind_int(1, id);
+  st.sql_run(db)
+}
+
+impl student_record {
+  pub fn store_student(db: &sql_db(d), student: &text(n)) -> result[student_record, store_error] {
+    let tx = db.sql_begin_read()?;
+    defer free(tx);
+    let credits = credits_of(db, student)?;
+    let q = db.sql_query("""
+      SELECT id, course, student, state,
+        (SELECT count(*) FROM enrolments w WHERE w.course = e.course AND w.state = 'waiting' AND w.id <= e.id)
+      FROM enrolments e WHERE student = ? AND state != 'dropped' ORDER BY id
+      """, 5)?;
+    defer free(q);
+    q.sql_bind_text(1, student);
+    var all = vec_empty[T = enrolment]();
+    errdefer free(all);
+    while q.sql_step(db)? {
+      all = vec_push(all, enrolment_row(q)?);
+    }
+    Ok(student_record { credits: credits, enrolments: all })
+  }
+}
+
+// ---- Tests ----
+
+// A store with the course CS1 of 6 credits.
+fn logic(seats: int) -> result[sql_db, store_error]
+  requires 0 <= seats && seats <= MAX_SEATS
+{
+  let db = store_memory()?;
+  errdefer free(db);
+  free(store_add_course(db, "CS1", "Logic", 6, seats)?);
+  Ok(db)
+}
+
+// The id of an enrolment that was made.
+fn made(r: result[enrolment, store_error]) -> result[int, store_error] {
+  let e = r?;
+  defer free(e);
+  Ok(e.id)
+}
+
+fn expect_course(db: &sql_db(d), seats: int, enrolled: int, waiting: int) -> result[unit, store_error] {
+  let c = store_course(db, "CS1")?;
+  defer free(c);
+  expect_eq(c.roll.seats, seats);
+  expect_eq(c.roll.enrolled, enrolled);
+  expect_eq(c.roll.waiting, waiting);
+  Ok(())
+}
+
+fn expect_state(db: &sql_db(d), id: int, s: state) -> result[unit, store_error] {
+  let e = store_enrolment(db, id)?;
+  defer free(e);
+  expect_eq(e.now, s);
+  Ok(())
+}
+
+fn expect_error[T: type](r: result[T, store_error], want: str) {
+  match r {
+    Ok(v) => {
+      free(v);
+      expect(false);
+    }
+    Err(e) => {
+      let t = store_error_text(e);
+      println(t);
+      expect(text_eq(t, want));
+      free(t);
+    }
+  }
+}
+
+test fn a_seat_goes_to_who_waited_longest() -> result[unit, store_error] {
+  let db = logic(1)?;
+  defer free(db);
+  let ann = made(store_enrol(db, "CS1", "ann"))?;
+  let bob = made(store_enrol(db, "CS1", "bob"))?;
+  let cy = made(store_enrol(db, "CS1", "cy"))?;
+  expect_course(db, 1, 1, 2)?;
+  free(store_drop(db, ann)?);
+  expect_state(db, bob, Enrolled)?;
+  expect_state(db, cy, Waiting)?;
+  expect_course(db, 1, 1, 1)?;
+  expect_error(store_drop(db, ann), "the enrolment is dropped already");
+  let again = made(store_enrol(db, "CS1", "ann"))?;
+  expect(again > cy);
+  free(store_resize(db, "CS1", 2)?);
+  expect_state(db, cy, Enrolled)?;
+  expect_state(db, again, Waiting)?;
+  expect_error(store_resize(db, "CS1", 1), "2 students are enrolled");
+  expect_course(db, 2, 2, 1)
+}
+
+test fn credits_have_an_end() -> result[unit, store_error] {
+  let db = logic(5)?;
+  defer free(db);
+  free(store_add_course(db, "BIG", "Everything", 25, 0)?);
+  let id = made(store_enrol(db, "BIG", "ann"))?;
+  expect_error(store_enrol(db, "BIG", "ann"), "the student is in this course already");
+  expect_error(store_enrol(db, "CS1", "ann"), "the student has 25 credits, and 6 more are over 30");
+  free(store_drop(db, id)?);
+  free(store_enrol(db, "CS1", "ann")?);
+  let s = store_student(db, "ann")?;
+  defer free(s);
+  expect_eq(s.credits, 6);
+  expect_eq(vec_len(s.enrolments), 1);
+  Ok(())
+}
+
+// The second write fails: the first one goes back.
+test fn a_change_happens_whole_or_not_at_all() -> result[unit, store_error] {
+  let db = logic(1)?;
+  defer free(db);
+  let ann = made(store_enrol(db, "CS1", "ann"))?;
+  free(store_enrol(db, "CS1", "bob")?);
+  db.sql_exec("CREATE TRIGGER t BEFORE UPDATE ON enrolments WHEN new.state = 'enrolled' BEGIN SELECT RAISE(ABORT, 'no'); END")?;
+  expect_error(store_drop(db, ann), "no (SQLite error 1811)");
+  expect_state(db, ann, Enrolled)?;
+  expect_course(db, 1, 1, 1)
+}

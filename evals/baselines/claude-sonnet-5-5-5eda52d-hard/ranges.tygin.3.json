@@ -1,0 +1,55 @@
+{
+  "task": "ranges",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:35:22Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 25,
+  "tool_calls": {
+    "Bash": 22,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 19,
+  "check_errors": [
+    "postcondition may not hold",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "'a' is a static index, not a runtime value",
+    "the loop invariant may not be preserved by the loop body",
+    "the loop invariant may not be preserved by the loop body",
+    "'ql' was already used up at line 120:21",
+    "this '+' may overflow int64",
+    "postcondition may not hold",
+    "postcondition may not hold",
+    "assertion may not hold",
+    "this temporary text would be leaked; bind it with 'let' first"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 50,
+    "cache_read": 1405969,
+    "cache_write": 82008,
+    "output": 41181
+  },
+  "cost_usd": 0.8805388999999998,
+  "wall_seconds": 618.889714655
+}

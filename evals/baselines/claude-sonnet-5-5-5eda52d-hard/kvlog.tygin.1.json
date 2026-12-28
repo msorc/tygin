@@ -1,0 +1,47 @@
+{
+  "task": "kvlog",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:04:36Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 26,
+  "tool_calls": {
+    "Bash": 23,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 18,
+  "check_errors": [
+    "expected an expression, found 'decreases'",
+    "this '+' may overflow int64",
+    "array index may be out of bounds",
+    "unknown escape \\0",
+    "array index may be out of bounds",
+    "this '+' may overflow int64",
+    "a byte must be in 0..255"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 52,
+    "cache_read": 1227951,
+    "cache_write": 64801,
+    "output": 20039
+  },
+  "cost_usd": 0.5824931000000001,
+  "wall_seconds": 281.645186011
+}

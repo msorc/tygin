@@ -1,0 +1,47 @@
+{
+  "task": "bank",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "5eda52d",
+  "started": "2026-12-28T08:28:55Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 24,
+  "tool_calls": {
+    "Bash": 18,
+    "Read": 3,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 21,
+  "check_errors": [
+    "old(...) is only allowed in 'ensures', on a borrowed array parameter",
+    "the loop invariant may not be preserved by the loop body",
+    "cannot tell which 'option' this 'None' is",
+    "'n' is a static index, not a runtime value",
+    "precondition of 'ledger_change' may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 44,
+    "cache_read": 1381145,
+    "cache_write": 85138,
+    "output": 35613
+  },
+  "cost_usd": 0.8348845,
+  "wall_seconds": 278.911540182
+}

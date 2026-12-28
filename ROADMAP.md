@@ -5,10 +5,8 @@ in detail today is in [docs/limitations.md](docs/limitations.md).
 
 ## Next (agreed order)
 
-What is missing to run services in production that an LLM wrote:
-
-1. **Evals**: three runs of the hard tier on the language of today, and a task
-   of the size of `apps/stockroom`.
+Nothing is agreed at the moment. What the last
+[evals](evals/baselines/README.md) stumbled over is written there.
 
 The checker is fuzzed by hand for now: `make fuzz` after each change to it.
 

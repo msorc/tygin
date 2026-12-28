@@ -1,0 +1,413 @@
+// needs: sqlite3.h
+// The HTTP side: which route does what, JSON in and out, and which status an
+// error has. What clients send is checked here; store.tgn decides the rest.
+import "std/http"
+import "std/http_server"
+import "std/json"
+import "std/log"
+import "std/sqlite"
+import "std/text"
+import "std/vec"
+import "roll"
+import "store"
+
+// ---- JSON ----
+
+type health {
+  ok: bool,
+}
+
+type new_course {
+  code: text,
+  title: text,
+  credits: int,
+  seats: int,
+}
+
+type new_seats {
+  seats: int,
+}
+
+type new_enrolment {
+  student: text,
+}
+
+type course_view {
+  code: text,
+  title: text,
+  credits: int,
+  seats: int,
+  enrolled: int,
+  waiting: int,
+}
+
+type courses_view {
+  courses: vec[course_view],
+}
+
+type enrolment_view {
+  id: int,
+  course: text,
+  student: text,
+  state: text,
+  position: option[int],
+}
+
+type lists_view {
+  course: text,
+  enrolled: vec[text],
+  waiting: vec[text],
+}
+
+type student_view {
+  student: text,
+  credits: int,
+  enrolments: vec[enrolment_view],
+}
+
+derive Json for health;
+
+derive Json for new_course;
+
+derive Json for new_seats;
+
+derive Json for new_enrolment;
+
+derive Json for course_view;
+
+derive Json for courses_view;
+
+derive Json for enrolment_view;
+
+derive Json for lists_view;
+
+derive Json for student_view;
+
+impl course_view {
+  fn course_view_of(c: &course) -> course_view =
+    course_view { code: text_copy(c.code), title: text_copy(c.title), credits: c.credits, seats: c.roll.seats, enrolled: c.roll.enrolled, waiting: c.roll.waiting }
+}
+
+impl courses_view {
+  fn courses_view_of(all: &vec[course]) -> courses_view {
+    var l = vec_empty[T = course_view]();
+    for i in 0..vec_len(all) {
+      l = vec_push(l, course_view_of(all.data[i]));
+    }
+    courses_view { courses: l }
+  }
+}
+
+impl enrolment_view {
+  fn enrolment_view_of(e: &enrolment) -> enrolment_view =
+    enrolment_view { id: e.id, course: text_copy(e.course), student: text_copy(e.student), state: text_of(state_name(e.now)), position: e.position }
+}
+
+// ---- The service ----
+
+pub type app {
+  db: sql_db,
+  token: option[text],
+}
+
+impl app {
+  pub fn app_new(db: sql_db, token: option[text]) -> app =
+    app { db: db, token: token }
+}
+
+// app_run serves until SIGTERM or SIGINT. The closure owns the one connection
+// to the database, so requests are answered one after the other.
+pub fn app_run(a: app, l: listener) {
+  var o = http_options_new();
+  o.log = log_new(LogWarn);
+  http_run_state(l, o, |r| answer(a, r));
+}
+
+pub fn answer(a: &app, r: &http_request) -> result[http_response, http_error] =
+  if !allowed(a, r) {
+    Err(http_fail(401, text_of("a change needs the token")))
+  } else if http_route(r, "GET /healthz") {
+    let v = healthy();
+    defer free(v);
+    Ok(http_encode(200, v))
+  } else if http_route(r, "GET /courses") {
+    list_courses(a, r)
+  } else if http_route(r, "POST /courses") {
+    add_course(a, r)
+  } else if http_route(r, "GET /courses/{code}") {
+    show_course(a, r)
+  } else if http_route(r, "PUT /courses/{code}/seats") {
+    resize(a, r)
+  } else if http_route(r, "GET /courses/{code}/enrolments") {
+    show_lists(a, r)
+  } else if http_route(r, "POST /courses/{code}/enrolments") {
+    enrol(a, r)
+  } else if http_route(r, "GET /enrolments/{id}") {
+    show_enrolment(a, r)
+  } else if http_route(r, "DELETE /enrolments/{id}") {
+    drop_enrolment(a, r)
+  } else if http_route(r, "GET /students/{name}") {
+    show_student(a, r)
+  } else {
+    Err(http_no_route(r))
+  }
+
+impl health {
+  fn healthy() -> health = health { ok: true }
+}
+
+// Reading is free; everything else needs the token, if there is one.
+fn allowed(a: &app, r: &http_request) -> bool =
+  match a.token {
+    None => true,
+    Some(token) => if text_eq(r.method, "GET") {
+      true
+    } else {
+      match http_get_header(r, "Authorization") {
+        None => false,
+        Some(got) => {
+          defer free(got);
+          let want = f"Bearer {token}";
+          defer free(want);
+          got == want
+        }
+      }
+    },
+  }
+
+// ---- Errors ----
+
+// The server sends the text of a 4xx to the client, and that of a 5xx only to
+// the log.
+convert fn from_store(e: store_error) -> http_error {
+  let status = status_of(e);
+  http_fail(status, store_error_text(e))
+}
+
+fn status_of(e: &store_error) -> (s: int)
+  ensures 400 <= s && s <= 599
+= match e {
+  NoCourse => 404,
+  NoEnrolment => 404,
+  CourseExists => 409,
+  HasOne => 409,
+  TooManyCredits(_, _) => 409,
+  ListFull => 409,
+  SeatsTaken(_) => 409,
+  DroppedAlready => 409,
+  Corrupt(_) => 500,
+  Broken(error) => if sql_is_busy(error) { 503 } else { 500 },
+}
+
+fn refuse[T: type](why: str) -> result[T, http_error] =
+  Err(http_fail(422, text_of(why)))
+
+// ---- What clients send ----
+
+fn is_code(t: &text(n)) -> bool {
+  var good = 2 <= n && n <= 12;
+  for i in 0..n {
+    let b = t[i];
+    good = good && (b >= 65 && b <= 90 || b >= 48 && b <= 57);
+  }
+  good
+}
+
+fn is_student(t: &text(n)) -> bool {
+  var good = 1 <= n && n <= 40;
+  for i in 0..n {
+    let b = t[i];
+    good = good
+      && (b >= 97 && b <= 122 || b >= 48 && b <= 57 || b == 45 || b == 46);
+  }
+  good
+}
+
+// ---- Courses ----
+
+fn course_response(status: int, c: &course) -> http_response
+  requires 200 <= status && status <= 599
+{
+  let v = course_view_of(c);
+  defer free(v);
+  http_encode(status, v)
+}
+
+fn list_courses(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let limit = http_query_int(r, "limit", 50)?;
+  if limit < 1 || limit > 100 {
+    refuse("limit is not in 1..100")
+  } else {
+    let after = match http_query_value(r, "after") {
+      Some(t) => t,
+      None => text_of(""),
+    };
+    defer free(after);
+    let all = store_courses(a.db, after, limit)?;
+    defer free(all);
+    let v = courses_view_of(all);
+    defer free(v);
+    Ok(http_encode(200, v))
+  }
+}
+
+fn add_course(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let b = http_decode[T = new_course](r)?;
+  defer free(b);
+  if !is_code(b.code) {
+    refuse("a code has 2 to 12 of A-Z and 0-9")
+  } else if len(b.title) < 1 || len(b.title) > 100 {
+    refuse("a title has 1 to 100 bytes")
+  } else if b.credits < 1 || b.credits > MAX_CREDITS {
+    refuse("credits are not in 1..30")
+  } else if b.seats < 0 || b.seats > MAX_SEATS {
+    refuse("seats are not in 0..500")
+  } else {
+    let c = store_add_course(a.db, b.code, b.title, b.credits, b.seats)?;
+    defer free(c);
+    Ok(course_response(201, c).http_with_header("Location", f"/courses/{c.code}"))
+  }
+}
+
+fn show_course(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let code = http_path_value(r, "code");
+  defer free(code);
+  let c = store_course(a.db, code)?;
+  defer free(c);
+  Ok(course_response(200, c))
+}
+
+fn resize(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let b = http_decode[T = new_seats](r)?;
+  defer free(b);
+  let seats = b.seats;
+  if seats < 0 || seats > MAX_SEATS {
+    refuse("seats are not in 0..500")
+  } else {
+    let code = http_path_value(r, "code");
+    defer free(code);
+    let c = store_resize(a.db, code, seats)?;
+    defer free(c);
+    Ok(course_response(200, c))
+  }
+}
+
+impl lists_view {
+  fn show_lists(a: &app, r: &http_request) -> result[http_response, http_error] {
+    let code = http_path_value(r, "code");
+    errdefer free(code);
+    let l = store_lists(a.db, code)?;
+    let (enrolled, waiting) = lists_parts(l);
+    let v = lists_view { course: code, enrolled: enrolled, waiting: waiting };
+    defer free(v);
+    Ok(http_encode(200, v))
+  }
+}
+
+// ---- Enrolments ----
+
+fn enrolment_response(status: int, e: &enrolment) -> http_response
+  requires 200 <= status && status <= 599
+{
+  let v = enrolment_view_of(e);
+  defer free(v);
+  http_encode(status, v)
+}
+
+fn enrol(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let b = http_decode[T = new_enrolment](r)?;
+  defer free(b);
+  if !is_student(b.student) {
+    refuse("a student has 1 to 40 of a-z, 0-9, '.' and '-'")
+  } else {
+    let code = http_path_value(r, "code");
+    defer free(code);
+    let e = store_enrol(a.db, code, b.student)?;
+    defer free(e);
+    Ok(enrolment_response(201, e).http_with_header("Location", f"/enrolments/{e.id}"))
+  }
+}
+
+fn show_enrolment(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let e = store_enrolment(a.db, http_path_int(r, "id")?)?;
+  defer free(e);
+  Ok(enrolment_response(200, e))
+}
+
+fn drop_enrolment(a: &app, r: &http_request) -> result[http_response, http_error] {
+  let e = store_drop(a.db, http_path_int(r, "id")?)?;
+  defer free(e);
+  Ok(enrolment_response(200, e))
+}
+
+impl student_view {
+  fn show_student(a: &app, r: &http_request) -> result[http_response, http_error] {
+    let name = http_path_value(r, "name");
+    if !is_student(name) {
+      free(name);
+      refuse("a student has 1 to 40 of a-z, 0-9, '.' and '-'")
+    } else {
+      errdefer free(name);
+      let s = store_student(a.db, name)?;
+      defer free(s);
+      var l = vec_empty[T = enrolment_view]();
+      for i in 0..vec_len(s.enrolments) {
+        l = vec_push(l, enrolment_view_of(s.enrolments.data[i]));
+      }
+      let v = student_view { student: name, credits: s.credits, enrolments: l };
+      defer free(v);
+      Ok(http_encode(200, v))
+    }
+  }
+}
+
+// ---- Tests: the service without a network ----
+
+// What the service answers to one request, as "201 {..}".
+fn ask(a: &app, method: str, target: str, body: str) -> text {
+  let r = http_request_new(method, text_of(target))
+    .http_with_body("application/json", text_of(body));
+  defer free(r);
+  let got = match answer(a, r) {
+    Ok(got) => got,
+    Err(e) => http_error_response(e),
+  };
+  defer free(got);
+  f"{got.status} {got.body}"
+}
+
+fn expect_answer(a: &app, method: str, target: str, body: str, want: str) {
+  let t = ask(a, method, target, body);
+  println(t);
+  expect(text_eq(t, want));
+  free(t);
+}
+
+// A service with the course CS1, which has one seat.
+fn school(token: option[text]) -> result[app, store_error] {
+  errdefer free(token);
+  let db = store_memory()?;
+  errdefer free(db);
+  free(store_add_course(db, "CS1", "Logic", 6, 1)?);
+  Ok(app_new(db, token))
+}
+
+test fn a_place_on_the_list_becomes_a_seat() -> result[unit, store_error] {
+  let a = school(None)?;
+  defer free(a);
+  expect_answer(a, "POST", "/courses/CS1/enrolments", """{"student":"ann"}""", """201 {"id":1,"course":"CS1","student":"ann","state":"enrolled","position":null}""");
+  expect_answer(a, "POST", "/courses/CS1/enrolments", """{"student":"bob"}""", """201 {"id":2,"course":"CS1","student":"bob","state":"waiting","position":1}""");
+  expect_answer(a, "GET", "/courses/CS1/enrolments", "", """200 {"course":"CS1","enrolled":["ann"],"waiting":["bob"]}""");
+  expect_answer(a, "DELETE", "/enrolments/1", "", """200 {"id":1,"course":"CS1","student":"ann","state":"dropped","position":null}""");
+  expect_answer(a, "GET", "/students/bob", "", """200 {"student":"bob","credits":6,"enrolments":[{"id":2,"course":"CS1","student":"bob","state":"enrolled","position":null}]}""");
+  expect_answer(a, "GET", "/courses?limit=1", "", """200 {"courses":[{"code":"CS1","title":"Logic","credits":6,"seats":1,"enrolled":1,"waiting":0}]}""");
+  Ok(())
+}
+
+test fn a_change_needs_the_token() -> result[unit, store_error] {
+  let a = school(Some(text_of("secret")))?;
+  defer free(a);
+  expect_answer(a, "DELETE", "/enrolments/1", "", """401 {"error":"a change needs the token"}""");
+  expect_answer(a, "GET", "/enrolments/1", "", """404 {"error":"no such enrolment"}""");
+  Ok(())
+}
