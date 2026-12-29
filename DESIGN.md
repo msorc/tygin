@@ -1786,8 +1786,9 @@ The effects of callees are checked once every call is resolved, so an
 instance's trait impls and operators count.
 
 The body becomes a C function over a range. It runs on a pool of its own:
-the task runtime wakes idle workers every millisecond to look for
-deadlocks, and a long chunk must not hold up a task's worker. Waking every thread
+the task runtime wakes idle workers now and then to look for deadlocks
+(after 1 ms, then ever later, up to 128 ms: every millisecond cost an idle
+service with 32 workers 14% of a CPU), and a long chunk must not hold up a task's worker. Waking every thread
 for a short loop made it up to 5 times slower than no threads at all in
 the prototype, so the caller starts alone, measures itself, and wakes one
 helper per 10 microseconds of estimated remaining work.

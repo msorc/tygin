@@ -427,6 +427,11 @@ static void tlrt_guard(void) {
 }
 #endif
 
+/* How long a worker without a task sleeps, in ns: from 1 ms, doubled up to
+   128 ms. With 1 ms always, 32 workers took 14% of a CPU to do nothing. */
+#define TLRT_NAP_MIN 1000000L
+#define TLRT_NAP_MAX 128000000L
+
 static void *tlrt_worker_main(void *p) {
 	tlrt_worker *w = p;
 	tlrt_self = w;
@@ -434,11 +439,13 @@ static void *tlrt_worker_main(void *p) {
 	tlrt_guard();
 #endif
 	TLRT_FIBER(w->fiber = __tsan_get_current_fiber());
+	long nap = TLRT_NAP_MIN;
 	for (;;) {
 		tlrt_task *t = tlrt_pop(w);
 		if (!t) t = tlrt_steal(w);
 		if (t) {
 			tlrt_resume(w, t);
+			nap = TLRT_NAP_MIN;
 			continue;
 		}
 		long long c = atomic_load(&tlrt_counts);
@@ -451,10 +458,15 @@ static void *tlrt_worker_main(void *p) {
 			if (!hold || (!hold() && atomic_load(&tlrt_counts) == c))
 				tlrt_fatal(3, "tygin: deadlock: every task is waiting on a channel\n");
 		}
-		/* The timeout is for the two checks above. */
+		/* A new task wakes a sleeper, and the worker whose task was the last
+		   to end or to block has just made the two checks above. The timeout
+		   is for the deadlocks that no worker sees at once: where main was
+		   the last to block (it has its own thread), or a signal watcher
+		   held. They can wait, so it grows while there is nothing to do. */
 		struct timespec ts;
 		clock_gettime(CLOCK_REALTIME, &ts);
-		ts.tv_nsec += 1000000;
+		ts.tv_nsec += nap;
+		if (nap < TLRT_NAP_MAX) nap *= 2;
 		if (ts.tv_nsec >= 1000000000) ts.tv_sec++, ts.tv_nsec -= 1000000000;
 		pthread_mutex_lock(&tlrt_idle_mu);
 		atomic_fetch_add(&tlrt_sleepers, 1);
