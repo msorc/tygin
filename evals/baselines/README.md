@@ -17,6 +17,7 @@ their totals.
 | `claude-sonnet-5-5-5eda52d-hard` | hard, with `bookings` and `enrol` | claude-sonnet-5-5 | 5eda52d, `enrol` see below | 2.1.358 | 3 |
 | `claude-sonnet-5-5-ddd9655-enrol` | `enrol` | claude-sonnet-5-5 | ddd9655 | 2.1.358 | 3 |
 | `claude-sonnet-5-5-75184f0-enrol` | `enrol` | claude-sonnet-5-5 | 75184f0 | 2.1.358 | 3 |
+| `claude-sonnet-5-5-4c4219f-enrol` | `enrol` | claude-sonnet-5-5 | 4c4219f | 2.1.358 | 3 |
 
 46187e5 is the tree before `std/text`, `tygin doc` and the import hints, with
 `tygin audit` and the evals added. To compare with a baseline, use the same
@@ -189,6 +190,7 @@ $4.06: **1/3 passed**, against 3/3 before.
 | 5eda52d and the task | 3/3 | 29 | 50921 | $1.263 | 470 |
 | ddd9655 | 1/3 | 36 | 58787 | $1.452 | 648 |
 | 75184f0 | 3/3 | 34 | 56054 | $1.387 | 772 |
+| 4c4219f | 3/3 | 25 | 54196 | $1.344 | 802 |
 
 - What the two changes were for is gone: all three sessions wrote `<==>` and none had an error
   from it, and all three ran `tygin init -service` where they used to search the disk. It made
@@ -205,8 +207,23 @@ $4.06: **1/3 passed**, against 3/3 before.
 - With that (75184f0, the only change that a session sees) 3 of 3 pass, and all three split
   `roll_resize` on the inputs. It fits the cause, and is still only three runs a side.
 - Since then `tygin mutate` looks for results that no case of a contract is about. On the
-  `roll.tgn` of these nine sessions it names the two that failed and no other. No session
-  has run with it yet.
+  `roll.tgn` of these nine sessions it names the two that failed and no other.
+
+## `enrol` with values freed where they are borrowed: 4c4219f
+
+3 more runs, $4.23. At 4c4219f a value that is made where it is only borrowed
+(`expect(roll_of(2, 3, 0) == None)`) is freed there; it used to be an error.
+
+- **That error is gone**: 2 to 13 times in each of the ten sessions before, never in these
+  three. The effect on the totals is within the noise (table above).
+- No contract of `roll_resize` has the hole of ddd9655. `tygin mutate`, which all three ran on
+  `roll.tgn`, named one change in the end: `<` for `<=` in `if a <= b { a } else { b }`, where it makes no
+  difference. It does not try that any more.
+- What all three stumbled over: a test helper with `body: str` that is then given an `f"..."`, and
+  the braces of JSON in an f-text. Two lost checks to `None` in a branch whose sibling is
+  `Some(x)`. The branches tell each other now, and the messages and the skill say the rest. No
+  session has run with these changes yet.
+- The first error of each was still an old record that a test does not free (`free(r);`).
 
 ## The hard tier: first runs
 

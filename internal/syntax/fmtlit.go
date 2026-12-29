@@ -154,7 +154,11 @@ func (p *parser) fmtLit(t Token) Expr {
 			if k := specColon(body); k >= 0 {
 				body, spec = body[:k], strings.TrimSpace(body[k+1:])
 				if !ValidFmtSpec(spec) {
-					fail(i, "a spec is an optional width and .precision, like :5, :<5 or :.2", "bad format spec ':%s'", spec)
+					note := "a spec is an optional width and .precision, like :5, :<5 or :.2"
+					if strings.HasPrefix(strings.TrimSpace(body), `"`) { // f"""{"id": {n}}"""
+						note = `for JSON or other text with braces, write '{{' and '}}' for the literal ones: {{"id": {n}}}`
+					}
+					fail(i, note, "bad format spec ':%s'", spec)
 				}
 			}
 			lead := len(body) - len(strings.TrimLeft(body, " \t"))

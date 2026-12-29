@@ -222,6 +222,9 @@ test fn lower_text_keeps_the_length() {
   `text_eq(t, "x")`. `text_of("x")` makes an owned text, for a field, a `text`
   parameter or a map key. `a == b` compares two texts. `print`, `println`,
   `write_text` take both. Bytes are ints: `t[i]`, 0..255, `65` for `A`.
+- **Parameters of your own functions and test helpers are `&text`, not `str`**:
+  `fn ask(path: &text, body: &text)` takes literals, `f"..."` and owned texts,
+  a `str` parameter only literals.
 - **A value made where it is only borrowed needs no name and no `free`**:
   `text_eq(int_to_text(n), "4")`, `println(f"{n} {x:.2}")`, `find(3) == None`,
   `len(get(k)?)`, `make().n`. It is freed after that call, comparison or read.
@@ -232,7 +235,8 @@ test fn lower_text_keeps_the_length() {
   alone on its line. The whitespace before the closing quotes is removed from
   every line, the last line break is not part of the value, escapes still
   work (`\n`, `\\`), and `f"""` has holes. On one line,
-  `"""{"a": 1}"""` needs no backslashes. Never put text after the opening
+  `"""{"a": 1}"""` needs no backslashes; with holes, double the literal
+  braces: `f"""{{"id": {n}}}"""`. Never put text after the opening
   quotes or before the closing ones.
 - Lend a part of an array or text without a copy: `text_find(t[c + 1..len(t)],
   ",")`, `sort(a[0..m])`, `println(t[i..j])`. Only as an argument of a `&`
@@ -288,6 +292,7 @@ type summary {
   warmest: option[int],
 }
 
+// A 'derive' stands in the file that declares the type.
 derive Json for Unit { Celsius as "C", Kelvin as "K" }
 
 derive Json for reading { hour as "atHour" }

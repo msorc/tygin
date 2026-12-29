@@ -88,6 +88,11 @@ fn main() {
   println(unwrap_or(flatten(Some(Some(5))), 0));  // 5
   println(unwrap_or(flatten(Some(None)), 0));     // 0
 
+  // The other branch says which option this None is.
+  let small = if five > 9 { None } else { Some(five) };
+  assert small == Some;
+  println(small);  // Some(5)
+
   // Record fields of type A keep their index too.
   let p = mk_pair(1, "one");
   let q = swap(p);

@@ -1,0 +1,6 @@
+// expect: cannot tell which 'result' this 'Ok' is
+// Neither branch says both types: the one lacks E, the other T.
+fn main() {
+  let r = if arg_count() > 1 { Ok(1) } else { Err("none") };
+  println(r);
+}

@@ -1,0 +1,78 @@
+// A branch that ends in None, Ok(x) or Err(e) takes the rest of its type from the
+// other branches, whichever comes first.
+
+enum Way { Left, Right, Stay }
+
+fn pos(w: bool, place: int) -> option[int] {
+  let p = if w { Some(place) } else { None };
+  p
+}
+
+fn len_of(o: &option[text]) -> int {
+  let c = match o {
+    None => None,
+    Some(t) => Some(len(t)),
+  };
+  match c {
+    Some(x) => x,
+    None => -1,
+  }
+}
+
+fn way(w: Way, a: result[int, text]) -> int {
+  let r = match w {
+    Left => {
+      free(a);
+      Ok(50)
+    }
+    Right => a,
+    Stay => {
+      free(a);
+      if 1 + 1 == 2 { Err(text_of("stay")) } else { Ok(3) }
+    }
+  };
+  match r {
+    Ok(n) => n,
+    Err(e) => {
+      println(e);
+      free(e);
+      0
+    }
+  }
+}
+
+fn counts(n: int) -> int {
+  var k = 0;
+  let r = if n > 3 {
+    k = 1;
+    None
+  } else if n > 2 {
+    None
+  } else {
+    k = 2;
+    Some(text_of("low"))
+  };
+  let t = match r {
+    Some(t) => len(t) + free_it(t),
+    None => 0,
+  };
+  k * 10 + t
+}
+
+fn free_it(t: text) -> int(0) {
+  free(t);
+  0
+}
+
+fn main() {
+  println(pos(true, 3));
+  println(pos(false, 3));
+  println(len_of(Some(text_of("abc"))));
+  println(len_of(None[T = text]));
+  println(way(Left, Ok(1)));
+  println(way(Right, Ok(2)));
+  println(way(Stay, Ok(3)));
+  println(counts(1));
+  println(counts(3));
+  println(counts(9));
+}

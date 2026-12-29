@@ -1,0 +1,5 @@
+// expect: for JSON or other text with braces, write '{{' and '}}' for the literal ones
+fn main() {
+  let n = 1;
+  println(f"""{"id": {n}}""");
+}

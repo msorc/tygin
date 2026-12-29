@@ -1559,14 +1559,14 @@ func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 	conds := []static.Term{c, static.Not(c)}
 	tys, dead := fs.branches([]branch{
 		{cond: c, label: then, path: fmt.Sprintf("where %s (line %d)", src, e.Cond.Info().Pos.Line),
-			run: func() Ty { return fs.inferExpect(e.Then, want) }},
-		{cond: conds[1], label: els, path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), run: func() Ty {
+			body: e.Then, run: func(want expect) Ty { return fs.inferExpect(e.Then, want) }},
+		{cond: conds[1], label: els, path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), body: e.Else, run: func(want expect) Ty {
 			if e.Else == nil {
 				return TyUnit{}
 			}
 			return fs.inferExpect(e.Else, want)
 		}},
-	}, note)
+	}, want, note)
 	pos := e.Pos
 	if e.Else == nil {
 		if tt := tys[0]; tt != (TyUnit{}) {

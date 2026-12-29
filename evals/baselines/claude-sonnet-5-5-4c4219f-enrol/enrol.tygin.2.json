@@ -1,0 +1,53 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 2,
+  "commit": "4c4219f",
+  "started": "2026-12-29T08:41:55Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 6,
+    "multiline": 68,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 39,
+  "tool_calls": {
+    "Bash": 36,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 25,
+  "check_errors": [
+    "roll 'n' is never used up",
+    "postcondition may not hold",
+    "cannot tell which 'option' this 'None' is",
+    "'derive' is written in the file that declares the type",
+    "only functions inside 'impl health' can create a health",
+    "'text_copy' is declared in std/text.tgn, which this file does not import",
+    "cannot tell which 'option' this 'None' is",
+    "bad format spec ':{seats}'",
+    "argument 'body' should be str, found text"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 72,
+    "cache_read": 3042970,
+    "cache_write": 124444,
+    "output": 54196
+  },
+  "cost_usd": 1.3441770000000006,
+  "wall_seconds": 802.408280209
+}

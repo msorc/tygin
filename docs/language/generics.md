@@ -457,6 +457,9 @@ Declaring your own, as above, replaces the built-in one.
   - the other side of `==` or `!=` (`find(x) == None`);
   - the function's result type;
   - the `var` it is assigned to;
+  - the other branches of an `if`, `match` or `select`, before or after it
+    (`let p = if found { Some(i) } else { None };`), if one of them has the
+    whole type: `Ok(1)` in one and `Err("x")` in the other is not enough;
   - an enclosing constructor (`Some(None)` passed as an
     `option[option[int]]`).
 

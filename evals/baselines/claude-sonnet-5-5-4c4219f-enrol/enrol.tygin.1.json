@@ -1,0 +1,51 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 1,
+  "commit": "4c4219f",
+  "started": "2026-12-29T08:41:55Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 5,
+    "multiline": 81,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 38,
+  "tool_calls": {
+    "Bash": 34,
+    "Read": 1,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 25,
+  "check_errors": [
+    "roll 'r7' is never used up",
+    "only functions inside 'impl course' can create a course",
+    "unknown function 'text_copy'",
+    "unknown escape \\{",
+    "argument 'body' should be str, found text",
+    "argument 'body' should be str, found text"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 74,
+    "cache_read": 2868003,
+    "cache_write": 115988,
+    "output": 50055
+  },
+  "cost_usd": 1.2514503,
+  "wall_seconds": 678.359409894
+}

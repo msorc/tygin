@@ -1,0 +1,7 @@
+// expect: give it a parameter 'body: &text': that takes a text and a literal
+fn size(body: str) -> int = len(body)
+
+fn main() {
+  let n = arg_count();
+  println(size(f"{n}"));
+}

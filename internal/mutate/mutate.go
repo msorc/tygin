@@ -374,6 +374,10 @@ func (m *mutator) expr(e syntax.Expr) {
 	case *syntax.SliceE:
 		m.exprs(e.Arr, e.Lo, e.Hi)
 	case *syntax.IfE:
+		if c, ok := e.Cond.(*syntax.BinE); ok && isPick(c, e.Then, e.Else) {
+			m.exprs(c.L, c.R, e.Then, e.Else)
+			return
+		}
 		m.exprs(e.Cond, e.Then, e.Else)
 	case *syntax.RecE:
 		for _, f := range e.Fields {
@@ -401,6 +405,37 @@ func (m *mutator) expr(e syntax.Expr) {
 		}
 		m.expr(e.Result)
 	}
+}
+
+// isPick tells whether 'if c { then } else { els }' is the smaller or the larger
+// of the two values that c compares. Whether that says '<' or '<=' makes no
+// difference: where they are equal, both branches give the same.
+func isPick(c *syntax.BinE, then, els syntax.Expr) bool {
+	if c.Op != "<" && c.Op != "<=" && c.Op != ">" && c.Op != ">=" {
+		return false
+	}
+	l, r, t, e := plain(c.L), plain(c.R), plain(then), plain(els)
+	return l != "" && r != "" && (l == t && r == e || l == e && r == t)
+}
+
+// plain is the source of a name, a field of one or a number, alone or as the
+// value of a block; "" for anything else.
+func plain(e syntax.Expr) string {
+	switch e := e.(type) {
+	case *syntax.BlockE:
+		if len(e.Stmts) == 0 && e.Result != nil {
+			return plain(e.Result)
+		}
+	case *syntax.VarE:
+		return e.Name
+	case *syntax.IntE:
+		return strconv.FormatInt(e.Val, 10)
+	case *syntax.FieldE:
+		if x := plain(e.X); x != "" {
+			return x + "." + e.Field
+		}
+	}
+	return ""
 }
 
 func literalInt(e syntax.Expr) bool {

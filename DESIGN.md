@@ -824,6 +824,14 @@ result type (through blocks, branches and arms) or a `let` annotation.
 So `PFail(e)` in a function returning `pval(i, n)` is `pval(i, n)`, and
 only the `where` of the variant is left to prove.
 
+Where the context says nothing (`let p = if c { None } else { Some(1) };`), the
+branches tell each other (`check/sibling.go`). A branch that ends in a variant
+which leaves a type parameter open (`None`, `Ok(x)`) is checked after those that
+do not, with their type expected. Each branch starts from the same state and its
+facts are kept by its place, so the order cannot be seen. Two halves (`Ok(1)`
+and `Err("x")`) are not put together: that needs types with holes, which nothing
+else here has.
+
 **Fixed widths in type arguments.** A plain value makes `T = int`
 whatever its width: were `T` the width of the first argument, `max(px[0],
 x)` with an int `x` would be an error. The width comes instead from what

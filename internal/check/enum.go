@@ -964,9 +964,10 @@ func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, 
 
 type branch struct {
 	cond  static.Term
-	label string // "the 'then' branch", "the 'Paid' arm"
-	path  string // for notes: "where a[i] > 0 (line 6)", "through the 'Paid' arm of the match on line 9"
-	run   func() Ty
+	label string      // "the 'then' branch", "the 'Paid' arm"
+	path  string      // for notes: "where a[i] > 0 (line 6)", "through the 'Paid' arm of the match on line 9"
+	body  syntax.Expr // what gives its value
+	run   func(want expect) Ty
 }
 
 // branches checks the alternative paths of an 'if' or a 'match'. Each
@@ -974,8 +975,8 @@ type branch struct {
 // on it survive as 'cond ⇒ facts'. Every path must use up the same
 // linear values, except paths that end in 'break' or 'continue' (dead:
 // they were checked where they jumped) or in an 'abort' (stop.go). It
-// also tells which paths are dead.
-func (fs *fstate) branches(bs []branch, note string) ([]Ty, []deadKind) {
+// also tells which paths are dead. want is the type expected of them all.
+func (fs *fstate) branches(bs []branch, want expect, note string) ([]Ty, []deadKind) {
 	mark := len(fs.hyps)
 	start := copyConsumed(fs.consumed)
 	startDead := fs.dead
@@ -989,7 +990,14 @@ func (fs *fstate) branches(bs []branch, note string) ([]Ty, []deadKind) {
 	tys := make([]Ty, len(bs))
 	facts := make([]static.Term, len(bs))
 	final := make([]map[*binding]diag.Pos, len(bs))
-	for i, b := range bs {
+	order, late := fs.branchOrder(bs, want) // sibling.go
+	for n, i := range order {
+		b := bs[i]
+		if n == late {
+			if w, ok := siblingWant(tys); ok {
+				want = w
+			}
+		}
 		fs.hyps = fs.hyps[:mark]
 		fs.consumed = copyConsumed(start)
 		fs.dead = startDead
@@ -998,7 +1006,7 @@ func (fs *fstate) branches(bs []branch, note string) ([]Ty, []deadKind) {
 		}
 		fs.assume(b.cond)
 		inner := len(fs.hyps)
-		tys[i] = b.run()
+		tys[i] = b.run(want)
 		facts[i] = static.And(fs.hyps[inner:]...)
 		endTy[i] = make([]Ty, len(muts))
 		for k, m := range muts {
@@ -1307,7 +1315,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 		}
 		conds = append(conds, cond)
 		bodies = append(bodies, arm.Body)
-		bs = append(bs, branch{cond: cond, label: label, path: fmt.Sprintf("through %s of the match on line %d", label, arm.Pos.Line), run: func() Ty {
+		bs = append(bs, branch{cond: cond, label: label, path: fmt.Sprintf("through %s of the match on line %d", label, arm.Pos.Line), body: arm.Body, run: func(want expect) Ty {
 			saved := fs.scope
 			if v != nil && len(arm.Binds) == len(v.Fields) {
 				// Show the variant's own indices through the names the arm
@@ -1381,7 +1389,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 			}
 		}
 	}
-	tys, dead := fs.branches(bs, "every arm must use up the same linear values")
+	tys, dead := fs.branches(bs, want, "every arm must use up the same linear values")
 	if at, gone := fs.consumed[root]; root != nil && gone && !rootGone {
 		part := "field"
 		if inElem {

@@ -41,6 +41,34 @@ test fn t() { expect_eq(only_tests(1), 2); }
 fn main() { println(1 + 1); }
 `
 
+// 'if a <= b { a } else { b }' gives the same with '<': no change to try.
+func TestPick(t *testing.T) {
+	for cond, want := range map[string]int{
+		"if x <= r.n { x } else { r.n }": 0,
+		"if x > r.n { r.n } else { x }":  0,
+		"if x <= r.n { r.n } else { 0 }": 1,
+		"if x <= r.n { x } else { r.m }": 1,
+		"if x == r.n { x } else { r.n }": 1,
+	} {
+		src := "fn f(x: int, r: &p) -> int {\n  let y = " + cond + ";\n  y\n}\n"
+		prog, err := syntax.ParseFile("", src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := 0
+		for _, f := range Fns(src, prog, []*syntax.Program{prog}) {
+			for _, c := range f.Changes {
+				if strings.ContainsAny(c.New, "<>=") {
+					got++
+				}
+			}
+		}
+		if got != want {
+			t.Errorf("%s: %d changes, want %d", cond, got, want)
+		}
+	}
+}
+
 func TestFns(t *testing.T) {
 	prog, err := syntax.ParseFile("", src)
 	if err != nil {

@@ -643,7 +643,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 		case "closed":
 			label = fmt.Sprintf("the 'closed(%s)' arm", describe(arm.Op.Args[0]))
 		}
-		bs = append(bs, branch{cond: cond, label: label, path: fmt.Sprintf("through %s of the select on line %d", label, arm.Pos.Line), run: func() Ty {
+		bs = append(bs, branch{cond: cond, label: label, path: fmt.Sprintf("through %s of the select on line %d", label, arm.Pos.Line), body: arm.Body, run: func(want expect) Ty {
 			saved := fs.scope
 			b := ends[i] // nil for 'after'
 			var cur TyChan
@@ -690,7 +690,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 			return t
 		}})
 	}
-	tys, dead := fs.branches(bs, "every arm must use up the same linear values")
+	tys, dead := fs.branches(bs, want, "every arm must use up the same linear values")
 	bodies := make([]syntax.Expr, len(e.Arms))
 	for i, arm := range e.Arms {
 		bodies[i] = arm.Body

@@ -576,7 +576,11 @@ func (fs *fstate) callOf(e *syntax.CallE) Ty {
 			}
 		case TyStr:
 			if _, ok := got.(TyStr); !ok {
-				errf(pos, "argument '%s' should be str, found %s", pname, shape(got))
+				err := diag.Errorf(pos, "argument '%s' should be str, found %s", pname, shape(got))
+				if isText(got) {
+					err.Note("a 'str' is always a literal of the source. If the function is yours, give it a parameter '%s: &text': that takes a text and a literal", pname)
+				}
+				throw(err)
 			}
 		case TyFloat:
 			g, ok := got.(TyFloat)

@@ -299,7 +299,9 @@ error: array index may be out of bounds
 | `the closure's result may not satisfy the 'ensures' of its type` | The body does not prove the expected type's `ensures` | Strengthen what the captured values know before the closure, or the body |
 | `the closure's contract cannot mention 'k', a value of the function around it` | A closure's `requires`/`ensures` names a captured local | Check it in the body, or pass `k` as a parameter |
 | `'?' in a closure needs the closure's result type written as result[T, E] or option[T]` | `?` in `\|x\| ...` | `\|x: int\| -> result[int, E] { ... }` |
-| `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
+| `cannot tell which 'option' this 'None' is` | No expected type, and no other branch that has it (`Ok(1)` and `Err("x")` are each only half) | `None[T = int]` or a type annotation: `let r: result[int, str] = if ..` |
+| `argument 'body' should be str, found text` | A `str` parameter takes only literals of the source | Write helpers with `body: &text`: they take a literal, an `f"..."` and an owned text |
+| `bad format spec ':{n}'`, `unknown escape \{` | JSON in an f-text: `{` starts a hole | Double the literal braces: `f"""{{"id": {n}}}"""` |
 | `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | `?` returns early from the function, so the function must return the same kind | Change the result type to `result[..]`/`option[..]`, or `match` the value |
 | `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Declare `convert fn low_to_high(e: low) -> high = Wrap(e)`, which `?` applies; or convert first with a `match` |
 | `'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button' that holds a function value` | `x.f(..)` is a field call when a record has a function-typed field `f`, else `f(x, ..)`; both exist | Call `on(b, ..)`, or `let g = b.on; g(..)`, or rename one |

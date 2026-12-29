@@ -1,0 +1,57 @@
+{
+  "task": "enrol",
+  "lang": "tygin",
+  "tier": "hard",
+  "held_out": false,
+  "run": 3,
+  "commit": "4c4219f",
+  "started": "2026-12-29T08:41:55Z",
+  "grades": {
+    "parts": [
+      "check",
+      "behaviour",
+      "behaviour",
+      "contract",
+      "audit"
+    ],
+    "failed": {},
+    "derives": 5,
+    "multiline": 136,
+    "escapes": null,
+    "runtime_checks": 0
+  },
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "cli": "2.1.358",
+  "turns": 51,
+  "tool_calls": {
+    "Bash": 48,
+    "Skill": 1
+  },
+  "denied": null,
+  "checks": 52,
+  "check_errors": [
+    "roll 'r' is never used up",
+    "precondition of 'roll_leave' may not hold",
+    "cannot tell which 'option' this 'None' is",
+    "type parameter 'T' of 'option' would be both text and str",
+    "'derive' is written in the file that declares the type",
+    "cannot tell which 'result' this 'Ok' is",
+    "exit needs a status in 0..255",
+    "a '_' arm would drop this json without freeing it",
+    "bad format spec ':\"s{i}\"'",
+    "unknown escape \\{",
+    "argument 'body' should be str, found text",
+    "argument 'want' should be str, found text",
+    "precondition of 'bytes_of' may not hold"
+  ],
+  "first_ok": false,
+  "tokens": {
+    "input": 96,
+    "cache_read": 4413132,
+    "cache_write": 137887,
+    "output": 63832
+  },
+  "cost_usd": 1.6313732,
+  "wall_seconds": 880.184978928
+}
