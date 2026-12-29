@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -54,7 +55,7 @@ func TestListenInherited(t *testing.T) {
     Listening(l) => { println(f"{i}: port {local_port(l)}"); close_listener(l); }
     ListenFailed(code) => println(f"{i}: {code}"),
   };
-  for i in 1..5 { next(i); }
+  for i in 1..6 { next(i); }
 }
 `
 		if name == "tasks" {
@@ -76,7 +77,12 @@ func TestListenInherited(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer udp.Close()
-		files := []*os.File{fileOf(t, tcp.(*net.TCPListener)), fileOf(t, unix.(*net.UnixListener)), fileOf(t, udp.(*net.UDPConn))}
+		conn, err := net.Dial("tcp", tcp.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		files := []*os.File{fileOf(t, tcp.(*net.TCPListener)), fileOf(t, unix.(*net.UnixListener)), fileOf(t, udp.(*net.UDPConn)), fileOf(t, conn.(*net.TCPConn))}
 		run := func(pid string) []string {
 			out, err := inheriting(bin, pid, files...).CombinedOutput()
 			if err != nil {
@@ -86,10 +92,10 @@ func TestListenInherited(t *testing.T) {
 		}
 		_, port, _ := net.SplitHostPort(tcp.Addr().String())
 		got := strings.Join(run("$$"), " ")
-		if want := "1:port " + port + " 2:port 0 3:"; !strings.HasPrefix(got, want) || strings.HasSuffix(got, " 3:2 4:2") || !strings.HasSuffix(got, " 4:2") {
-			t.Errorf("%s: %q, want %q, an error that is not 2, and 4:2", name, got, want)
+		if want := regexp.MustCompile("^1:port " + port + ` 2:port 0 3:(\d+) 4:(\d+) 5:2$`).FindStringSubmatch(got); want == nil || want[1] == "2" || want[2] == "2" {
+			t.Errorf("%s: %q, want 1:port %s 2:port 0, two errors that are not 2, and 5:2", name, got, port)
 		}
-		if got := strings.Join(run("1"), " "); got != "1:2 2:2 3:2 4:2" {
+		if got := strings.Join(run("1"), " "); got != "1:2 2:2 3:2 4:2 5:2" {
 			t.Errorf("%s: sockets of another process: %q", name, got)
 		}
 	}

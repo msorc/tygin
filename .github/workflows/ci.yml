@@ -42,6 +42,7 @@ jobs:
       - name: go test
         run: go test -timeout 30m ./...
       - name: tests/run.sh
+        if: ${{ !cancelled() }} # one run shows the failures of both
         run: tests/run.sh
   windows:
     name: windows-2025, ${{ matrix.what }}

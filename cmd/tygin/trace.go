@@ -175,12 +175,20 @@ func (t *tracer) text(m []string) (string, error) {
 		return "", fmt.Errorf("the trace is of the build %s, and this program is the build %s", m[1], t.build)
 	}
 	var frames []traceFrame
+	from := "" // the function whose cold part was the last address
 	for _, a := range strings.Fields(m[2]) {
 		pc, err := strconv.ParseUint(a, 16, 64)
 		if err != nil {
 			return "", err
 		}
-		frames = append(frames, t.frames(pc)...)
+		sym := t.symbol(pc)
+		if from == "" || sym != from {
+			frames = append(frames, t.frames(pc)...)
+		}
+		from = ""
+		if i := coldPart.FindStringIndex(sym); i != nil {
+			from = sym[:i[0]]
+		}
 	}
 	width := 0
 	for _, f := range frames {
@@ -207,6 +215,11 @@ func (t *tracer) text(m []string) (string, error) {
 	}
 	return b.String(), nil
 }
+
+// coldPart ends the name of a function that clang made of code that seldom
+// runs (Apple's does by default). The function it is from calls it, so the
+// next address says again what this one did.
+var coldPart = regexp.MustCompile(`\.cold\.[0-9]+$`)
 
 // frames are the functions at pc: more than one where calls were inlined.
 // Those of the C runtime are left out.
@@ -282,7 +295,7 @@ func (t *tracer) lines(pc uint64) ([]traceFrame, bool) {
 		}
 	}
 	for i := len(chain) - 1; i >= 0; i-- {
-		add(t.name(chain[i]))
+		add(t.name(cu, chain[i]))
 		if chain[i].Tag == dwarf.TagSubprogram {
 			return fs, true
 		}
@@ -325,8 +338,8 @@ func (t *tracer) has(e *dwarf.Entry, pc uint64) bool {
 }
 
 // name is the C name of a function, which an inlined copy has from the
-// original.
-func (t *tracer) name(e *dwarf.Entry) string {
+// original. Both are in the unit cu.
+func (t *tracer) name(cu, e *dwarf.Entry) string {
 	for range 4 {
 		if s, ok := e.Val(dwarf.AttrName).(string); ok {
 			return s
@@ -337,7 +350,11 @@ func (t *tracer) name(e *dwarf.Entry) string {
 				break
 			}
 		}
+		// Before Go 1.25 a reader that has not read the unit's own entry
+		// takes the wrong names out of DWARF 5, without an error.
 		r := t.data.Reader()
+		r.Seek(cu.Offset)
+		r.Next()
 		r.Seek(off)
 		next, err := r.Next()
 		if err != nil || next == nil {

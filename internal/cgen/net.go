@@ -397,8 +397,14 @@ static int tl_listen_inherited(tl_file **out) {
 	socklen_t len = sizeof v;
 	if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &v, &len) != 0) return errno ? errno : ENOTSOCK;
 	if (v != SOCK_STREAM) return EPROTOTYPE;
+#ifdef __APPLE__ /* it does not tell SO_ACCEPTCONN, but a connection has a peer */
+	struct sockaddr_storage peer;
+	len = sizeof peer;
+	v = getpeername(fd, (struct sockaddr *)&peer, &len) != 0;
+#else
 	len = sizeof v;
 	if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &v, &len) != 0) return errno ? errno : EINVAL;
+#endif
 	if (!v) return EINVAL; /* a connection, as with Accept=yes */
 	tl_sock_init(fd);
 	*out = tl_file_new(fd, TL_LISTENER);

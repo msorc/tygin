@@ -129,17 +129,9 @@ func traced(args []string, log string) (status int, stdout, stderr string) {
 	return status, out.String(), errw.String()
 }
 
-func TestTrace(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("no traces on Windows")
-	}
-	for _, tool := range []string{"z3", "cc"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skip("needs ", tool)
-		}
-	}
-	file := auditSrc(t, traceSrc)
-	bin := traceTgn(t, file, "-O2")
+// tracesStops tests the traces of traceSrc, built as bin.
+func tracesStops(t *testing.T, bin string) {
+	t.Helper()
 	spaces := regexp.MustCompile(` +`)
 	for _, c := range []struct{ in, want string }{
 		{"1", "tygin: aborted at p.tgn:10:7: deep in a method\n poke p.tgn:10\n work p.tgn:44\n"},
@@ -155,6 +147,40 @@ func TestTrace(t *testing.T) {
 			t.Errorf("%s: status %d, %s\ngot\n%s\nwant\n%s\nfrom\n%s", c.in, status, errs, got, c.want, log)
 		}
 	}
+}
+
+// clang writes other line tables than gcc, and Apple's makes functions of
+// their own of code that seldom runs, which others do when they are told.
+func TestTraceClang(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no traces on Windows")
+	}
+	for _, tool := range []string{"z3", "clang"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs ", tool)
+		}
+	}
+	t.Setenv("CC", "clang")
+	bin := traceTgn(t, auditSrc(t, traceSrc), "-O2 -gdwarf-5 -mllvm -hot-cold-split=true")
+	if raw, err := os.ReadFile(bin); err != nil || !bytes.Contains(raw, []byte(".cold.1\x00")) {
+		t.Errorf("no function was split: %v", err)
+	}
+	tracesStops(t, bin)
+}
+
+func TestTrace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no traces on Windows")
+	}
+	for _, tool := range []string{"z3", "cc"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs ", tool)
+		}
+	}
+	file := auditSrc(t, traceSrc)
+	bin := traceTgn(t, file, "-O2")
+	tracesStops(t, bin)
+	spaces := regexp.MustCompile(` +`)
 	// The innermost calls of a recursion that is too deep.
 	if _, out, _ := traced([]string{bin}, stop(bin, "5")); !regexp.MustCompile(`^tygin: stack overflow .*\n  depth  p.tgn:29 \(\d+ times\)\n(.*\n)*  \.\.\.\n$`).MatchString(out) {
 		t.Errorf("stack overflow:\n%s", out)
